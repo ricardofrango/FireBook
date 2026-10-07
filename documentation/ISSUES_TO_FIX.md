@@ -20,6 +20,54 @@ This document tracks bugs, improvements, technical debt, and planned features fo
 
 ---
 
+## 🧱 Development Order: Platform Foundations
+
+Build these in order. Each item depends on the ones before it, so do not start an item until its dependencies are complete. Every item needs unit tests and documentation updates (see AI_INSTRUCTIONS.md).
+
+### [FOUND-001] Environments (dev, stg, prod)
+**Status**: Planned
+**Depends on**: none
+**Scope**: Separate configuration per environment for backend, mobile build variants, database, and Firebase projects. Secrets kept outside the repository.
+**Done when**: The backend and app run against each environment, and no environment values are hardcoded.
+
+### [FOUND-002] SQL database (PostgreSQL) with migrations
+**Status**: Planned
+**Depends on**: FOUND-001
+**Scope**: A real PostgreSQL instance per environment, versioned migrations, and no H2 anywhere, including tests.
+**Done when**: Migrations apply cleanly to an empty database in each environment, and integration tests run against PostgreSQL.
+
+### [FOUND-003] Authentication: login and sessions
+**Status**: Planned
+**Depends on**: FOUND-001, FOUND-002
+**Scope**: Login, signed JWT access tokens with rotating refresh tokens, server-side session records for expiry and revocation, and profile-based access (REQUIREMENTS sections 3 and 23.1; TECHNICAL.md Authentication and sessions).
+**Done when**: Login works in dev, unauthenticated requests are rejected, tokens expire and can be revoked, and use cases have unit tests.
+
+### [FOUND-004] Session ID header and API request logs
+**Status**: Planned
+**Depends on**: FOUND-003
+**Scope**: Generate a session ID at app start, send it as `X-Session-Id` on every request, and log user, session, endpoint, and time for each request. Once JWT exists, the header must match the JWT `sid` claim.
+**Done when**: Any user action can be found in the logs by session ID, and logs contain no tokens or passwords.
+
+### [FOUND-005] Forgot password
+**Status**: Planned
+**Depends on**: FOUND-003, decision 9 and 16 (email or SMS provider) in REQUIREMENTS section 21
+**Scope**: Request a reset, receive a single-use expiring token, and set a new password.
+**Done when**: The full reset works in stg, and expired or used tokens are rejected.
+
+### [FOUND-006] Push notifications
+**Status**: Planned
+**Depends on**: FOUND-001, FOUND-003, decision 15 in REQUIREMENTS section 21 (which events notify)
+**Scope**: FCM set up per environment, device token registered at login and removed at logout, and notifications sent from the backend.
+**Done when**: A test notification reaches an Android device in each environment.
+
+### [FOUND-007] Firebase Analytics
+**Status**: Planned
+**Depends on**: FOUND-001, decision 17 in REQUIREMENTS section 21 (which events to track)
+**Scope**: Analytics per environment, with the agreed event list.
+**Done when**: Events appear in each environment's Firebase project.
+
+---
+
 ## 🔴 Critical Issues
 
 ### [CRITICAL-001] QR Code Scanner Crashes on Low Light

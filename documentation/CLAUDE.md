@@ -42,7 +42,9 @@ Quick reference guide for navigating FireBook project documentation.
 ### "I need to know project guidelines"
 → Read: **AI_INSTRUCTIONS.md** (complete guidelines)  
 → Key points:
-  - Always open PRs (never commit to develop)
+  - Always open PRs (never commit to develop or main)
+  - Feature branch PRs target `develop` (stg); only `develop` → `main` PRs target `main` (prod release)
+  - Delete the feature branch after it is merged to `develop`
   - Write unit tests for every feature
   - Update documentation when business rules change
   - Mark completed features in ISSUES_TO_FIX.md
@@ -58,7 +60,9 @@ Quick reference guide for navigating FireBook project documentation.
 
 ## 🔑 Key Points to Remember
 
-1. **Never commit directly to `develop`** - Always create a PR
+1. **Never commit directly to `develop` or `main`** - Always create a PR
+   - Feature branch PRs → `develop` (stg); `develop` → `main` PRs for prod releases only
+   - Delete the feature branch after it is merged to `develop`
 2. **Write tests** - Unit tests required for all features
 3. **Update docs** - When business rules or features change, update relevant files
 4. **Mark progress** - Update ISSUES_TO_FIX.md when work is done

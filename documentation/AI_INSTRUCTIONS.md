@@ -8,7 +8,20 @@ This document defines how AI assistants should work on the FireBook project. All
 
 ### 1. Version Control & PR Workflow
 
-**Rule: NEVER commit directly to the `develop` branch**
+**Rule: NEVER commit directly to the `develop` or `main` branches**
+
+Branches and environments:
+
+| Branch | Purpose | Deploys to |
+|--------|---------|------------|
+| `feature/*`, `bugfix/*`, `improvement/*` | Work in progress | — |
+| `develop` | Integration branch | stg |
+| `main` | Production releases | prod |
+
+PR targets:
+
+- PRs from feature branches (`feature/*`, `bugfix/*`, `improvement/*`) **always target `develop`**, never `main`
+- PRs to `main` are opened **only from `develop`**, and only for prod release versions
 
 All changes must follow this workflow:
 
@@ -26,7 +39,11 @@ All changes must follow this workflow:
 
 4. Wait for review before merging
 
-5. After PR approval, merge and delete the feature branch
+5. After PR approval, merge to `develop` (deploys to stg)
+
+6. **ALWAYS delete the feature branch after it is merged to `develop`** (both the remote and local branch)
+
+7. For a prod release, open a PR from `develop` to `main`
 
 ### 2. Testing Requirements
 
@@ -145,8 +162,9 @@ Before opening a PR, verify:
 - [ ] PROCESS_FLOWS.md updated if workflow sequence changed
 - [ ] TECHNICAL.md updated if architecture/patterns changed
 - [ ] ISSUES_TO_FIX.md updated (mark completed items, note changes)
-- [ ] No direct commits to `develop` branch
+- [ ] No direct commits to `develop` or `main` branches
 - [ ] Feature branch created from latest `develop`
+- [ ] PR targets `develop` (only `develop` → `main` PRs target `main`)
 - [ ] PR title and description are clear
 
 ## Documentation Reference
