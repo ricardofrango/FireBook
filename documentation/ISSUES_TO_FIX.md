@@ -32,7 +32,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: Covers the server, Android flavors, and iOS build settings (see TECHNICAL.md, Environments). The per-environment database is set up in FOUND-002, and the Firebase projects in FOUND-006 and FOUND-007. The stg and prod backend addresses are still empty until those servers exist.
 
 ### [FOUND-002] SQL database (PostgreSQL) with migrations
-**Status**: In Review
+**Status**: In Review ([#3](https://github.com/ricardofrango/FireBook/pull/3))
 **Depends on**: FOUND-001
 **Scope**: A real PostgreSQL instance per environment, versioned migrations, and no H2 anywhere, including tests.
 **Done when**: Migrations apply cleanly to an empty database in each environment, and integration tests run against PostgreSQL.
