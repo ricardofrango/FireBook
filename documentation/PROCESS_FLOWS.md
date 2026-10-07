@@ -1,0 +1,333 @@
+# Process Flows
+
+## Overview
+
+This document describes the business logic flows and processes of the FireBook application. Each flow includes:
+- Overview and purpose
+- Sequence diagram showing interactions
+- Step-by-step description
+- Related business rules
+- Affected entities/data
+
+---
+
+## Authentication & Login Flow
+
+### Overview
+The login flow handles user authentication using email and password credentials. It establishes a session and provides authentication tokens for subsequent requests.
+
+### Sequence Diagram
+```
+┌─────────┐                ┌──────────────┐              ┌──────────────┐
+│ Mobile  │                │ Login UseCase│              │ Auth Service │
+│ App     │                │              │              │ (Backend)    │
+└────┬────┘                └──────┬───────┘              └──────┬───────┘
+     │                            │                             │
+     │─── Enter Credentials ─────>│                             │
+     │                            │                             │
+     │                            │─── POST /login ────────────>│
+     │                            │                             │
+     │                            │                             │ Validate
+     │                            │                             │ credentials
+     │                            │                             │
+     │                            │<─── Auth Token + Refresh ───│
+     │                            │                             │
+     │<─── Save Token & Refresh ──│                             │
+     │                            │                             │
+     │─── Show Home Screen ──────>│                             │
+```
+
+### Process Steps
+1. User enters email and password
+2. LoginUseCase validates input (not empty, valid email format)
+3. Calls AuthRepository to authenticate
+4. AuthRepository calls backend API with credentials
+5. Backend validates credentials and returns authentication tokens
+6. Tokens stored securely locally (encrypted)
+7. User session established, app navigates to home screen
+8. Future API calls include token in Authorization header
+
+### Business Rules
+- Email must be valid format
+- Password must not be empty
+- Credentials are case-sensitive
+- Failed login attempts should be rate-limited (max 5 attempts per 15 minutes)
+- Tokens expire based on backend configuration
+- Refresh token used to obtain new access token without re-entering password
+
+### Related Entities
+- User (email, password hash)
+- AuthToken (access_token, refresh_token, expires_at)
+- Session (user_id, token, created_at, last_activity)
+
+### Affected Use Cases
+- LoginUseCase
+- ValidateEmailUseCase
+- RefreshTokenUseCase
+
+### Storage/Database
+- Local: Encrypted AuthToken stored in secure storage
+- Backend: User credentials, session records
+
+---
+
+## Maintenance Visit Creation Flow
+
+### Overview
+Technician creates a new maintenance visit for fire safety equipment (extinguishers). This flow includes QR code scanning, initial inspection data, and visit documentation.
+
+### Sequence Diagram
+```
+┌──────────────┐             ┌─────────────────┐          ┌──────────────┐
+│ Technician   │             │ Visit Creation  │          │ Local Database│
+│ (Mobile App) │             │ UseCase         │          │              │
+└──────┬───────┘             └────────┬────────┘          └──────┬───────┘
+       │                              │                          │
+       │─ Scan QR Code ──────────────>│                          │
+       │                              │                          │
+       │<──── Extract Equipment ID ───│                          │
+       │                              │                          │
+       │─ Enter Inspection Data ─────>│                          │
+       │ (condition, tests, etc)      │                          │
+       │                              │                          │
+       │                              │── Save Visit (Draft) ───>│
+       │                              │                          │
+       │<─── Visit Created (Local) ───│                          │
+       │                              │                          │
+       │─ Upload When Connection OK ─→│                          │
+       │                              │─── Sync to Backend ─────>│
+       │                              │   (when online)          │
+```
+
+### Process Steps
+1. Technician opens "Create Visit" screen
+2. Scans QR code on equipment (uses device camera)
+3. App extracts equipment ID from QR code
+4. System validates equipment ID exists and belongs to assigned location
+5. Technician enters inspection data:
+   - Equipment condition (Good, Fair, Poor, Unusable)
+   - Test results (Pass, Fail)
+   - Pressure reading (if applicable)
+   - Notes/observations
+6. Technician can add photos of the equipment
+7. Visit saved locally with pending sync status
+8. When device has internet connection, visit data synced to backend
+9. Backend records visit and updates equipment maintenance history
+10. App confirms successful sync to technician
+
+### Business Rules
+- QR code must be valid and match active equipment
+- Equipment must be assigned to technician's current location
+- At least one test result required per visit
+- Photos optional but recommended
+- Visit cannot be created without inspection data
+- Only completed visits are synced to backend
+- Visits are timestamped at creation time (device time, later synchronized)
+- Technician cannot create multiple visits for same equipment in same day
+
+### Related Entities
+- MaintenanceVisit (id, equipment_id, technician_id, location_id, created_at, inspection_data)
+- Equipment (id, qr_code, serial_number, equipment_type, location_id, last_visit)
+- InspectionData (condition, test_results, pressure_reading, notes, photos)
+- Photo (id, visit_id, image_path, timestamp)
+
+### Affected Use Cases
+- CreateMaintenanceVisitUseCase
+- ScanQRCodeUseCase
+- ValidateEquipmentUseCase
+- SyncVisitToBackendUseCase
+
+### Storage/Database
+- Local: SQLite - visits, inspection_data, photos (with pending_sync flag)
+- Backend: Permanent visit records, maintenance history
+- Cloud: Photos stored in cloud storage with visit reference
+
+---
+
+## Offline Sync Flow
+
+### Overview
+When device comes online after being offline, the app synchronizes pending changes (new visits, updates, deletions) to the backend server.
+
+### Sequence Diagram
+```
+┌─────────┐              ┌──────────────┐          ┌──────────┐
+│ Mobile  │              │ Sync UseCase │          │ Backend  │
+│ App     │              │              │          │ API      │
+└────┬────┘              └────────┬─────┘          └────┬─────┘
+     │                           │                     │
+     │ Device comes online       │                     │
+     │─── Check Pending Items ──>│                     │
+     │                           │                     │
+     │                           │─ Get Pending ─────→ │
+     │                           │  (visits, edits)    │
+     │                           │                     │
+     │                           │<─ Check Conflicts ──|
+     │                           │                     │
+     │                           │─ POST/PUT Pending ─>│
+     │                           │   (with idempotency)|
+     │                           │                     │
+     │                           │ (Server validates)  │
+     │                           │                     │
+     │                           │<─ Sync Complete ────│
+     │                           │   (status updates)  │
+     │<─ Update Local State ─────│                     │
+     │                           │                     │
+     │ Show Sync Notification    │                     │
+```
+
+### Process Steps
+1. App detects internet connection available
+2. Checks local database for items with `pending_sync = true`
+3. For each pending item:
+   - Includes idempotency key (unique identifier) with request
+   - Sends to backend with all required data
+   - Backend validates item
+   - Backend records or updates item
+4. Backend returns sync status for each item
+5. For successful syncs, app marks `pending_sync = false`
+6. For conflicts:
+   - Backend returns conflict (e.g., equipment already visited today)
+   - App notifies user of conflict
+   - User can resolve manually or discard local change
+7. App refreshes local data with backend state
+8. Shows sync completion notification to user
+
+### Business Rules
+- Sync happens automatically when connection detected
+- All operations must be idempotent (same request twice = same result)
+- Failed items retry with exponential backoff
+- Conflicts require user intervention
+- Do not modify synced items without user action
+- Sync timeout: 30 seconds per batch
+- Maximum 10 retry attempts before manual intervention
+
+### Related Entities
+- All entities with `pending_sync` flag
+- SyncLog (timestamp, item_type, status, error_message)
+- ConflictRecord (item_id, local_version, server_version, resolution_status)
+
+### Affected Use Cases
+- SyncPendingVisitsUseCase
+- CheckSyncConflictsUseCase
+- ResolveConflictUseCase
+
+### Storage/Database
+- Local: Items marked `pending_sync`, SyncLog for tracking
+- Backend: Authoritative state after sync completes
+
+---
+
+## Report Generation Flow
+
+### Overview
+Manager/Administrator generates maintenance reports showing equipment status, compliance, and technician performance across locations.
+
+### Sequence Diagram
+```
+┌─────────────┐            ┌──────────────────┐        ┌──────────────┐
+│ Manager/Web │            │ Report Generation│        │ Backend      │
+│ Dashboard   │            │ UseCase          │        │ Database     │
+└────────┬────┘            └────────┬─────────┘        └───────┬──────┘
+         │                          │                          │
+         │─ Select Date Range ─────>│                          │
+         │  & Location(s)           │                          │
+         │                          │                          │
+         │                          │─ Query Visits ──────────>│
+         │                          │  (date range, location)  │
+         │                          │                          │
+         │                          │<─ Visit Records ─────────│
+         │                          │                          │
+         │                          │ Calculate Metrics:       │
+         │                          │ - Compliance rate        │
+         │                          │ - Equipment status       │
+         │                          │ - Overdue visits         │
+         │                          │                          │
+         │<─ Report Generated ──────│                          │
+         │  (PDF/Excel)             │                          │
+         │                          │                          │
+         │─ Download/Email ────────>│                          │
+```
+
+### Process Steps
+1. Manager selects report type (Compliance, Equipment Status, Technician Performance)
+2. Selects date range and location(s)
+3. ReportGenerationUseCase queries backend for visit data
+4. Calculates metrics:
+   - Compliance percentage (visits completed / scheduled × 100)
+   - Equipment status summary (Good/Fair/Poor/Overdue)
+   - Technician performance (visits completed, quality metrics)
+   - Outstanding/overdue maintenance
+5. Generates report in requested format (PDF, Excel)
+6. Includes charts/graphs visualizing trends
+7. Report can be downloaded or emailed
+8. Report saved for audit trail
+
+### Business Rules
+- Only managers/administrators can generate reports
+- Reports based on completed/synced visits only
+- Compliance calculated per location and time period
+- Overdue visits: more than 30 days since last maintenance
+- Equipment status reflects most recent visit
+- Technician performance shows completion rate and quality metrics
+- Reports include timestamp and generated-by information for audit
+
+### Related Entities
+- MaintenanceVisit (queried for report data)
+- Location (grouped by)
+- Equipment (status tracked)
+- Technician (performance metrics)
+- Report (generated_at, generated_by, format, date_range)
+
+### Affected Use Cases
+- GenerateComplianceReportUseCase
+- GenerateEquipmentStatusReportUseCase
+- GenerateTechnicianPerformanceReportUseCase
+- ExportReportUseCase
+
+### Storage/Database
+- Backend: All visit and equipment data
+- Report storage: Generated reports archived for audit trail
+
+---
+
+## Template for New Flows
+
+### Overview
+[Brief description of what the flow does]
+
+### Sequence Diagram
+```
+[ASCII or text-based sequence diagram showing interactions between actors and systems]
+```
+
+### Process Steps
+1. [First step]
+2. [Second step]
+3. [Continue...]
+
+### Business Rules
+- [Rule 1]
+- [Rule 2]
+- [Rule N]
+
+### Related Entities
+- [Entity 1] (key fields)
+- [Entity 2] (key fields)
+
+### Affected Use Cases
+- [UseCase1]
+- [UseCase2]
+
+### Storage/Database
+- Local: [What's stored locally]
+- Backend: [What's stored on server]
+
+---
+
+## Related Documentation
+
+- Business requirements: See `REQUIREMENTS_EN.md`
+- Technical implementation: See `TECHNICAL.md`
+- Issue tracking: See `ISSUES_TO_FIX.md`
+- Project navigation: See `CLAUDE.md`

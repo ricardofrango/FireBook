@@ -1,0 +1,468 @@
+# Issues to Fix
+
+## Overview
+
+This document tracks bugs, improvements, technical debt, and planned features for the FireBook project. Items are organized by status and priority to help prioritize development work.
+
+## Status Legend
+
+- **🔴 Critical** - Blocks production or core functionality
+- **🟠 High** - Significant impact on user experience or stability
+- **🟡 Medium** - Nice to have, improves quality or minor features
+- **🟢 Low** - Polish, edge cases, future enhancements
+
+## Statuses
+
+- **Planned** - Identified but not started
+- **In Progress** - Currently being worked on
+- **In Review** - PR open, awaiting review
+- **Completed** - Done and merged
+
+---
+
+## 🔴 Critical Issues
+
+### [CRITICAL-001] QR Code Scanner Crashes on Low Light
+**Status**: Planned
+**Priority**: 🔴 Critical
+**Description**: Camera scanner crashes or freezes when light conditions are poor (<50 lux)
+**Impact**: Cannot scan equipment in basements or poorly lit areas
+**Related Components**: Camera/QR module, exception handling
+**Acceptance Criteria**:
+- Scanner handles low light gracefully
+- Shows user-friendly error message with suggestions (move to better light)
+- Does not crash the app
+
+**Technical Notes**:
+- May need camera flash toggle
+- Check camera API behavior on different device models (Samsung, Apple, Xiaomi)
+
+**Estimated Effort**: Medium
+**Related Issues**: None
+
+---
+
+### [CRITICAL-002] Sync Fails When Visit Has Large Photo
+**Status**: Planned
+**Priority**: 🔴 Critical
+**Description**: When visit contains high-resolution photos (>5MB), sync to backend fails with timeout
+**Impact**: Users cannot submit completed visits with photos, stuck offline
+**Related Components**: PhotoUpload, SyncUseCase, NetworkRepository
+**Acceptance Criteria**:
+- Photos automatically compressed before upload (max 2MB per photo)
+- Sync handles large batches with chunking
+- User receives progress notification
+
+**Technical Notes**:
+- Implement image compression in PhotoRepository
+- Consider progress callback in SyncUseCase
+- May need retry logic for partial uploads
+
+**Estimated Effort**: Medium
+**Related Issues**: None
+
+---
+
+## 🟠 High Priority
+
+### [HIGH-001] Equipment Assignment Not Updating on Technician Device
+**Status**: Planned
+**Priority**: 🟠 High
+**Description**: When admin assigns new equipment to technician, changes don't appear on technician's mobile device until app restart
+**Impact**: Technicians miss newly assigned equipment maintenance
+**Related Components**: EquipmentSyncUseCase, LocalDatabase, SyncService
+**Acceptance Criteria**:
+- Equipment updates sync within 30 seconds
+- App receives sync notification
+- Equipment list refreshes automatically
+- Offline changes are handled correctly
+
+**Technical Notes**:
+- Check polling interval in SyncService
+- May need push notification trigger from backend
+- Verify local database query after sync
+
+**Estimated Effort**: Small
+**Related Issues**: None
+
+---
+
+### [HIGH-002] Location Change Not Reflected in Validation
+**Status**: In Progress
+**Priority**: 🟠 High
+**Description**: After technician changes location in app, equipment validation still uses old location. Causes false "not assigned to location" errors
+**Impact**: Technician cannot scan equipment after changing location
+**Related Components**: LocationRepository, EquipmentValidationUseCase, ViewModelState
+**Acceptance Criteria**:
+- Validation uses current location immediately after change
+- Equipment filtered by active location
+- No false validation errors
+- Proper error messages when equipment truly not in location
+
+**Technical Notes**:
+- Review LocationRepository current location getter
+- Check ViewModel state update on location change
+- Verify validation Use Case pulls fresh location
+
+**Estimated Effort**: Small
+**Assigned To**: [Developer Name]
+**Related Issues**: None
+
+---
+
+### [HIGH-003] Offline Feature Flag Not Working
+**Status**: Planned
+**Priority**: 🟠 High
+**Description**: Offline mode toggle in settings doesn't properly enable/disable network calls. App attempts network even when offline mode is on
+**Impact**: Cannot properly test offline scenarios, battery drain from unnecessary network attempts
+**Related Components**: OfflineModeRepository, NetworkInterceptor, SettingsUseCase
+**Acceptance Criteria**:
+- Offline mode respected by all network calls
+- Toggle immediately takes effect
+- Settings persisted across app restarts
+- Proper UI indication of offline mode
+
+**Technical Notes**:
+- Check NetworkInterceptor implementation
+- Verify Koin injection of offline flag
+- May need to refresh all ongoing requests
+
+**Estimated Effort**: Medium
+**Related Issues**: None
+
+---
+
+## 🟡 Medium Priority
+
+### [MED-001] Improve Error Messages for Network Failures
+**Status**: Planned
+**Priority**: 🟡 Medium
+**Description**: Network error messages are technical (HTTP 500, socket timeout). Should show user-friendly messages with suggestions
+**Impact**: Better user experience, reduced support tickets
+**Related Components**: ErrorHandlingUseCase, ErrorDialog, NetworkExceptions
+**Acceptance Criteria**:
+- Timeout → "Connection lost. Try again later."
+- 401 → "Session expired. Please log in again."
+- 500 → "Server error. Please try again later."
+- No internet → "No internet connection detected."
+- All errors have retry or action buttons
+
+**Technical Notes**:
+- Create ErrorMessageMapper Use Case
+- Implement error translations (currently only English)
+- Add error logging for analytics
+
+**Estimated Effort**: Small
+**Related Issues**: None
+
+---
+
+### [MED-002] Add Support for Multiple Photo Formats
+**Status**: Planned
+**Priority**: 🟡 Medium
+**Description**: Currently only supports JPEG. Should support PNG, HEIF, and WEBP for better quality/size tradeoffs
+**Impact**: Users can choose best format for their device, reduce storage usage
+**Related Components**: PhotoRepository, ImageCompression, CameraModule
+**Acceptance Criteria**:
+- Accept multiple formats on camera capture
+- Auto-convert to consistent format for storage
+- Maintain quality settings per format
+- No performance degradation
+
+**Technical Notes**:
+- Add format selection in camera settings
+- Consider using ImageMagick or similar library
+- Test on various Android/iOS versions
+
+**Estimated Effort**: Medium
+**Related Issues**: None
+
+---
+
+### [MED-003] Create Unit Tests for Equipment Validation
+**Status**: Planned
+**Priority**: 🟡 Medium
+**Description**: EquipmentValidationUseCase has no unit tests. Need comprehensive test coverage for edge cases
+**Impact**: Catch regression bugs, ensure reliability of validation logic
+**Related Components**: EquipmentValidationUseCase, ValidationRepository
+**Acceptance Criteria**:
+- Test coverage >90%
+- Cover: valid equipment, invalid codes, wrong location, already visited today
+- All tests green
+- Integration tests with mock repository
+
+**Estimated Effort**: Small
+**Related Issues**: HIGH-002 (related)
+
+---
+
+## 🟢 Low Priority / Polish
+
+### [LOW-001] Dark Mode Support
+**Status**: Planned
+**Priority**: 🟢 Low
+**Description**: App doesn't have dark mode. Should support system dark mode preference
+**Impact**: Better user experience on AMOLED screens, reduced battery usage
+**Related Components**: Theme, Compose Styling, Settings
+**Acceptance Criteria**:
+- App respects system dark mode setting
+- All screens look good in both light and dark
+- Color contrast meets accessibility standards
+- User can manually override in settings
+
+**Technical Notes**:
+- Use Compose Material 3 theme system
+- Test on actual devices with AMOLED
+- Consider dynamic colors (Material You)
+
+**Estimated Effort**: Medium
+**Related Issues**: None
+
+---
+
+### [LOW-002] Localization: Add Portuguese (PT-PT) Support
+**Status**: Planned
+**Priority**: 🟢 Low
+**Description**: App is in English and Portuguese (Brazil). Should add Portuguese (Portugal) variant
+**Impact**: Better experience for European users
+**Related Components**: Localization, Strings resources
+**Acceptance Criteria**:
+- All strings translated to PT-PT
+- Settings show both PT-BR and PT-PT options
+- No hardcoded strings remain
+
+**Estimated Effort**: Small
+**Related Issues**: None
+
+---
+
+### [LOW-003] Add Loading Skeletons to Report Screens
+**Status**: Planned
+**Priority**: 🟢 Low
+**Description**: Report generation currently shows blank screen while loading. Should show skeleton loading state
+**Impact**: Perceived performance improvement, better UX
+**Related Components**: ReportScreenUiState, ReportLoadingState
+**Acceptance Criteria**:
+- Skeleton layout matches final report structure
+- Animation is smooth and not distracting
+- Transitions smoothly to loaded content
+
+**Estimated Effort**: Small
+**Related Issues**: None
+
+---
+
+## 📋 Improvements & Technical Debt
+
+### [TECH-001] Refactor MaintenanceViewModel Into Smaller Components
+**Status**: Planned
+**Priority**: 🟡 Medium
+**Description**: MaintenanceViewModel is too large (~500 lines). Should split into:
+- MaintenanceListViewModel
+- MaintenanceDetailViewModel
+- MaintenanceCreateViewModel
+**Impact**: Better maintainability, easier testing, clearer separation of concerns
+**Related Components**: MaintenanceViewModel, Compose Views
+**Acceptance Criteria**:
+- Each ViewModel <200 lines
+- All existing functionality preserved
+- Tests still passing
+- No performance degradation
+
+**Technical Notes**:
+- Keep shared state in parent ViewModel if needed
+- Use composition over inheritance
+- May reveal missing Use Cases
+
+**Estimated Effort**: Medium
+**Related Issues**: None
+
+---
+
+### [TECH-002] Add Request Logging for Debugging
+**Status**: Planned
+**Priority**: 🟢 Low
+**Description**: Add optional request/response logging for easier debugging (currently hard to trace network issues)
+**Impact**: Faster debugging of API issues
+**Related Components**: NetworkInterceptor, LoggingRepository
+**Acceptance Criteria**:
+- Can enable/disable in settings
+- Logs request/response body (masked sensitive data)
+- Configurable log level
+- Performance overhead minimal
+
+**Technical Notes**:
+- Use OkHttp logging interceptor
+- Add Timber integration
+- Exclude tokens from logs for security
+
+**Estimated Effort**: Small
+**Related Issues**: None
+
+---
+
+### [TECH-003] Update Dependencies (Compose to Latest)
+**Status**: Planned
+**Priority**: 🟡 Medium
+**Description**: Compose libraries are 2 minor versions behind. Update to latest stable
+**Impact**: Bug fixes, performance improvements, new features available
+**Related Components**: build.gradle, all UI code
+**Acceptance Criteria**:
+- All dependencies updated
+- No breaking changes
+- All tests pass
+- No Lint warnings
+
+**Estimated Effort**: Medium
+**Related Issues**: None
+
+---
+
+## 📌 Features Planned
+
+### [FEAT-001] Offline Report Generation
+**Status**: Planned
+**Priority**: 🟡 Medium
+**Description**: Generate maintenance reports from local data without needing server connection
+**Impact**: Can prepare reports while offline, sync when online
+**Related Components**: ReportGenerationUseCase, LocalDatabase, OfflineRepository
+**Acceptance Criteria**:
+- Reports can be generated offline
+- Uses local data only
+- Clearly marked as "Offline Report"
+- Syncs when online
+
+**Technical Notes**:
+- Requires querying local SQLite database
+- May need to limit date ranges for performance
+- Document query performance expectations
+
+**Estimated Effort**: Medium
+**Related Issues**: None
+
+---
+
+### [FEAT-002] Equipment Barcode Printing
+**Status**: Planned
+**Priority**: 🟢 Low
+**Description**: Generate printable barcodes for equipment for bulk creation
+**Impact**: Faster setup for new locations with multiple equipment
+**Related Components**: BarcodeGeneratorUseCase, PrintService
+**Acceptance Criteria**:
+- Can generate QR/barcode PDF
+- Can print directly to printer
+- Supports batch printing
+- QR codes match equipment database
+
+**Technical Notes**:
+- Consider using Zxing or similar library
+- May need server-side generation for bulk
+- Test printer compatibility across brands
+
+**Estimated Effort**: Medium
+**Related Issues**: None
+
+---
+
+### [FEAT-003] Technician Route Optimization
+**Status**: Planned
+**Priority**: 🟡 Medium
+**Description**: Given technician's assigned equipment locations, suggest optimal route to minimize travel time
+**Impact**: Increased technician productivity, reduced travel time/cost
+**Related Components**: RouteOptimizerUseCase, MapsRepository, LocationEntity
+**Acceptance Criteria**:
+- Optimal route calculated based on current location
+- Route displayed on map
+- Time/distance estimates shown
+- Works offline with cached map data
+
+**Technical Notes**:
+- May need Google Maps API integration
+- Consider time windows for each visit
+- Factor in lunch/break times
+
+**Estimated Effort**: Large
+**Related Issues**: None
+
+---
+
+## ✅ Completed Features
+
+### Login & Authentication System (2026-10-01)
+- Email/password authentication
+- Token refresh mechanism
+- Session management with timeouts
+- Secure token storage
+**Tests**: 95% coverage
+**Documentation**: Updated in PROCESS_FLOWS.md with sequence diagram
+
+---
+
+### QR Code Scanning for Equipment (2026-09-28)
+- Camera integration
+- QR code validation
+- Equipment lookup
+- Error handling for invalid codes
+**Tests**: 90% coverage
+**Documentation**: Added to PROCESS_FLOWS.md
+
+---
+
+### Create Maintenance Visit (2026-09-25)
+- Form for inspection data
+- Equipment association via QR code
+- Photo attachment
+- Local database storage
+- Pending sync flag
+**Tests**: 88% coverage
+**Documentation**: Complete in PROCESS_FLOWS.md
+
+---
+
+## How to Use This Document
+
+1. **When planning sprint**: Pick items from the priority/status matrix
+2. **When starting work**: Move item to "In Progress" and link to PR
+3. **When PR opened**: Move to "In Review" with PR link
+4. **When merged**: Move to "Completed" with merge date
+5. **When reporting progress**: Update status and add notes
+
+**Template for adding new issue**:
+```
+### [PREFIX-###] Short Title
+**Status**: Planned
+**Priority**: [🔴/🟠/🟡/🟢]
+**Description**: [What is the issue]
+**Impact**: [Why does it matter]
+**Related Components**: [Which parts of code affected]
+**Acceptance Criteria**:
+- [Criterion 1]
+- [Criterion 2]
+
+**Technical Notes**: [Implementation hints, gotchas]
+**Estimated Effort**: [Small/Medium/Large]
+**Related Issues**: [Link to other issues]
+```
+
+---
+
+## Statistics
+
+- **Total Issues**: 17
+- **Critical**: 2
+- **High**: 3
+- **Medium**: 4
+- **Low**: 3
+- **Tech Debt**: 3
+- **Planned Features**: 3
+- **Completed**: 3
+
+---
+
+## Related Documentation
+
+- Business requirements: See `REQUIREMENTS_EN.md`
+- Process flows: See `PROCESS_FLOWS.md`
+- Technical architecture: See `TECHNICAL.md`
+- AI guidelines: See `AI_INSTRUCTIONS.md`
+- Project navigation: See `CLAUDE.md`
