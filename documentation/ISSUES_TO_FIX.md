@@ -25,7 +25,7 @@ This document tracks bugs, improvements, technical debt, and planned features fo
 Build these in order. Each item depends on the ones before it, so do not start an item until its dependencies are complete. Every item needs unit tests and documentation updates (see AI_INSTRUCTIONS.md).
 
 ### [FOUND-001] Environments (dev, stg, prod)
-**Status**: In Review ([#2](https://github.com/ricardofrango/FireBook/pull/2))
+**Status**: Completed (2026-10-07, [#2](https://github.com/ricardofrango/FireBook/pull/2))
 **Depends on**: none
 **Scope**: Separate configuration per environment for backend, mobile build variants, database, and Firebase projects. Secrets kept outside the repository.
 **Done when**: The backend and app run against each environment, and no environment values are hardcoded.
