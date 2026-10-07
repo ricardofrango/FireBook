@@ -32,10 +32,11 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: Covers the server, Android flavors, and iOS build settings (see TECHNICAL.md, Environments). The per-environment database is set up in FOUND-002, and the Firebase projects in FOUND-006 and FOUND-007. The stg and prod backend addresses are still empty until those servers exist.
 
 ### [FOUND-002] SQL database (PostgreSQL) with migrations
-**Status**: Planned
+**Status**: In Review
 **Depends on**: FOUND-001
 **Scope**: A real PostgreSQL instance per environment, versioned migrations, and no H2 anywhere, including tests.
 **Done when**: Migrations apply cleanly to an empty database in each environment, and integration tests run against PostgreSQL.
+**Notes**: Flyway, HikariCP, and Testcontainers chosen (see TECHNICAL.md, SQL database). Verified locally on an empty dev database. The stg and prod PostgreSQL instances do not exist yet; once they do, the server applies migrations on its first start there, and `GET /health` confirms the connection.
 
 ### [FOUND-003] Authentication: login and sessions
 **Status**: Planned
