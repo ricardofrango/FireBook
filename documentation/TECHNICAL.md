@@ -756,8 +756,39 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 ### Environments (dev, stg, prod)
 - Three environments: `dev`, `stg`, `prod`. Each has its own backend configuration, database, Firebase project, and secrets;
 - Environment values are never hardcoded; they come from per-environment configuration outside the repository;
-- Mobile builds select the environment through build variants (proposal);
 - Promotion order is dev, then stg, then prod, with manual approval for prod (see CI/CD).
+- The `Environment` enum (`core`, `config` package) is shared by the apps and the server. Its IDs are `dev`, `stg`, and `prod`.
+
+**Server**
+- `server/src/main/resources/application.conf` holds the defaults. Every value can be overridden by an environment variable:
+
+| Variable | Purpose | Default |
+|----------|---------|---------|
+| `FIREBOOK_ENV` | Environment: `dev`, `stg`, or `prod` | None. The server refuses to start without it |
+| `PORT` | HTTP port | `8080` |
+| `LOG_LEVEL` | Root log level | `INFO` |
+
+- `ServerConfig.from()` reads these settings at startup, and the server logs which environment it runs in;
+- `./gradlew :server:run` sets `FIREBOOK_ENV=dev` unless it is already set;
+- Secrets (database credentials, JWT signing key) are added as environment variables in later foundation items and are never committed.
+
+**Android**
+- The `environment` flavor dimension has three flavors: `dev`, `stg`, and `prod`. Example tasks: `assembleDevDebug`, `assembleStgRelease`, `assembleProdRelease`;
+- `dev` and `stg` get an application ID suffix (`.dev`, `.stg`) and a name suffix (`FireBook DEV`, `FireBook STG`), so all three can be installed side by side. `prod` uses `com.ricardofrango.firebook`;
+- Each flavor sets `BuildConfig.FIREBOOK_ENVIRONMENT` and `BuildConfig.API_BASE_URL`. `MainActivity` turns them into an `AppConfig` and passes it to `App()`;
+- The backend address can be overridden with the Gradle property `firebook.<env>.apiBaseUrl`, for example `-Pfirebook.stg.apiBaseUrl=https://...`, or with the environment variable `FIREBOOK_<ENV>_API_BASE_URL` (for example `FIREBOOK_STG_API_BASE_URL`) in CI;
+- Dev defaults to `http://10.0.2.2:8080` (the host machine as seen from the emulator). Only the dev flavor allows plain HTTP, and only to `10.0.2.2` and `localhost`.
+
+**iOS**
+- `app/iosApp/Configuration/Config.xcconfig` defines `FIREBOOK_ENVIRONMENT`, `FIREBOOK_API_BASE_URL`, and `FIREBOOK_BUNDLE_SUFFIX`. `Info.plist` exposes the first two, and `MainViewController` reads them into `AppConfig`;
+- Local Xcode runs default to dev against `http://localhost:8080`, with bundle ID suffix `.dev`;
+- Stg and prod builds override the values on the `xcodebuild` command line, for example `FIREBOOK_ENVIRONMENT=stg FIREBOOK_BUNDLE_SUFFIX=.stg FIREBOOK_API_BASE_URL=https://...`. Prod sets `FIREBOOK_BUNDLE_SUFFIX` to empty.
+
+**Shared app code**
+- `AppConfig` (`app/shared`, `config` package) holds the environment and the backend address. Outside dev, the address must use HTTPS;
+- The stg and prod backend addresses are not decided yet and are empty for now. `AppConfig.isApiConfigured` is false until they are set;
+- Non-prod builds show the environment name on screen;
+- The web app has no per-environment build yet and always runs as dev.
 
 ### SQL database
 - PostgreSQL, as already listed under Backend. A real instance runs in every environment;

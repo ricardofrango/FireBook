@@ -9,6 +9,11 @@ application {
     mainClass = "com.ricardofrango.firebook.ApplicationKt"
 }
 
+// Local runs use the dev environment; deployed servers set FIREBOOK_ENV themselves.
+tasks.named<JavaExec>("run") {
+    environment("FIREBOOK_ENV", providers.environmentVariable("FIREBOOK_ENV").getOrElse("dev"))
+}
+
 dependencies {
     api(project(":core"))
     implementation(libs.logback)

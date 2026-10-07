@@ -16,12 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import org.jetbrains.compose.resources.painterResource
 
+import com.ricardofrango.firebook.config.AppConfig
+import com.ricardofrango.firebook.config.Environment
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.compose_multiplatform
 
 @Composable
 @Preview
-fun App() {
+fun App(config: AppConfig = AppConfig(Environment.DEV, apiBaseUrl = "")) {
     MaterialTheme {
         var showContent by remember { mutableStateOf(false) }
         Column(
@@ -31,6 +33,9 @@ fun App() {
                 .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (config.environment != Environment.PROD) {
+                Text(config.environment.id.uppercase())
+            }
             Button(onClick = { showContent = !showContent }) {
                 Text("Click me!")
             }

@@ -4,5 +4,9 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>FirebookEnvironment</key>
+	<string>$(FIREBOOK_ENVIRONMENT)</string>
+	<key>FirebookApiBaseUrl</key>
+	<string>$(FIREBOOK_API_BASE_URL)</string>
 </dict>
 </plist>
