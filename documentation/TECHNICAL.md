@@ -767,10 +767,14 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 | `FIREBOOK_ENV` | Environment: `dev`, `stg`, or `prod` | None. The server refuses to start without it |
 | `PORT` | HTTP port | `8080` |
 | `LOG_LEVEL` | Root log level | `INFO` |
+| `DATABASE_URL` | PostgreSQL JDBC URL, e.g. `jdbc:postgresql://host:5432/firebook_stg` | None. Required |
+| `DATABASE_USER` | Database user | None. Required |
+| `DATABASE_PASSWORD` | Database password (secret) | Empty |
+| `DATABASE_MAX_POOL_SIZE` | Maximum pooled connections | `10` |
 
 - `ServerConfig.from()` reads these settings at startup, and the server logs which environment it runs in;
-- `./gradlew :server:run` sets `FIREBOOK_ENV=dev` unless it is already set;
-- Secrets (database credentials, JWT signing key) are added as environment variables in later foundation items and are never committed.
+- `./gradlew :server:run` sets `FIREBOOK_ENV=dev` and the local dev database settings unless they are already set;
+- Secrets (database password, and later the JWT signing key) come only from environment variables and are never committed.
 
 **Android**
 - The `environment` flavor dimension has three flavors: `dev`, `stg`, and `prod`. Example tasks: `assembleDevDebug`, `assembleStgRelease`, `assembleProdRelease`;
@@ -792,9 +796,13 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 
 ### SQL database
 - PostgreSQL, as already listed under Backend. A real instance runs in every environment;
-- H2 is not used, including in tests. Integration tests run against PostgreSQL, for example through Testcontainers (proposal);
-- The schema is changed only through versioned migrations (Flyway or Liquibase, to choose), applied in order in each environment;
-- Each environment has its own database. Data is never shared between dev, stg, and prod.
+- H2 is not used, including in tests. Server tests run against a real PostgreSQL started by Testcontainers (`postgres:18-alpine`), so Docker must be running for `./gradlew :server:test`. `TestDatabase` starts one container and creates a new empty database for each test;
+- The schema is changed only through versioned Flyway migrations in `server/src/main/resources/db/migration`, named `V<n>__<description>.sql`. Applied migrations are never edited; a change always goes in a new file;
+- The server applies pending migrations at startup, before it accepts requests. If a migration fails, the server does not start;
+- Connections go through a HikariCP pool (`database/Database.kt`);
+- `GET /health` returns `200 OK` when the database answers and `503` when it does not, so each deployment can be checked;
+- Each environment has its own database. Data is never shared between dev, stg, and prod;
+- Local dev database: `docker compose up -d` starts PostgreSQL with database `firebook_dev`, user `firebook`, password `firebook`. These values are the defaults of `./gradlew :server:run` and are only for local development.
 
 ### Authentication and sessions
 - Login verifies credentials on the backend and returns a JWT access token and a refresh token (see Security Implementation);

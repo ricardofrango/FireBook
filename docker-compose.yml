@@ -1,0 +1,17 @@
+# Local dev database only. Stg and prod use their own managed PostgreSQL instances.
+# Start with: docker compose up -d
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: firebook_dev
+      POSTGRES_USER: firebook
+      POSTGRES_PASSWORD: firebook
+    ports:
+      # Set FIREBOOK_DB_PORT if 5432 is already in use, and DATABASE_URL to match
+      - "${FIREBOOK_DB_PORT:-5432}:5432"
+    volumes:
+      - firebook-dev-db:/var/lib/postgresql
+
+volumes:
+  firebook-dev-db:

@@ -23,7 +23,7 @@ This is a Kotlin Multiplatform project targeting Android, iOS, Web, Server.
 Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
 
 - Android app: `./gradlew :app:androidApp:assembleDevDebug` (flavors: `dev`, `stg`, `prod`)
-- Server: `./gradlew :server:run` (runs as dev; set `FIREBOOK_ENV` to choose another environment)
+- Server: start the local dev database with `docker compose up -d`, then run `./gradlew :server:run` (runs as dev; set `FIREBOOK_ENV` and the `DATABASE_*` variables to choose another environment). If port 5432 is already in use, start the database with `FIREBOOK_DB_PORT=5433 docker compose up -d` and set `DATABASE_URL=jdbc:postgresql://localhost:5433/firebook_dev`.
 - Web app:
   - Wasm target (faster, modern browsers): `./gradlew :app:webApp:wasmJsBrowserDevelopmentRun`
   - JS target (slower, supports older browsers): `./gradlew :app:webApp:jsBrowserDevelopmentRun`
@@ -34,7 +34,7 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 
 - Android tests: `./gradlew :app:shared:testAndroidHostTest`
-- Server tests: `./gradlew :server:test`
+- Server tests: `./gradlew :server:test` (requires Docker; tests run against a real PostgreSQL container)
 - Web tests:
   - Wasm target: `./gradlew :app:shared:wasmJsTest`
   - JS target: `./gradlew :app:shared:jsTest`
