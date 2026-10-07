@@ -792,7 +792,38 @@ The MVP will be accepted when it is possible to:
 12. Rejection criteria catalog validated based on applicable NP 4413 edition;
 13. Exact rules that determine charging, hydraulic test, and new extinguisher forecast;
 14. Exact deadlines and documents to control on the compliance dashboard.
+15. Events that trigger push notifications;
+16. Password reset channel (email or SMS), depending on item 9;
+17. Analytics events and indicators to measure in the application (Firebase Analytics).
 
 ## 22. Reference document
 
 This requirement was prepared based on the file `RelatorioIndividualizadoManutencao_PN02.pdf`, composed of two pages: first page ORIGINAL and second page COPY. The existing PDF serves as reference for fields and structure; the header and identity will be replaced with those of Alarmes 24 - Proteção e Incêndios.
+
+## 23. Accounts, notifications, and traceability
+
+Items marked "(to confirm)" are proposals that still need validation with the client.
+
+### 23.1 Login and authentication
+
+- Each user accesses the application with their own credentials;
+- Users see only the functions allowed by their profile (section 3);
+- Users without an active account cannot access the application;
+- Sessions expire and can be revoked (section 17). Sessions are kept with signed JWT tokens (to confirm).
+
+### 23.2 Forgot password
+
+- A user who cannot access the application can request a password reset;
+- The reset is completed through a secure, single-use link or code sent to the user's registered contact (channel defined in section 21, item 16);
+- Expired or already-used reset links are rejected (to confirm).
+
+### 23.3 Push notifications
+
+- Mobile users receive push notifications about events relevant to their work (events defined in section 21, item 15);
+- Notifications do not contain sensitive customer data and direct the user to the application (to confirm).
+
+### 23.4 Activity traceability
+
+- Every request made by the application is traceable to the user and to the application session in which it occurred;
+- Records allow reconstructing the sequence of actions a user performed, complementing section 9;
+- Logs follow the retention policy in section 17.

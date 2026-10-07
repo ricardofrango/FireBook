@@ -749,6 +749,47 @@ Use semantic versioning: `MAJOR.MINOR.PATCH`
 3. Deploy to staging
 4. Manual approval for production
 
+## Platform Foundations
+
+Requirements for these items are in REQUIREMENTS_EN.md section 23. The build order is in ISSUES_TO_FIX.md ("Development Order"). Items marked "(proposal)" are technical choices not yet confirmed.
+
+### Environments (dev, stg, prod)
+- Three environments: `dev`, `stg`, `prod`. Each has its own backend configuration, database, Firebase project, and secrets;
+- Environment values are never hardcoded; they come from per-environment configuration outside the repository;
+- Mobile builds select the environment through build variants (proposal);
+- Promotion order is dev, then stg, then prod, with manual approval for prod (see CI/CD).
+
+### SQL database
+- PostgreSQL, as already listed under Backend. A real instance runs in every environment;
+- H2 is not used, including in tests. Integration tests run against PostgreSQL, for example through Testcontainers (proposal);
+- The schema is changed only through versioned migrations (Flyway or Liquibase, to choose), applied in order in each environment;
+- Each environment has its own database. Data is never shared between dev, stg, and prod.
+
+### Authentication and sessions
+- Login verifies credentials on the backend and returns a JWT access token and a refresh token (see Security Implementation);
+- The JWT is signed by the backend (proposal: HS256 or RS256, to choose) and carries the user ID, the session ID (`sid` claim), roles, and expiry time;
+- Access tokens are short-lived (proposal: 1 hour, matching the session timeout). Refresh tokens are long-lived (proposal: 24 hours), stored hashed on the server, and rotated on each use;
+- Because JWTs are stateless, each session is also recorded server-side so it can be revoked (logout, password change, admin action) before the token expires;
+- Passwords are stored only as salted hashes using bcrypt or Argon2 (proposal);
+- Forgot password uses a single-use reset token with an expiry time, stored hashed. The delivery provider (email or SMS) depends on REQUIREMENTS section 21, item 9.
+
+### Session ID header and API logs
+- The mobile app generates a UUID session ID when it starts, keeps it in memory, and sends it on every request in the header `X-Session-Id` (name is a proposal);
+- The backend generates a request ID per request for correlation;
+- Each request is logged as structured JSON with: timestamp, request ID, session ID, user ID (after login), method, endpoint, status code, and duration;
+- Once login exists, the session ID in the header must match the `sid` claim of the JWT; a mismatch is rejected (proposal);
+- Tokens, passwords, and other sensitive data are never logged;
+- Open question: whether a new session ID is generated after re-login, or only when the app starts again.
+
+### Push notifications
+- Firebase Cloud Messaging (FCM) delivers notifications. Android first; iOS through FCM with APNs, in parallel with Android development;
+- After login the app registers its device token against the user and session; the token is removed at logout (proposal);
+- The backend sends notifications using the Firebase project of the current environment.
+
+### Firebase Analytics
+- Each environment reports to its own Firebase project, so dev and stg data never mixes with prod;
+- Event names are defined once in shared code (proposal) and follow the list agreed in REQUIREMENTS section 21, item 17.
+
 ## Pending Client Decisions
 
 See REQUIREMENTS Section 21 for items awaiting confirmation (do not hardcode these).
