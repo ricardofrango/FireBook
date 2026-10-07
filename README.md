@@ -22,8 +22,8 @@ This is a Kotlin Multiplatform project targeting Android, iOS, Web, Server.
 
 Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
 
-- Android app: `./gradlew :app:androidApp:assembleDebug`
-- Server: `./gradlew :server:run`
+- Android app: `./gradlew :app:androidApp:assembleDevDebug` (flavors: `dev`, `stg`, `prod`)
+- Server: `./gradlew :server:run` (runs as dev; set `FIREBOOK_ENV` to choose another environment)
 - Web app:
   - Wasm target (faster, modern browsers): `./gradlew :app:webApp:wasmJsBrowserDevelopmentRun`
   - JS target (slower, supports older browsers): `./gradlew :app:webApp:jsBrowserDevelopmentRun`

@@ -25,10 +25,11 @@ This document tracks bugs, improvements, technical debt, and planned features fo
 Build these in order. Each item depends on the ones before it, so do not start an item until its dependencies are complete. Every item needs unit tests and documentation updates (see AI_INSTRUCTIONS.md).
 
 ### [FOUND-001] Environments (dev, stg, prod)
-**Status**: Planned
+**Status**: In Review ([#2](https://github.com/ricardofrango/FireBook/pull/2))
 **Depends on**: none
 **Scope**: Separate configuration per environment for backend, mobile build variants, database, and Firebase projects. Secrets kept outside the repository.
 **Done when**: The backend and app run against each environment, and no environment values are hardcoded.
+**Notes**: Covers the server, Android flavors, and iOS build settings (see TECHNICAL.md, Environments). The per-environment database is set up in FOUND-002, and the Firebase projects in FOUND-006 and FOUND-007. The stg and prod backend addresses are still empty until those servers exist.
 
 ### [FOUND-002] SQL database (PostgreSQL) with migrations
 **Status**: Planned
