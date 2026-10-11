@@ -329,7 +329,7 @@ fun MaintenanceScreen(
 
 - **Framework:** Ktor Server or Spring Boot
 - **Language:** Kotlin
-- **Database:** PostgreSQL
+- **Database:** PostgreSQL, queried through Exposed (DSL), schema managed by Flyway
 - **Object Storage:** AWS S3, Azure Blob, or similar
 
 ### Quality & Build
@@ -771,6 +771,11 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 | `DATABASE_USER` | Database user | None. Required |
 | `DATABASE_PASSWORD` | Database password (secret) | Empty |
 | `DATABASE_MAX_POOL_SIZE` | Maximum pooled connections | `10` |
+| `JWT_SECRET` | Secret that signs access tokens (secret), at least 32 characters, different per environment | None. Required |
+| `ACCESS_TOKEN_MINUTES` | Access token lifetime | `60` |
+| `REFRESH_TOKEN_HOURS` | Session lifetime without a refresh | `24` |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | First administrator, created only when the database has no users | Not set |
+| `BOOTSTRAP_ADMIN_NAME` | Name of that administrator | `Administrator` |
 
 - `ServerConfig.from()` reads these settings at startup, and the server logs which environment it runs in;
 - `./gradlew :server:run` sets `FIREBOOK_ENV=dev` and the local dev database settings unless they are already set;
@@ -800,17 +805,49 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 - The schema is changed only through versioned Flyway migrations in `server/src/main/resources/db/migration`, named `V<n>__<description>.sql`. Applied migrations are never edited; a change always goes in a new file;
 - The server applies pending migrations at startup, before it accepts requests. If a migration fails, the server does not start;
 - Connections go through a HikariCP pool (`database/Database.kt`);
+- **All server queries use the Exposed DSL** (`org.jetbrains.exposed`, `exposed-jdbc` and `exposed-java-time`). Values are always sent as bound parameters, never written into SQL text, which prevents SQL injection. Each table has an Exposed `Table` object next to its repository (for example `auth/data/AuthTables.kt`). Do not build SQL strings or use raw JDBC statements in application code; SQL text belongs only in Flyway migrations;
+- Exposed only describes the tables. The schema is still created and changed only by Flyway migrations, so a new column needs both a migration and the matching `Table` change;
 - `GET /health` returns `200 OK` when the database answers and `503` when it does not, so each deployment can be checked;
 - Each environment has its own database. Data is never shared between dev, stg, and prod;
 - Local dev database: `docker compose up -d` starts PostgreSQL with database `firebook_dev`, user `firebook`, password `firebook`. These values are the defaults of `./gradlew :server:run` and are only for local development.
 
 ### Authentication and sessions
-- Login verifies credentials on the backend and returns a JWT access token and a refresh token (see Security Implementation);
-- The JWT is signed by the backend (proposal: HS256 or RS256, to choose) and carries the user ID, the session ID (`sid` claim), roles, and expiry time;
-- Access tokens are short-lived (proposal: 1 hour, matching the session timeout). Refresh tokens are long-lived (proposal: 24 hours), stored hashed on the server, and rotated on each use;
-- Because JWTs are stateless, each session is also recorded server-side so it can be revoked (logout, password change, admin action) before the token expires;
-- Passwords are stored only as salted hashes using bcrypt or Argon2 (proposal);
-- Forgot password uses a single-use reset token with an expiry time, stored hashed. The delivery provider (email or SMS) depends on REQUIREMENTS section 21, item 9.
+Server side implemented in FOUND-003 (`server/.../auth`). The app's login screen and secure token storage are the next part of FOUND-003.
+
+**Endpoints** (bodies in `core`, `auth/api/AuthApi.kt`, shared with the apps):
+
+| Endpoint | Sign-in required | Result |
+|----------|------------------|--------|
+| `POST /auth/login` | No | `200` tokens and user; `401 invalid_credentials`; `429 too_many_attempts` |
+| `POST /auth/refresh` | No | `200` new tokens; `401 invalid_refresh_token` |
+| `POST /auth/logout` | Yes | `204`, ends the current session only |
+| `GET /auth/me` | Yes | `200` the signed-in user |
+
+Errors always use the JSON body `{"code": ..., "message": ...}`. Malformed bodies give `400 invalid_request`.
+
+**Tokens and sessions**
+- Login opens a session row in `sessions` and returns an access token and a refresh token;
+- The access token is a JWT signed with HS256 using `JWT_SECRET`. Claims: `sub` (user ID), `sid` (session ID), `role`, `iss`, `aud`, `iat`, `exp`. It lasts 60 minutes by default and is sent as `Authorization: Bearer <token>`;
+- On every authenticated request the server also checks that the session is active and the user is active. Logout, expiry, or deactivating a user therefore takes effect at once, before the access token expires. The role is read from the database, so a role change applies to existing sessions;
+- The refresh token is `<session id>.<random secret>`. Only a SHA-256 hash of the secret is stored. Each refresh token works once: a refresh returns a new pair and extends the session by 24 hours (default). Presenting an already-used refresh token revokes the whole session, because it may have been stolen;
+- Sessions are never deleted, so they remain available for traceability (REQUIREMENTS section 23.4).
+
+**Passwords and login rules**
+- Passwords are stored as salted bcrypt hashes (cost 12). Passwords longer than bcrypt's 72-byte limit are pre-hashed with SHA-512 so no characters are ignored;
+- Emails are matched without case or surrounding whitespace; passwords are case-sensitive;
+- Unknown email, wrong password, and inactive account all return the same `invalid_credentials` error, and take about the same time, so callers cannot tell which emails exist;
+- After 5 failed attempts for an email within 15 minutes, login for that email returns `429` until older failures leave the window. A successful login clears the count.
+
+**Profiles (roles)**
+- `Role` (`core`, `auth/Role.kt`) has the four profiles of REQUIREMENTS section 3: `administrator`, `coordinator_technician`, `maintenance_technician`, `administrative`. Each user has exactly one;
+- Routes are limited to profiles with `withRoles(...)` inside `authenticate { }`. Other signed-in users get `403 forbidden`. The permissions of each profile are added with the features that need them.
+
+**First administrator**
+- There is no user management screen yet. When the database has no users, the server creates an administrator from `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` (at least 12 characters). Once any user exists, these settings are ignored;
+- `./gradlew :server:run` uses `admin@firebook.dev` / `firebook-dev-admin` and a dev-only `JWT_SECRET`. Stg and prod must set their own values.
+
+**Still open**
+- Forgot password is FOUND-005. It will use a single-use reset token with an expiry time, stored hashed. The delivery provider (email or SMS) depends on REQUIREMENTS section 21, item 9.
 
 ### Session ID header and API logs
 - The mobile app generates a UUID session ID when it starts, keeps it in memory, and sends it on every request in the header `X-Session-Id` (name is a proposal);

@@ -1,0 +1,41 @@
+package com.ricardofrango.firebook.auth.data
+
+import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.java.javaUUID
+import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
+
+// Exposed mappings of the tables created by V2__users_and_sessions.sql. Flyway migrations
+// remain the only place the schema is defined or changed; these objects only describe it.
+
+object UsersTable : Table("users") {
+    val id = javaUUID("id")
+    val email = text("email")
+    val name = text("name")
+    val passwordHash = text("password_hash")
+    val role = text("role")
+    val active = bool("active")
+    val createdAt = timestampWithTimeZone("created_at")
+    val updatedAt = timestampWithTimeZone("updated_at")
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+object SessionsTable : Table("sessions") {
+    val id = javaUUID("id")
+    val userId = javaUUID("user_id").references(UsersTable.id)
+    val refreshTokenHash = text("refresh_token_hash")
+    val createdAt = timestampWithTimeZone("created_at")
+    val lastRefreshedAt = timestampWithTimeZone("last_refreshed_at")
+    val expiresAt = timestampWithTimeZone("expires_at")
+    val revokedAt = timestampWithTimeZone("revoked_at").nullable()
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+object FailedLoginsTable : Table("failed_logins") {
+    val id = long("id").autoIncrement()
+    val email = text("email")
+    val attemptedAt = timestampWithTimeZone("attempted_at")
+
+    override val primaryKey = PrimaryKey(id)
+}

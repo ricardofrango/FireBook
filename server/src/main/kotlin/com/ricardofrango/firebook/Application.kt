@@ -1,14 +1,35 @@
 package com.ricardofrango.firebook
 
+import com.ricardofrango.firebook.auth.api.ErrorCodes
+import com.ricardofrango.firebook.auth.api.ErrorResponse
+import com.ricardofrango.firebook.auth.data.PostgresFailedLoginRepository
+import com.ricardofrango.firebook.auth.data.PostgresSessionRepository
+import com.ricardofrango.firebook.auth.data.PostgresUserRepository
+import com.ricardofrango.firebook.auth.domain.AuthPolicy
+import com.ricardofrango.firebook.auth.domain.BootstrapAdminUseCase
+import com.ricardofrango.firebook.auth.domain.LoginUseCase
+import com.ricardofrango.firebook.auth.domain.LogoutUseCase
+import com.ricardofrango.firebook.auth.domain.RefreshSessionUseCase
+import com.ricardofrango.firebook.auth.domain.ValidateSessionUseCase
+import com.ricardofrango.firebook.auth.routes.authRoutes
+import com.ricardofrango.firebook.auth.routes.configureAuthentication
+import com.ricardofrango.firebook.auth.security.BcryptPasswordHasher
+import com.ricardofrango.firebook.auth.security.JwtService
 import com.ricardofrango.firebook.config.ServerConfig
+import com.ricardofrango.firebook.database.connectExposed
 import com.ricardofrango.firebook.database.createDataSource
 import com.ricardofrango.firebook.database.isReachable
 import com.ricardofrango.firebook.database.migrate
 import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
 import io.ktor.server.netty.*
+import io.ktor.server.plugins.*
+import io.ktor.server.plugins.contentnegotiation.*
+import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import java.time.Clock
 
 fun main(args: Array<String>) = EngineMain.main(args)
 
@@ -21,6 +42,34 @@ fun Application.module() {
     val migrationsApplied = migrate(dataSource)
     log.info("Database ready, $migrationsApplied migration(s) applied")
 
+    val database = connectExposed(dataSource)
+    val clock = Clock.systemUTC()
+    val users = PostgresUserRepository(database)
+    val sessions = PostgresSessionRepository(database)
+    val passwordHasher = BcryptPasswordHasher()
+    val jwtService = JwtService(serverConfig.auth, clock)
+    val policy = AuthPolicy(refreshTokenTtl = serverConfig.auth.refreshTokenTtl)
+
+    serverConfig.auth.bootstrapAdmin?.let { admin ->
+        if (BootstrapAdminUseCase(users, passwordHasher, clock)(admin.email, admin.password, admin.name)) {
+            log.info("Created bootstrap administrator ${admin.email}")
+        }
+    }
+
+    install(ContentNegotiation) { json() }
+    install(StatusPages) {
+        exception<BadRequestException> { call, _ ->
+            call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorCodes.INVALID_REQUEST, "The request body is not valid"))
+        }
+        exception<ContentTransformationException> { call, _ ->
+            call.respond(
+                HttpStatusCode.UnsupportedMediaType,
+                ErrorResponse(ErrorCodes.INVALID_REQUEST, "The request body must be JSON"),
+            )
+        }
+    }
+    configureAuthentication(jwtService, ValidateSessionUseCase(users, sessions, clock))
+
     routing {
         get("/") {
             call.respondText(sayHello("Ktor"))
@@ -32,5 +81,13 @@ fun Application.module() {
                 call.respondText("Database unavailable", status = HttpStatusCode.ServiceUnavailable)
             }
         }
+        authRoutes(
+            login = LoginUseCase(
+                users, sessions, PostgresFailedLoginRepository(database), passwordHasher, jwtService, policy, clock,
+            ),
+            refreshSession = RefreshSessionUseCase(users, sessions, jwtService, policy, clock),
+            logout = LogoutUseCase(sessions, clock),
+            users = users,
+        )
     }
 }

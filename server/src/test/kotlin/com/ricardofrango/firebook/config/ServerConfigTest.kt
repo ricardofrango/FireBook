@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.config
 
 import io.ktor.server.config.*
+import java.time.Duration
 import kotlin.test.*
 
 class ServerConfigTest {
@@ -10,6 +11,7 @@ class ServerConfigTest {
         "firebook.database.url" to "jdbc:postgresql://db.example.com:5432/firebook_prod",
         "firebook.database.user" to "firebook",
         "firebook.database.password" to "secret",
+        "firebook.auth.jwtSecret" to "jwt-secret-with-at-least-32-characters",
     )
 
     private fun configWith(vararg overrides: Pair<String, String>, without: String? = null): MapApplicationConfig {
@@ -71,9 +73,61 @@ class ServerConfigTest {
     }
 
     @Test
-    fun databaseConfig_toStringHidesPassword() {
-        val config = ServerConfig.from(configWith())
+    fun toString_hidesSecrets() {
+        val config = ServerConfig.from(
+            configWith(
+                "firebook.auth.bootstrapAdmin.email" to "admin@alarmes24.pt",
+                "firebook.auth.bootstrapAdmin.password" to "admin-password-value",
+            )
+        )
 
         assertFalse(config.toString().contains("secret"))
+        assertFalse(config.toString().contains("admin-password-value"))
+    }
+
+    @Test
+    fun auth_usesDefaultsAndNoBootstrapAdmin() {
+        val auth = ServerConfig.from(configWith()).auth
+
+        assertEquals(Duration.ofMinutes(60), auth.accessTokenTtl)
+        assertEquals(Duration.ofHours(24), auth.refreshTokenTtl)
+        assertNull(auth.bootstrapAdmin)
+    }
+
+    @Test
+    fun auth_readsTokenLifetimes() {
+        val auth = ServerConfig.from(
+            configWith("firebook.auth.accessTokenMinutes" to "15", "firebook.auth.refreshTokenHours" to "8")
+        ).auth
+
+        assertEquals(Duration.ofMinutes(15), auth.accessTokenTtl)
+        assertEquals(Duration.ofHours(8), auth.refreshTokenTtl)
+    }
+
+    @Test
+    fun auth_failsWhenJwtSecretIsMissingOrShort() {
+        val missing = assertFailsWith<IllegalStateException> { ServerConfig.from(configWith(without = "firebook.auth.jwtSecret")) }
+        assertContains(missing.message.orEmpty(), "JWT_SECRET")
+
+        assertFailsWith<IllegalStateException> { ServerConfig.from(configWith("firebook.auth.jwtSecret" to "too-short")) }
+    }
+
+    @Test
+    fun auth_readsBootstrapAdmin() {
+        val admin = ServerConfig.from(
+            configWith(
+                "firebook.auth.bootstrapAdmin.email" to "admin@alarmes24.pt",
+                "firebook.auth.bootstrapAdmin.password" to "admin-password-value",
+            )
+        ).auth.bootstrapAdmin
+
+        assertEquals(BootstrapAdminConfig("admin@alarmes24.pt", "admin-password-value", "Administrator"), admin)
+    }
+
+    @Test
+    fun auth_failsWhenOnlyBootstrapEmailIsSet() {
+        assertFailsWith<IllegalStateException> {
+            ServerConfig.from(configWith("firebook.auth.bootstrapAdmin.email" to "admin@alarmes24.pt"))
+        }
     }
 }

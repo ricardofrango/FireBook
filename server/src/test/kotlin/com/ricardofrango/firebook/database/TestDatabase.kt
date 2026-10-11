@@ -29,14 +29,19 @@ object TestDatabase {
         )
     }
 
-    /** Server configuration for the dev environment pointing at a new empty database. */
-    fun newServerConfig(): MapApplicationConfig {
-        val database = newDatabase()
-        return MapApplicationConfig(
-            "firebook.environment" to "dev",
-            "firebook.database.url" to database.url,
-            "firebook.database.user" to database.user,
-            "firebook.database.password" to database.password,
-        )
-    }
+    /**
+     * Server configuration for the dev environment pointing at [database] (a new empty one by
+     * default), plus any [extra] settings.
+     */
+    fun newServerConfig(
+        database: DatabaseConfig = newDatabase(),
+        vararg extra: Pair<String, String>,
+    ): MapApplicationConfig = MapApplicationConfig(
+        "firebook.environment" to "dev",
+        "firebook.database.url" to database.url,
+        "firebook.database.user" to database.user,
+        "firebook.database.password" to database.password,
+        "firebook.auth.jwtSecret" to "test-secret-with-at-least-32-characters",
+        *extra,
+    )
 }

@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.ktor)
+    alias(libs.plugins.kotlinSerialization)
 }
 
 group = "com.ricardofrango.firebook"
@@ -17,6 +18,10 @@ tasks.named<JavaExec>("run") {
         "DATABASE_URL" to "jdbc:postgresql://localhost:5432/firebook_dev",
         "DATABASE_USER" to "firebook",
         "DATABASE_PASSWORD" to "firebook",
+        // Local-only values. Stg and prod set their own secret and admin.
+        "JWT_SECRET" to "dev-only-jwt-secret-not-for-stg-or-prod",
+        "BOOTSTRAP_ADMIN_EMAIL" to "admin@firebook.dev",
+        "BOOTSTRAP_ADMIN_PASSWORD" to "firebook-dev-admin",
     )
     localDefaults.forEach { (name, default) ->
         environment(name, providers.environmentVariable(name).getOrElse(default))
@@ -28,11 +33,21 @@ dependencies {
     implementation(libs.logback)
     implementation(libs.ktor.serverCore)
     implementation(libs.ktor.serverNetty)
+    implementation(libs.ktor.serverAuth)
+    implementation(libs.ktor.serverAuthJwt)
+    implementation(libs.ktor.serverContentNegotiation)
+    implementation(libs.ktor.serverStatusPages)
+    implementation(libs.ktor.serializationKotlinxJson)
+    implementation(libs.bcrypt)
     implementation(libs.postgresql)
     implementation(libs.hikari)
+    implementation(libs.exposed.core)
+    implementation(libs.exposed.jdbc)
+    implementation(libs.exposed.javaTime)
     implementation(libs.flyway.core)
     runtimeOnly(libs.flyway.postgresql)
     testImplementation(libs.ktor.serverTestHost)
+    testImplementation(libs.ktor.clientContentNegotiation)
     testImplementation(libs.kotlin.testJunit)
     testImplementation(libs.testcontainers.postgresql)
 }
