@@ -4,6 +4,7 @@ import com.ricardofrango.firebook.config.DatabaseConfig
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.flywaydb.core.Flyway
+import org.jetbrains.exposed.v1.jdbc.Database
 import javax.sql.DataSource
 
 /** Opens a connection pool to the PostgreSQL database described by [config]. */
@@ -17,6 +18,12 @@ fun createDataSource(config: DatabaseConfig): HikariDataSource =
             poolName = "firebook"
         }
     )
+
+/**
+ * Connects Exposed to [dataSource]. Repositories run their queries through it, so values are always
+ * sent as bound parameters and never written into SQL text.
+ */
+fun connectExposed(dataSource: DataSource): Database = Database.connect(dataSource)
 
 /**
  * Applies pending migrations from `src/main/resources/db/migration`, in version order.

@@ -50,24 +50,31 @@ The login flow handles user authentication using email and password credentials.
 ### Business Rules
 - Email must be valid format
 - Password must not be empty
-- Credentials are case-sensitive
-- Failed login attempts should be rate-limited (max 5 attempts per 15 minutes)
-- Tokens expire based on backend configuration
-- Refresh token used to obtain new access token without re-entering password
+- Email is not case-sensitive; password is case-sensitive
+- Unknown email, wrong password, and inactive account give the same error, so the app cannot reveal which emails exist
+- Failed login attempts are rate-limited: after 5 failures for an email within 15 minutes, login returns "too many attempts"
+- Access tokens last 60 minutes and sessions 24 hours without a refresh (backend configuration)
+- Refresh token used to obtain new access token without re-entering password. Each refresh token works once; reusing an old one ends the session
+- Logout ends the current session on the server; other devices stay signed in
+
+### API
+See TECHNICAL.md, Authentication and sessions: `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`.
 
 ### Related Entities
 - User (email, password hash)
 - AuthToken (access_token, refresh_token, expires_at)
-- Session (user_id, token, created_at, last_activity)
+- Session (user_id, refresh_token_hash, created_at, last_refreshed_at, expires_at, revoked_at)
+- Failed login (email, attempted_at)
 
 ### Affected Use Cases
 - LoginUseCase
 - ValidateEmailUseCase
-- RefreshTokenUseCase
+- RefreshTokenUseCase (backend: RefreshSessionUseCase)
+- Backend: LogoutUseCase, ValidateSessionUseCase, BootstrapAdminUseCase
 
 ### Storage/Database
 - Local: Encrypted AuthToken stored in secure storage
-- Backend: User credentials, session records
+- Backend: `users` (bcrypt password hashes), `sessions` (hashed refresh tokens), `failed_logins`
 
 ---
 

@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.config
 
 import io.ktor.server.config.ApplicationConfig
+import java.time.Duration
 
 /**
  * Server settings for the [environment] it runs in, read from `application.conf`
@@ -9,6 +10,7 @@ import io.ktor.server.config.ApplicationConfig
 data class ServerConfig(
     val environment: Environment,
     val database: DatabaseConfig,
+    val auth: AuthConfig,
 ) {
     companion object {
         /**
@@ -23,6 +25,7 @@ data class ServerConfig(
             return ServerConfig(
                 environment = Environment.fromId(environmentId),
                 database = DatabaseConfig.from(config),
+                auth = AuthConfig.from(config),
             )
         }
     }
@@ -60,6 +63,74 @@ data class DatabaseConfig(
                 maxPoolSize = maxPoolSize.toIntOrNull()?.takeIf { it > 0 }
                     ?: error("DATABASE_MAX_POOL_SIZE must be a positive number"),
             )
+        }
+    }
+}
+
+/**
+ * Login and token settings.
+ *
+ * @property jwtSecret Secret that signs access tokens (`JWT_SECRET`).
+ * @property bootstrapAdmin First administrator to create in an empty database, if set.
+ */
+data class AuthConfig(
+    val jwtSecret: String,
+    val jwtIssuer: String,
+    val jwtAudience: String,
+    val accessTokenTtl: Duration,
+    val refreshTokenTtl: Duration,
+    val bootstrapAdmin: BootstrapAdminConfig?,
+) {
+    // Keeps secrets out of logs and error messages
+    override fun toString(): String =
+        "AuthConfig(jwtIssuer=$jwtIssuer, jwtAudience=$jwtAudience, accessTokenTtl=$accessTokenTtl, " +
+            "refreshTokenTtl=$refreshTokenTtl, bootstrapAdmin=${bootstrapAdmin?.email})"
+
+    companion object {
+        const val MIN_JWT_SECRET_LENGTH = 32
+
+        fun from(config: ApplicationConfig): AuthConfig {
+            val jwtSecret = config.propertyOrNull("firebook.auth.jwtSecret")?.getString()
+                ?: error("JWT_SECRET is not set")
+            check(jwtSecret.length >= MIN_JWT_SECRET_LENGTH) {
+                "JWT_SECRET must have at least $MIN_JWT_SECRET_LENGTH characters"
+            }
+            return AuthConfig(
+                jwtSecret = jwtSecret,
+                jwtIssuer = config.propertyOrNull("firebook.auth.jwtIssuer")?.getString() ?: "firebook",
+                jwtAudience = config.propertyOrNull("firebook.auth.jwtAudience")?.getString() ?: "firebook-app",
+                accessTokenTtl = Duration.ofMinutes(config.positiveLong("firebook.auth.accessTokenMinutes", 60, "ACCESS_TOKEN_MINUTES")),
+                refreshTokenTtl = Duration.ofHours(config.positiveLong("firebook.auth.refreshTokenHours", 24, "REFRESH_TOKEN_HOURS")),
+                bootstrapAdmin = BootstrapAdminConfig.from(config),
+            )
+        }
+
+        private fun ApplicationConfig.positiveLong(path: String, default: Long, variable: String): Long {
+            val value = propertyOrNull(path)?.getString() ?: return default
+            return value.toLongOrNull()?.takeIf { it > 0 } ?: error("$variable must be a positive number")
+        }
+    }
+}
+
+/** First administrator, set with `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`. */
+data class BootstrapAdminConfig(
+    val email: String,
+    val password: String,
+    val name: String,
+) {
+    override fun toString(): String = "BootstrapAdminConfig(email=$email, name=$name)"
+
+    companion object {
+        /** Returns null when no bootstrap admin is configured. */
+        fun from(config: ApplicationConfig): BootstrapAdminConfig? {
+            val email = config.propertyOrNull("firebook.auth.bootstrapAdmin.email")?.getString()
+            val password = config.propertyOrNull("firebook.auth.bootstrapAdmin.password")?.getString()
+            if (email == null && password == null) return null
+            check(email != null && password != null) {
+                "BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD must be set together"
+            }
+            val name = config.propertyOrNull("firebook.auth.bootstrapAdmin.name")?.getString() ?: "Administrator"
+            return BootstrapAdminConfig(email, password, name)
         }
     }
 }

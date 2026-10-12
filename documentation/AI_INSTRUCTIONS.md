@@ -156,6 +156,7 @@ Types:
 Before opening a PR, verify:
 
 - [ ] Code follows MVVM + Clean Architecture patterns from TECHNICAL.md
+- [ ] Server database queries use Exposed, with no SQL strings or raw JDBC statements in application code (see TECHNICAL.md, SQL database)
 - [ ] Unit tests are written and passing
 - [ ] All new public functions/classes have documentation
 - [ ] REQUIREMENTS_EN.md updated if business logic changed

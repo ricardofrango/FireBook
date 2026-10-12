@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook.database
 
+import org.flywaydb.core.Flyway
 import kotlin.test.*
 
 class DatabaseTest {
@@ -10,7 +11,7 @@ class DatabaseTest {
             val applied = migrate(dataSource)
 
             assertTrue(applied > 0)
-            assertEquals(applied, successfulMigrationCount(dataSource))
+            assertEquals(applied, appliedMigrationCount(dataSource))
         }
     }
 
@@ -38,13 +39,6 @@ class DatabaseTest {
         assertFalse(dataSource.isReachable())
     }
 
-    private fun successfulMigrationCount(dataSource: javax.sql.DataSource): Int =
-        dataSource.connection.use { connection ->
-            connection.createStatement().use { statement ->
-                statement.executeQuery("SELECT count(*) FROM flyway_schema_history WHERE success").use {
-                    it.next()
-                    it.getInt(1)
-                }
-            }
-        }
+    private fun appliedMigrationCount(dataSource: javax.sql.DataSource): Int =
+        Flyway.configure().dataSource(dataSource).load().info().applied().count { it.state.isApplied }
 }

@@ -32,17 +32,18 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: Covers the server, Android flavors, and iOS build settings (see TECHNICAL.md, Environments). The per-environment database is set up in FOUND-002, and the Firebase projects in FOUND-006 and FOUND-007. The stg and prod backend addresses are still empty until those servers exist.
 
 ### [FOUND-002] SQL database (PostgreSQL) with migrations
-**Status**: In Review ([#3](https://github.com/ricardofrango/FireBook/pull/3))
+**Status**: Completed (2026-10-07, [#3](https://github.com/ricardofrango/FireBook/pull/3))
 **Depends on**: FOUND-001
 **Scope**: A real PostgreSQL instance per environment, versioned migrations, and no H2 anywhere, including tests.
 **Done when**: Migrations apply cleanly to an empty database in each environment, and integration tests run against PostgreSQL.
 **Notes**: Flyway, HikariCP, and Testcontainers chosen (see TECHNICAL.md, SQL database). Verified locally on an empty dev database. The stg and prod PostgreSQL instances do not exist yet; once they do, the server applies migrations on its first start there, and `GET /health` confirms the connection.
 
 ### [FOUND-003] Authentication: login and sessions
-**Status**: Planned
+**Status**: In Progress (server in review: [#4](https://github.com/ricardofrango/FireBook/pull/4))
 **Depends on**: FOUND-001, FOUND-002
 **Scope**: Login, signed JWT access tokens with rotating refresh tokens, server-side session records for expiry and revocation, and profile-based access (REQUIREMENTS sections 3 and 23.1; TECHNICAL.md Authentication and sessions).
 **Done when**: Login works in dev, unauthenticated requests are rejected, tokens expire and can be revoked, and use cases have unit tests.
+**Notes**: Split in two parts. Server (in review): login, refresh, logout, current user, sessions, rate limiting, profile checks, and first administrator (see TECHNICAL.md, Authentication and sessions). App (next): login screen, secure token storage (Keystore on Android, Keychain on iOS), automatic refresh, and logout.
 
 ### [FOUND-004] Session ID header and API request logs
 **Status**: Planned
