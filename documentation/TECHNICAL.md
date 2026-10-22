@@ -363,6 +363,14 @@ fun MaintenanceScreen(
 - Screens live in `app/shared` `commonMain`. Code for only one platform goes in that platform's source set (`androidMain`, `iosMain`, `webMain`) behind a common interface;
 - Layouts must work from phone width to a desktop browser window. For example, forms are centered with a maximum width instead of stretching across the screen.
 
+### Design system
+- The designs live in Claude Design: [FireBook — Ecrãs iniciais](https://claude.ai/artifact/KqopPM4wybvTHWxvnBdWuP). New screens are designed there first;
+- `presentation/theme`: `FireBookTheme` (Material 3) with the light and dark color schemes, the type scale, and shapes. The theme follows the system light or dark setting. The navy primary is the main color; the orange-red tertiary is the brand accent and is never used for errors;
+- Font: Inter, bundled in `composeResources/font` so all platforms render the same text (license in `licenses/Inter-LICENSE.txt`);
+- `presentation/components`: shared building blocks. Use them instead of raw Material components so screens stay consistent: `FireBookTextField` (label inside the box, error message with icon), `ErrorAlert`, `PrimaryButton` (56dp, optional loading spinner), `SecondaryButton`, `FireBookLogo` / `FireBookMark`, `SkeletonBlock`. Icons from the design are in `FireBookIcons`;
+- Layout: screens switch to the wide layout at 840dp width (web and tablets), for example login with a brand panel and the home shell with a navigation rail instead of the bottom bar. Touch targets are at least 48dp; keyboard focus shows a 3dp ring;
+- The environment banner (`DEV` amber, `STG` teal) sits at the top in non-prod builds.
+
 ### Compose Multiplatform Coverage
 
 - **100% of UI code** shared via Compose Multiplatform
@@ -900,7 +908,6 @@ Errors always use the JSON body `{"code": ..., "message": ...}`. Malformed bodie
 
 **Still open**
 - Web: browsers have no Keystore or Keychain, so a script injected into the page could read the tokens in session storage. Before the web app goes to prod, the refresh token should move to an `HttpOnly`, `Secure`, `SameSite=Strict` cookie set by the server (TECH-004);
-- The login and home screens use default Material components until the designs are ready (UI-001);
 - Forgot password is FOUND-005. It will use a single-use reset token with an expiry time, stored hashed. The delivery provider (email or SMS) depends on REQUIREMENTS section 21, item 9.
 
 ### Session ID header and API logs

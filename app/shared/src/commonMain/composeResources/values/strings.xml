@@ -3,6 +3,10 @@
 <resources>
     <string name="app_name">FireBook</string>
 
+    <string name="company_name">Alarmes 24 – Proteção e Incêndios, Lda.</string>
+    <string name="loading">A carregar</string>
+    <string name="nav_home">Início</string>
+
     <string name="login_title">Iniciar sessão</string>
     <string name="login_email">Email</string>
     <string name="login_password">Palavra-passe</string>
@@ -16,7 +20,8 @@
     <string name="login_error_server_not_configured">Esta versão da aplicação ainda não tem servidor configurado.</string>
 
     <string name="home_greeting">Olá, %1$s</string>
-    <string name="home_signed_in_as">Sessão iniciada como %1$s</string>
+    <string name="home_signed_in_as">Sessão iniciada como</string>
+    <string name="home_email">Email</string>
     <string name="home_logout">Terminar sessão</string>
     <string name="home_error_load_user">Não foi possível carregar os seus dados.</string>
 

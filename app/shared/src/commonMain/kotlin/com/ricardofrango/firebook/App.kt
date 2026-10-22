@@ -5,9 +5,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.ricardofrango.firebook.presentation.theme.EnvironmentColors
+import com.ricardofrango.firebook.presentation.theme.FireBookTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,15 +53,20 @@ private data object HomeRoute
  */
 @Composable
 fun App() {
-    MaterialTheme {
-        Surface(modifier = Modifier.fillMaxSize()) {
+    FireBookTheme {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val viewModel = koinViewModel<AppViewModel>()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val environment = koinInject<AppConfig>().environment
             val navController = rememberNavController()
             val startRoute: Any = remember { uiState.route() }
 
-            Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+            // Screens handle the bottom insets themselves (keyboard, navigation bar)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            ) {
                 if (environment != Environment.PROD) EnvironmentBanner(environment)
                 NavHost(navController = navController, startDestination = startRoute) {
                     composable<LoginRoute> { LoginScreen() }
@@ -79,17 +92,21 @@ private fun AppUiState.route(): Any = when (this) {
     AppUiState.SignedOut -> LoginRoute
 }
 
-/** Shows the environment name in dev and stg builds, so they are not mistaken for prod. */
+/** Shows the environment name in dev and stg builds, so they are not mistaken for prod. Not shown in prod. */
 @Composable
 private fun EnvironmentBanner(environment: Environment) {
+    val (background, content) = when (environment) {
+        Environment.STG -> EnvironmentColors.Stg to EnvironmentColors.OnStg
+        else -> EnvironmentColors.Dev to EnvironmentColors.OnDev
+    }
     Text(
         text = environment.id.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onTertiary,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp),
+        color = content,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.tertiary)
-            .padding(vertical = 2.dp),
+            .background(background)
+            .padding(vertical = 4.dp),
     )
 }
