@@ -11,6 +11,7 @@ data class ServerConfig(
     val environment: Environment,
     val database: DatabaseConfig,
     val auth: AuthConfig,
+    val corsAllowedOrigins: List<String> = emptyList(),
 ) {
     companion object {
         /**
@@ -22,12 +23,33 @@ data class ServerConfig(
         fun from(config: ApplicationConfig): ServerConfig {
             val environmentId = config.propertyOrNull("firebook.environment")?.getString()
                 ?: error("FIREBOOK_ENV is not set. Expected one of: ${Environment.entries.joinToString { it.id }}")
+            val environment = Environment.fromId(environmentId)
             return ServerConfig(
-                environment = Environment.fromId(environmentId),
+                environment = environment,
                 database = DatabaseConfig.from(config),
                 auth = AuthConfig.from(config),
+                corsAllowedOrigins = corsOrigins(config, environment),
             )
         }
+
+        /**
+         * Reads `CORS_ALLOWED_ORIGINS`, a comma-separated list such as `http://localhost:8081`.
+         * Each entry is a full origin (scheme, host, optional port). Wildcards are not allowed,
+         * and outside dev every origin must use HTTPS.
+         */
+        private fun corsOrigins(config: ApplicationConfig, environment: Environment): List<String> {
+            val value = config.propertyOrNull("firebook.cors.allowedOrigins")?.getString().orEmpty()
+            return value.split(',').map { it.trim().trimEnd('/') }.filter { it.isNotEmpty() }.onEach { origin ->
+                check(ORIGIN.matches(origin)) {
+                    "CORS_ALLOWED_ORIGINS entry '$origin' must be an origin like https://app.example.com"
+                }
+                check(environment == Environment.DEV || origin.startsWith("https://")) {
+                    "CORS_ALLOWED_ORIGINS entry '$origin' must use HTTPS in ${environment.id}"
+                }
+            }
+        }
+
+        private val ORIGIN = Regex("^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$")
     }
 }
 

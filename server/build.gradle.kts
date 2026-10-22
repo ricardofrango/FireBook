@@ -22,6 +22,8 @@ tasks.named<JavaExec>("run") {
         "JWT_SECRET" to "dev-only-jwt-secret-not-for-stg-or-prod",
         "BOOTSTRAP_ADMIN_EMAIL" to "admin@firebook.dev",
         "BOOTSTRAP_ADMIN_PASSWORD" to "firebook-dev-admin",
+        // The web app dev server (see app/webApp/build.gradle.kts)
+        "CORS_ALLOWED_ORIGINS" to "http://localhost:8081",
     )
     localDefaults.forEach { (name, default) ->
         environment(name, providers.environmentVariable(name).getOrElse(default))
@@ -37,6 +39,7 @@ dependencies {
     implementation(libs.ktor.serverAuthJwt)
     implementation(libs.ktor.serverContentNegotiation)
     implementation(libs.ktor.serverStatusPages)
+    implementation(libs.ktor.serverCors)
     implementation(libs.ktor.serializationKotlinxJson)
     implementation(libs.bcrypt)
     implementation(libs.postgresql)

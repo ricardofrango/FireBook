@@ -130,4 +130,37 @@ class ServerConfigTest {
             ServerConfig.from(configWith("firebook.auth.bootstrapAdmin.email" to "admin@alarmes24.pt"))
         }
     }
+
+    @Test
+    fun cors_isEmptyWhenNotSet() {
+        assertEquals(emptyList(), ServerConfig.from(configWith()).corsAllowedOrigins)
+    }
+
+    @Test
+    fun cors_readsCommaSeparatedOrigins() {
+        val config = ServerConfig.from(
+            configWith("firebook.cors.allowedOrigins" to " https://app.example.com/ , https://admin.example.com:8443"),
+        )
+
+        assertEquals(listOf("https://app.example.com", "https://admin.example.com:8443"), config.corsAllowedOrigins)
+    }
+
+    @Test
+    fun cors_rejectsWildcardsAndPaths() {
+        assertFailsWith<IllegalStateException> { ServerConfig.from(configWith("firebook.cors.allowedOrigins" to "*")) }
+        assertFailsWith<IllegalStateException> {
+            ServerConfig.from(configWith("firebook.cors.allowedOrigins" to "https://app.example.com/login"))
+        }
+    }
+
+    @Test
+    fun cors_requiresHttpsOutsideDev() {
+        assertFailsWith<IllegalStateException> {
+            ServerConfig.from(configWith("firebook.cors.allowedOrigins" to "http://app.example.com"))
+        }
+        val dev = ServerConfig.from(
+            configWith("firebook.environment" to "dev", "firebook.cors.allowedOrigins" to "http://localhost:8081"),
+        )
+        assertEquals(listOf("http://localhost:8081"), dev.corsAllowedOrigins)
+    }
 }

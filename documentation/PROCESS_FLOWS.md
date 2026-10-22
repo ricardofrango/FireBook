@@ -43,7 +43,7 @@ The login flow handles user authentication using email and password credentials.
 3. Calls AuthRepository to authenticate
 4. AuthRepository calls backend API with credentials
 5. Backend validates credentials and returns authentication tokens
-6. Tokens stored securely locally (encrypted)
+6. Tokens stored securely on the device (Android Keystore, iOS Keychain, browser session storage on the web)
 7. User session established, app navigates to home screen
 8. Future API calls include token in Authorization header
 
@@ -73,7 +73,7 @@ See TECHNICAL.md, Authentication and sessions: `POST /auth/login`, `POST /auth/r
 - Backend: LogoutUseCase, ValidateSessionUseCase, BootstrapAdminUseCase
 
 ### Storage/Database
-- Local: Encrypted AuthToken stored in secure storage
+- Local: access and refresh tokens in secure storage (Android Keystore, iOS Keychain, browser session storage on the web; see TECHNICAL.md)
 - Backend: `users` (bcrypt password hashes), `sessions` (hashed refresh tokens), `failed_logins`
 
 ---

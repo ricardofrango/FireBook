@@ -121,7 +121,7 @@ Follow the architecture guidelines from TECHNICAL.md:
 - **Domain Layer**: Use cases with single responsibility principle
 - **Data Layer**: Repositories implementing domain interfaces, with online/offline fallback
 - **Presentation Layer**: ViewModels emitting UI States via StateFlow
-- **UI Layer**: Compose Multiplatform with 1:1 ViewModel-to-View relationship
+- **UI Layer**: Compose Multiplatform with 1:1 ViewModel-to-View relationship. Each screen has a Screen file, a ViewModel that receives use cases, and a UI state class
 - **UI States**: Separate files from ViewModels, immutable data classes
 - **Dependency Injection**: Use Koin modules, organized by layer
 
@@ -156,6 +156,8 @@ Types:
 Before opening a PR, verify:
 
 - [ ] Code follows MVVM + Clean Architecture patterns from TECHNICAL.md
+- [ ] Every new or changed screen works on Android, iOS, and the web (see TECHNICAL.md, Platform Strategy)
+- [ ] Each screen has `<Name>Screen.kt`, `<Name>ViewModel.kt` (receives use cases only), and `<Name>UiState.kt` (see TECHNICAL.md, Presentation Layer)
 - [ ] Server database queries use Exposed, with no SQL strings or raw JDBC statements in application code (see TECHNICAL.md, SQL database)
 - [ ] Unit tests are written and passing
 - [ ] All new public functions/classes have documentation
@@ -193,7 +195,7 @@ Before opening a PR, verify:
 
 ## Important Notes
 
-- **Platform Strategy**: iOS and Android development happen in parallel using Compose Multiplatform for 100% UI code sharing. This is not future work.
+- **Platform Strategy**: Android, iOS, and the web are developed in parallel using Compose Multiplatform for 100% UI code sharing. Every screen must support all three. This is not future work.
 - **Repository Pattern**: Online-first with offline fallback to local database, sync pending changes later.
 - **Idempotency**: All operations must be idempotent for reliable sync and retry logic.
 - **State Management**: All UI state changes must go through ViewModels with immutable state objects.

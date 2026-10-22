@@ -179,6 +179,18 @@ class MaintenanceLocalDataSource(private val database: FireBookDatabase) {
 
 ### 3. Presentation Layer (MVVM)
 
+**Screen structure (rule).** Each screen has its own package under `presentation/<screen>/` with three files:
+
+| File | Contains |
+|------|----------|
+| `<Name>Screen.kt` | `<Name>Screen(viewModel = koinViewModel())`, which collects the UI state, and a stateless `<Name>Content(uiState, callbacks)` that draws it. Previews use `<Name>Content` |
+| `<Name>ViewModel.kt` | `class <Name>ViewModel(...) : ViewModel()`. The constructor receives **use cases only** (for example `LoginUseCase`, `RegisterUseCase`), never repositories or HTTP clients. It exposes `uiState: StateFlow<<Name>UiState>` |
+| `<Name>UiState.kt` | `sealed interface <Name>UiState` with the possible states, usually `Idle`, `Loading`, and `Error(...)`, plus a content state when the screen shows loaded data |
+
+Example: `presentation/login/LoginScreen.kt`, `LoginViewModel.kt`, `LoginUiState.kt`. Text typed into a form stays in the screen (`rememberSaveable`; never for passwords); the UI state holds only what the ViewModel decides. Use cases live in `<feature>/domain`, and ViewModels are registered in `di/Koin.kt`.
+
+The examples below predate this rule and show the general MVVM idea; new screens follow the table above.
+
 **UI States** (separate files, immutable data classes):
 
 ```kotlin
@@ -313,7 +325,8 @@ fun MaintenanceScreen(
 - **Language:** Kotlin Multiplatform
 - **UI Framework:** Compose Multiplatform (shared across Android/iOS/Desktop)
 - **Async:** Coroutines + Flow (for state management)
-- **DI:** Koin (multiplatform dependency injection)
+- **DI:** Koin (multiplatform dependency injection), set up in `app/shared` `di/Koin.kt`
+- **Navigation:** Navigation Compose for Compose Multiplatform (`org.jetbrains.androidx.navigation`)
 
 **Networking & Storage:**
 - **HTTP Client:** Ktor Client
@@ -340,14 +353,28 @@ fun MaintenanceScreen(
   - UI tests (Compose preview + platform-specific)
 - **CI/CD:** GitHub Actions
 
-## Platform Strategy: iOS + Android in Parallel
+## Platform Strategy: Android, iOS, and Web in Parallel
 
-**NOT a future consideration** - iOS development happens alongside Android:
+**NOT a future consideration** - Android, iOS, and the web app are built together:
+
+### Every Screen Supports Android, iOS, and Web (rule)
+
+- Every screen must work on **Android, iOS, and the web** (`app/webApp`, Kotlin/Wasm and JS). A screen is not done until it builds and runs on all three;
+- Screens live in `app/shared` `commonMain`. Code for only one platform goes in that platform's source set (`androidMain`, `iosMain`, `webMain`) behind a common interface;
+- Layouts must work from phone width to a desktop browser window. For example, forms are centered with a maximum width instead of stretching across the screen.
+
+### Design system
+- The designs live in Claude Design: [FireBook — Ecrãs iniciais](https://claude.ai/artifact/KqopPM4wybvTHWxvnBdWuP). New screens are designed there first;
+- `presentation/theme`: `FireBookTheme` (Material 3) with the light and dark color schemes, the type scale, and shapes. The theme follows the system light or dark setting. The navy primary is the main color; the orange-red tertiary is the brand accent and is never used for errors;
+- Font: Inter, bundled in `composeResources/font` so all platforms render the same text (license in `licenses/Inter-LICENSE.txt`);
+- `presentation/components`: shared building blocks. Use them instead of raw Material components so screens stay consistent: `FireBookTextField` (label inside the box, error message with icon), `ErrorAlert`, `PrimaryButton` (56dp, optional loading spinner), `SecondaryButton`, `FireBookLogo` / `FireBookMark`, `SkeletonBlock`. Icons from the design are in `FireBookIcons`;
+- Layout: screens switch to the wide layout at 840dp width (web and tablets), for example login with a brand panel and the home shell with a navigation rail instead of the bottom bar. Touch targets are at least 48dp; keyboard focus shows a 3dp ring;
+- The environment banner (`DEV` amber, `STG` teal) sits at the top in non-prod builds.
 
 ### Compose Multiplatform Coverage
 
 - **100% of UI code** shared via Compose Multiplatform
-- Same composables on Android/iOS/Desktop
+- Same composables on Android, iOS, and the web
 - Single source of truth for UI logic
 
 ### Platform-Specific Only When Necessary
@@ -357,7 +384,7 @@ fun MaintenanceScreen(
 | Camera | CameraX | AVFoundation | Expect/Actual interfaces |
 | QR Scan | MLKit | Vision Framework | Expect/Actual interfaces |
 | Local DB | SQLDelight | SQLDelight | Shared (SQLDelight supports iOS) |
-| Encryption | Keystore | Keychain | Native wrappers via Expect/Actual |
+| Encryption | Keystore | Keychain | Native wrappers behind a common interface (web: see Authentication and sessions) |
 | Notifications | Firebase Cloud Messaging | APNs | Wrapper interface + implementations |
 
 ### Expect/Actual Pattern for Platform Code
@@ -507,6 +534,19 @@ class SomeViewModel : ViewModel() {
 ```
 
 ### UI State Classes (Separate Files)
+
+New screens use a sealed interface (see Presentation Layer, Screen structure):
+
+```kotlin
+// presentation/login/LoginUiState.kt
+sealed interface LoginUiState {
+    data object Idle : LoginUiState
+    data object Loading : LoginUiState
+    data class Error(val error: LoginError) : LoginUiState
+}
+```
+
+Older example with a data class:
 
 ```kotlin
 // uistates/SomeScreenState.kt - One file per screen
@@ -776,6 +816,7 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 | `REFRESH_TOKEN_HOURS` | Session lifetime without a refresh | `24` |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | First administrator, created only when the database has no users | Not set |
 | `BOOTSTRAP_ADMIN_NAME` | Name of that administrator | `Administrator` |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated web app origins allowed to call the API from a browser, for example `https://app.example.com`. No wildcards; HTTPS outside dev | Empty (browsers on other origins are refused). `./gradlew :server:run` sets `http://localhost:8081` |
 
 - `ServerConfig.from()` reads these settings at startup, and the server logs which environment it runs in;
 - `./gradlew :server:run` sets `FIREBOOK_ENV=dev` and the local dev database settings unless they are already set;
@@ -797,7 +838,11 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 - `AppConfig` (`app/shared`, `config` package) holds the environment and the backend address. Outside dev, the address must use HTTPS;
 - The stg and prod backend addresses are not decided yet and are empty for now. `AppConfig.isApiConfigured` is false until they are set;
 - Non-prod builds show the environment name on screen;
-- The web app has no per-environment build yet and always runs as dev.
+**Web**
+- The web build reads its environment from the Gradle property `firebook.web.environment` or the environment variable `FIREBOOK_WEB_ENV` (default `dev`), for example `-Pfirebook.web.environment=stg`;
+- The backend address uses the same settings as Android: `firebook.<env>.apiBaseUrl` or `FIREBOOK_<ENV>_API_BASE_URL`. Dev defaults to `http://localhost:8080`;
+- The values are written into a generated `WebBuildConfig` object, which `main.kt` turns into an `AppConfig`;
+- The web dev server runs on port `8081`, because the local server uses `8080`.
 
 ### SQL database
 - PostgreSQL, as already listed under Backend. A real instance runs in every environment;
@@ -812,7 +857,7 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 - Local dev database: `docker compose up -d` starts PostgreSQL with database `firebook_dev`, user `firebook`, password `firebook`. These values are the defaults of `./gradlew :server:run` and are only for local development.
 
 ### Authentication and sessions
-Server side implemented in FOUND-003 (`server/.../auth`). The app's login screen and secure token storage are the next part of FOUND-003.
+Implemented in FOUND-003: the server in `server/.../auth`, the apps in `app/shared` (`auth` and `presentation`).
 
 **Endpoints** (bodies in `core`, `auth/api/AuthApi.kt`, shared with the apps):
 
@@ -846,7 +891,23 @@ Errors always use the JSON body `{"code": ..., "message": ...}`. Malformed bodie
 - There is no user management screen yet. When the database has no users, the server creates an administrator from `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` (at least 12 characters). Once any user exists, these settings are ignored;
 - `./gradlew :server:run` uses `admin@firebook.dev` / `firebook-dev-admin` and a dev-only `JWT_SECRET`. Stg and prod must set their own values.
 
+**Apps (Android, iOS, web)**
+- `LoginUseCase` checks that email and password are filled in and that the email is valid before calling the server. The email is trimmed; the password is sent exactly as typed;
+- After login the tokens are kept by `TokenStorage`, one implementation per platform:
+
+| Platform | Storage |
+|----------|---------|
+| Android | `KeystoreTokenStorage`: AES-GCM key in the Android Keystore; only the encrypted tokens are written to app-private preferences. App backup is off (`allowBackup="false"`) |
+| iOS | `KeychainTokenStorage`: Keychain item, readable only on this device after first unlock |
+| Web | `BrowserTokenStorage`: browser session storage. Survives a reload, removed when the tab closes |
+
+- The HTTP client (`network/HttpClientFactory.kt`, Ktor) sends the access token on every request. On a `401` it refreshes once and retries. If the server rejects the refresh token, the session is cleared and the app returns to login. A network failure during a refresh keeps the session, so being offline does not sign the user out;
+- `App()` shows login when there is no session and the home screen otherwise. When the session ends, the screen history is cleared so no data of the old session remains;
+- Logout calls `POST /auth/logout` and always removes the tokens from the device, even without a connection;
+- Tokens are never logged (`SessionTokens.toString()` hides them).
+
 **Still open**
+- Web: browsers have no Keystore or Keychain, so a script injected into the page could read the tokens in session storage. Before the web app goes to prod, the refresh token should move to an `HttpOnly`, `Secure`, `SameSite=Strict` cookie set by the server (TECH-004);
 - Forgot password is FOUND-005. It will use a single-use reset token with an expiry time, stored hashed. The delivery provider (email or SMS) depends on REQUIREMENTS section 21, item 9.
 
 ### Session ID header and API logs

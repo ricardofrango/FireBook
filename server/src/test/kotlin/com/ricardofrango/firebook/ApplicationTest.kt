@@ -34,4 +34,29 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals("OK", response.bodyAsText())
     }
+
+    @Test
+    fun cors_allowsConfiguredOriginOnly() = testApplication {
+        environment {
+            config = TestDatabase.newServerConfig(extra = arrayOf("firebook.cors.allowedOrigins" to "http://localhost:8081"))
+        }
+        application {
+            module()
+        }
+        val preflight: suspend (String) -> HttpResponse = { origin ->
+            client.options("/auth/login") {
+                header(HttpHeaders.Origin, origin)
+                header(HttpHeaders.AccessControlRequestMethod, "POST")
+                header(HttpHeaders.AccessControlRequestHeaders, "content-type")
+            }
+        }
+
+        val allowed = preflight("http://localhost:8081")
+        assertEquals(HttpStatusCode.OK, allowed.status)
+        assertEquals("http://localhost:8081", allowed.headers[HttpHeaders.AccessControlAllowOrigin])
+
+        val refused = preflight("https://evil.example.com")
+        assertEquals(HttpStatusCode.Forbidden, refused.status)
+        assertNull(refused.headers[HttpHeaders.AccessControlAllowOrigin])
+    }
 }

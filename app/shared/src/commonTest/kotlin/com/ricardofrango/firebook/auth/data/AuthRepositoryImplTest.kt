@@ -1,0 +1,235 @@
+package com.ricardofrango.firebook.auth.data
+
+import com.ricardofrango.firebook.auth.InMemoryTokenStorage
+import com.ricardofrango.firebook.auth.Role
+import com.ricardofrango.firebook.auth.api.AuthResponse
+import com.ricardofrango.firebook.auth.api.ErrorResponse
+import com.ricardofrango.firebook.auth.api.LoginRequest
+import com.ricardofrango.firebook.auth.api.RefreshRequest
+import com.ricardofrango.firebook.auth.api.UserResponse
+import com.ricardofrango.firebook.auth.domain.CurrentUserResult
+import com.ricardofrango.firebook.auth.domain.LoginResult
+import com.ricardofrango.firebook.auth.testUser
+import com.ricardofrango.firebook.config.AppConfig
+import com.ricardofrango.firebook.config.Environment
+import com.ricardofrango.firebook.network.ApiJson
+import com.ricardofrango.firebook.network.createHttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class AuthRepositoryImplTest {
+
+    private val config = AppConfig(Environment.DEV, "http://api.test")
+    private val storage = InMemoryTokenStorage()
+    private val requests = mutableListOf<HttpRequestData>()
+    private var handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { error("No response set") }
+
+    private fun repository(config: AppConfig = this.config): AuthRepositoryImpl {
+        val sessionStore = SessionStore(storage)
+        val engine = MockEngine { request ->
+            requests += request
+            handler(request)
+        }
+        return AuthRepositoryImpl(createHttpClient(config, sessionStore, engine), config, sessionStore)
+    }
+
+    private fun MockRequestHandleScope.json(status: HttpStatusCode, body: String) =
+        respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+
+    private fun authResponse(access: String, refresh: String) = ApiJson.encodeToString(
+        AuthResponse(access, 3600, refresh, 86400, UserResponse(testUser.id, testUser.email, testUser.name, Role.MAINTENANCE_TECHNICIAN)),
+    )
+
+    private fun errorBody(code: String) = ApiJson.encodeToString(ErrorResponse(code, "message"))
+
+    private fun userJson() = ApiJson.encodeToString(UserResponse(testUser.id, testUser.email, testUser.name, testUser.role))
+
+    @Test
+    fun login_success_storesTokensAndSignsIn() = runTest {
+        handler = { json(HttpStatusCode.OK, authResponse("access-1", "refresh-1")) }
+        val repository = repository()
+
+        val result = repository.login("ana@example.com", "password")
+
+        assertEquals(LoginResult.Success(testUser), result)
+        assertEquals(SessionTokens("access-1", "refresh-1"), storage.tokens)
+        assertTrue(repository.isSignedIn.value)
+        val request = requests.single()
+        assertEquals("http://api.test/auth/login", request.url.toString())
+        assertEquals(LoginRequest("ana@example.com", "password"), ApiJson.decodeFromString(request.body.toByteArray().decodeToString()))
+        assertNull(request.headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun login_wrongCredentials_doesNotTryRefresh() = runTest {
+        storage.tokens = SessionTokens("old-access", "old-refresh")
+        handler = { json(HttpStatusCode.Unauthorized, errorBody("invalid_credentials")) }
+
+        val result = repository().login("ana@example.com", "wrong")
+
+        assertEquals(LoginResult.InvalidCredentials, result)
+        assertEquals(listOf("/auth/login"), requests.map { it.url.encodedPath })
+    }
+
+    @Test
+    fun login_tooManyAttempts() = runTest {
+        handler = { json(HttpStatusCode.TooManyRequests, errorBody("too_many_attempts")) }
+
+        assertEquals(LoginResult.TooManyAttempts, repository().login("ana@example.com", "password"))
+    }
+
+    @Test
+    fun login_serverError_isUnexpected() = runTest {
+        handler = { json(HttpStatusCode.InternalServerError, "{}") }
+
+        assertEquals(LoginResult.UnexpectedError, repository().login("ana@example.com", "password"))
+    }
+
+    @Test
+    fun login_networkFailure_isNoConnection() = runTest {
+        handler = { throw RuntimeException("connection refused") }
+        val repository = repository()
+
+        assertEquals(LoginResult.NoConnection, repository.login("ana@example.com", "password"))
+        assertFalse(repository.isSignedIn.value)
+    }
+
+    @Test
+    fun login_withoutBackendAddress_doesNotCallServer() = runTest {
+        val result = repository(AppConfig(Environment.STG, "")).login("ana@example.com", "password")
+
+        assertEquals(LoginResult.ServerNotConfigured, result)
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun currentUser_sendsAccessToken() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1")
+        handler = { json(HttpStatusCode.OK, userJson()) }
+
+        val result = repository().currentUser()
+
+        assertEquals(CurrentUserResult.Success(testUser), result)
+        assertEquals("Bearer access-1", requests.single().headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun currentUser_withoutSession_isSignedOutWithoutCallingServer() = runTest {
+        assertEquals(CurrentUserResult.SignedOut, repository().currentUser())
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun expiredAccessToken_isRefreshedOnceAndRequestRetried() = runTest {
+        storage.tokens = SessionTokens("expired", "refresh-1")
+        handler = { request ->
+            when (request.url.encodedPath) {
+                "/auth/refresh" -> json(HttpStatusCode.OK, authResponse("access-2", "refresh-2"))
+                else -> if (request.headers[HttpHeaders.Authorization] == "Bearer access-2") {
+                    json(HttpStatusCode.OK, userJson())
+                } else {
+                    json(HttpStatusCode.Unauthorized, errorBody("unauthorized"))
+                }
+            }
+        }
+
+        val result = repository().currentUser()
+
+        assertEquals(CurrentUserResult.Success(testUser), result)
+        assertEquals(listOf("/auth/me", "/auth/refresh", "/auth/me"), requests.map { it.url.encodedPath })
+        val refreshBody = ApiJson.decodeFromString<RefreshRequest>(requests[1].body.toByteArray().decodeToString())
+        assertEquals("refresh-1", refreshBody.refreshToken)
+        assertEquals(SessionTokens("access-2", "refresh-2"), storage.tokens)
+    }
+
+    @Test
+    fun rejectedRefreshToken_endsSession() = runTest {
+        storage.tokens = SessionTokens("expired", "revoked")
+        handler = { request ->
+            when (request.url.encodedPath) {
+                "/auth/refresh" -> json(HttpStatusCode.Unauthorized, errorBody("invalid_refresh_token"))
+                else -> json(HttpStatusCode.Unauthorized, errorBody("unauthorized"))
+            }
+        }
+        val repository = repository()
+
+        assertEquals(CurrentUserResult.SignedOut, repository.currentUser())
+        assertFalse(repository.isSignedIn.value)
+        assertNull(storage.tokens)
+    }
+
+    @Test
+    fun networkFailureDuringRefresh_keepsSession() = runTest {
+        storage.tokens = SessionTokens("expired", "refresh-1")
+        handler = { request ->
+            when (request.url.encodedPath) {
+                "/auth/refresh" -> throw RuntimeException("offline")
+                else -> json(HttpStatusCode.Unauthorized, errorBody("unauthorized"))
+            }
+        }
+        val repository = repository()
+
+        assertEquals(CurrentUserResult.NoConnection, repository.currentUser())
+        assertTrue(repository.isSignedIn.value)
+        assertEquals(SessionTokens("expired", "refresh-1"), storage.tokens)
+    }
+
+    @Test
+    fun logout_endsSessionOnServerAndDevice() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1")
+        handler = { respond("", HttpStatusCode.NoContent) }
+        val repository = repository()
+
+        repository.logout()
+
+        val request = requests.single()
+        assertEquals("/auth/logout", request.url.encodedPath)
+        assertEquals("Bearer access-1", request.headers[HttpHeaders.Authorization])
+        assertFalse(repository.isSignedIn.value)
+        assertNull(storage.tokens)
+    }
+
+    @Test
+    fun logout_offline_stillEndsSessionOnDevice() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1")
+        handler = { throw RuntimeException("offline") }
+        val repository = repository()
+
+        repository.logout()
+
+        assertFalse(repository.isSignedIn.value)
+        assertNull(storage.tokens)
+    }
+
+    @Test
+    fun loginAfterLogout_usesNewTokens() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1")
+        handler = { request ->
+            when (request.url.encodedPath) {
+                "/auth/logout" -> respond("", HttpStatusCode.NoContent)
+                "/auth/login" -> json(HttpStatusCode.OK, authResponse("access-2", "refresh-2"))
+                else -> json(HttpStatusCode.OK, userJson())
+            }
+        }
+        val repository = repository()
+
+        repository.logout()
+        repository.login("ana@example.com", "password")
+        repository.currentUser()
+
+        assertEquals("Bearer access-2", requests.last().headers[HttpHeaders.Authorization])
+    }
+}

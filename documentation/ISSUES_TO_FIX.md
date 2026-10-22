@@ -39,11 +39,11 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: Flyway, HikariCP, and Testcontainers chosen (see TECHNICAL.md, SQL database). Verified locally on an empty dev database. The stg and prod PostgreSQL instances do not exist yet; once they do, the server applies migrations on its first start there, and `GET /health` confirms the connection.
 
 ### [FOUND-003] Authentication: login and sessions
-**Status**: In Progress (server in review: [#4](https://github.com/ricardofrango/FireBook/pull/4))
+**Status**: Completed (2026-10-22, server [#4](https://github.com/ricardofrango/FireBook/pull/4), apps [#5](https://github.com/ricardofrango/FireBook/pull/5))
 **Depends on**: FOUND-001, FOUND-002
 **Scope**: Login, signed JWT access tokens with rotating refresh tokens, server-side session records for expiry and revocation, and profile-based access (REQUIREMENTS sections 3 and 23.1; TECHNICAL.md Authentication and sessions).
 **Done when**: Login works in dev, unauthenticated requests are rejected, tokens expire and can be revoked, and use cases have unit tests.
-**Notes**: Split in two parts. Server (in review): login, refresh, logout, current user, sessions, rate limiting, profile checks, and first administrator (see TECHNICAL.md, Authentication and sessions). App (next): login screen, secure token storage (Keystore on Android, Keychain on iOS), automatic refresh, and logout.
+**Notes**: Done in two parts. Server (#4): login, refresh, logout, current user, sessions, rate limiting, profile checks, and first administrator. Apps (#5): login and home screens on Android, iOS, and the web, secure token storage (Keystore, Keychain, browser session storage), automatic refresh, and logout (see TECHNICAL.md, Authentication and sessions). Verified on the web against a local server. The screens follow the design (UI-001); the web token storage is hardened in TECH-004.
 
 ### [FOUND-004] Session ID header and API request logs
 **Status**: Planned
@@ -54,7 +54,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ### [FOUND-005] Forgot password
 **Status**: Planned
 **Depends on**: FOUND-003, decision 9 and 16 (email or SMS provider) in REQUIREMENTS section 21
-**Scope**: Request a reset, receive a single-use expiring token, and set a new password.
+**Scope**: Request a reset, receive a single-use expiring token, and set a new password. Add the "Esqueceu-se da palavra-passe?" link below the login button, as in the design.
 **Done when**: The full reset works in stg, and expired or used tokens are rejected.
 
 ### [FOUND-006] Push notifications
@@ -250,7 +250,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ## 🟢 Low Priority / Polish
 
 ### [LOW-001] Dark Mode Support
-**Status**: Planned
+**Status**: In Progress (the theme follows the system light or dark setting since UI-001; manual override in settings is still open)
 **Priority**: 🟢 Low
 **Description**: App doesn't have dark mode. Should support system dark mode preference
 **Impact**: Better user experience on AMOLED screens, reduced battery usage
@@ -304,6 +304,15 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ---
 
 ## 📋 Improvements & Technical Debt
+
+### [UI-001] Apply the designed login and home screens
+**Status**: Completed (2026-10-22, [#5](https://github.com/ricardofrango/FireBook/pull/5))
+**Description**: Applied the Claude Design design system ("FireBook — Ecrãs iniciais"): colors (light and dark), Inter font, shapes, buttons, text fields, error messages, environment banner, and the login and home layouts for phones and wide screens (see TECHNICAL.md, Design system). Not included yet: the "Esqueceu-se da palavra-passe?" link (comes with FOUND-005) and the account button in the top bar (no account screen yet).
+
+### [TECH-004] Web: keep the refresh token in an HttpOnly cookie
+**Status**: Planned
+**Priority**: 🟠 High (before the web app goes to prod)
+**Description**: The web app keeps its tokens in browser session storage, which a script injected into the page could read. The server should set the refresh token as an `HttpOnly`, `Secure`, `SameSite=Strict` cookie for web clients and read it on `POST /auth/refresh`, so page scripts never see it. Needs CORS with credentials for the web origin. See TECHNICAL.md, Authentication and sessions.
 
 ### [TECH-001] Refactor MaintenanceViewModel Into Smaller Components
 **Status**: Planned

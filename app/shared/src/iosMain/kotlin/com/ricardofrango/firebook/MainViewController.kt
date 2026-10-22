@@ -1,10 +1,16 @@
 package com.ricardofrango.firebook
 
 import androidx.compose.ui.window.ComposeUIViewController
+import com.ricardofrango.firebook.auth.data.KeychainTokenStorage
 import com.ricardofrango.firebook.config.AppConfig
+import com.ricardofrango.firebook.di.initKoin
 import platform.Foundation.NSBundle
+import platform.UIKit.UIViewController
 
-fun MainViewController() = ComposeUIViewController { App(appConfigFromInfoPlist()) }
+fun MainViewController(): UIViewController {
+    initKoin(appConfigFromInfoPlist(), KeychainTokenStorage())
+    return ComposeUIViewController { App() }
+}
 
 /** Reads the environment values that Config.xcconfig writes into Info.plist. */
 private fun appConfigFromInfoPlist(): AppConfig {

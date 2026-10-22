@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App text in Portuguese (Portugal). See TECHNICAL.md, Localization & Formatting. -->
+<resources>
+    <string name="app_name">FireBook</string>
+
+    <string name="company_name">Alarmes 24 – Proteção e Incêndios, Lda.</string>
+    <string name="loading">A carregar</string>
+    <string name="nav_home">Início</string>
+
+    <string name="login_title">Iniciar sessão</string>
+    <string name="login_email">Email</string>
+    <string name="login_password">Palavra-passe</string>
+    <string name="login_show_password">Mostrar</string>
+    <string name="login_hide_password">Ocultar</string>
+    <string name="login_submit">Entrar</string>
+    <string name="login_error_missing_fields">Preencha o email e a palavra-passe.</string>
+    <string name="login_error_invalid_email">Introduza um email válido.</string>
+    <string name="login_error_invalid_credentials">Email ou palavra-passe incorretos.</string>
+    <string name="login_error_too_many_attempts">Demasiadas tentativas falhadas. Aguarde alguns minutos e tente novamente.</string>
+    <string name="login_error_server_not_configured">Esta versão da aplicação ainda não tem servidor configurado.</string>
+
+    <string name="home_greeting">Olá, %1$s</string>
+    <string name="home_signed_in_as">Sessão iniciada como</string>
+    <string name="home_email">Email</string>
+    <string name="home_logout">Terminar sessão</string>
+    <string name="home_error_load_user">Não foi possível carregar os seus dados.</string>
+
+    <string name="error_no_connection">Sem ligação ao servidor. Verifique a ligação à internet e tente novamente.</string>
+    <string name="error_unexpected">Ocorreu um erro inesperado. Tente novamente.</string>
+    <string name="action_retry">Tentar novamente</string>
+
+    <string name="role_administrator">Administrador</string>
+    <string name="role_coordinator_technician">Técnico Coordenador de Manutenção</string>
+    <string name="role_maintenance_technician">Técnico de Manutenção</string>
+    <string name="role_administrative">Administrativo</string>
+</resources>

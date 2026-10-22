@@ -45,6 +45,8 @@ Quick reference guide for navigating FireBook project documentation.
   - Always open PRs (never commit to develop or main)
   - Feature branch PRs target `develop` (stg); only `develop` → `main` PRs target `main` (prod release)
   - Delete the feature branch after it is merged to `develop`
+  - Every screen supports Android, iOS, and the web
+  - Each screen has a Screen file, a ViewModel (receives use cases), and a UI state class
   - Write unit tests for every feature
   - Update documentation when business rules change
   - Mark completed features in ISSUES_TO_FIX.md

@@ -26,6 +26,7 @@ import io.ktor.server.application.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.*
 import io.ktor.server.plugins.contentnegotiation.*
+import io.ktor.server.plugins.cors.routing.*
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -57,6 +58,17 @@ fun Application.module() {
     }
 
     install(ContentNegotiation) { json() }
+    if (serverConfig.corsAllowedOrigins.isNotEmpty()) {
+        install(CORS) {
+            serverConfig.corsAllowedOrigins.forEach { origin ->
+                val (scheme, host) = origin.split("://", limit = 2)
+                allowHost(host, schemes = listOf(scheme))
+            }
+            allowHeader(HttpHeaders.Authorization)
+            allowHeader(HttpHeaders.ContentType)
+            allowMethod(HttpMethod.Post)
+        }
+    }
     install(StatusPages) {
         exception<BadRequestException> { call, _ ->
             call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorCodes.INVALID_REQUEST, "The request body is not valid"))
