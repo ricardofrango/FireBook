@@ -805,7 +805,7 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 | Variable | Purpose | Default |
 |----------|---------|---------|
 | `FIREBOOK_ENV` | Environment: `dev`, `stg`, or `prod` | None. The server refuses to start without it |
-| `PORT` | HTTP port | `8080` |
+| `PORT` | HTTP port | `8080` (`8082` for local `:server:run`) |
 | `LOG_LEVEL` | Root log level | `INFO` |
 | `DATABASE_URL` | PostgreSQL JDBC URL, e.g. `jdbc:postgresql://host:5432/firebook_stg` | None. Required |
 | `DATABASE_USER` | Database user | None. Required |
@@ -825,13 +825,13 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 **Android**
 - The `environment` flavor dimension has three flavors: `dev`, `stg`, and `prod`. Example tasks: `assembleDevDebug`, `assembleStgRelease`, `assembleProdRelease`;
 - `dev` and `stg` get an application ID suffix (`.dev`, `.stg`) and a name suffix (`FireBook DEV`, `FireBook STG`), so all three can be installed side by side. `prod` uses `com.ricardofrango.firebook`;
-- Each flavor sets `BuildConfig.FIREBOOK_ENVIRONMENT` and `BuildConfig.API_BASE_URL`. `MainActivity` turns them into an `AppConfig` and passes it to `App()`;
+- Each flavor sets `BuildConfig.FIREBOOK_ENVIRONMENT` and `BuildConfig.API_BASE_URL`. `FireBookApplication` turns them into an `AppConfig` and starts Koin with it;
 - The backend address can be overridden with the Gradle property `firebook.<env>.apiBaseUrl`, for example `-Pfirebook.stg.apiBaseUrl=https://...`, or with the environment variable `FIREBOOK_<ENV>_API_BASE_URL` (for example `FIREBOOK_STG_API_BASE_URL`) in CI;
-- Dev defaults to `http://10.0.2.2:8080` (the host machine as seen from the emulator). Only the dev flavor allows plain HTTP, and only to `10.0.2.2` and `localhost`.
+- Dev defaults to `http://10.0.2.2:8082` (the host machine as seen from the emulator). Only the dev flavor allows plain HTTP, and only to `10.0.2.2` and `localhost`.
 
 **iOS**
 - `app/iosApp/Configuration/Config.xcconfig` defines `FIREBOOK_ENVIRONMENT`, `FIREBOOK_API_BASE_URL`, and `FIREBOOK_BUNDLE_SUFFIX`. `Info.plist` exposes the first two, and `MainViewController` reads them into `AppConfig`;
-- Local Xcode runs default to dev against `http://localhost:8080`, with bundle ID suffix `.dev`;
+- Local Xcode runs default to dev against `http://localhost:8082`, with bundle ID suffix `.dev`;
 - Stg and prod builds override the values on the `xcodebuild` command line, for example `FIREBOOK_ENVIRONMENT=stg FIREBOOK_BUNDLE_SUFFIX=.stg FIREBOOK_API_BASE_URL=https://...`. Prod sets `FIREBOOK_BUNDLE_SUFFIX` to empty.
 
 **Shared app code**
@@ -840,9 +840,9 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 - Non-prod builds show the environment name on screen;
 **Web**
 - The web build reads its environment from the Gradle property `firebook.web.environment` or the environment variable `FIREBOOK_WEB_ENV` (default `dev`), for example `-Pfirebook.web.environment=stg`;
-- The backend address uses the same settings as Android: `firebook.<env>.apiBaseUrl` or `FIREBOOK_<ENV>_API_BASE_URL`. Dev defaults to `http://localhost:8080`;
+- The backend address uses the same settings as Android: `firebook.<env>.apiBaseUrl` or `FIREBOOK_<ENV>_API_BASE_URL`. Dev defaults to `http://localhost:8082`;
 - The values are written into a generated `WebBuildConfig` object, which `main.kt` turns into an `AppConfig`;
-- The web dev server runs on port `8081`, because the local server uses `8080`.
+- The web dev server runs on port `8081`, because the local server uses `8082`.
 
 ### SQL database
 - PostgreSQL, as already listed under Backend. A real instance runs in every environment;

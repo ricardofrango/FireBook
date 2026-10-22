@@ -15,7 +15,9 @@ application {
 tasks.named<JavaExec>("run") {
     val localDefaults = mapOf(
         "FIREBOOK_ENV" to "dev",
-        "DATABASE_URL" to "jdbc:postgresql://localhost:5432/firebook_dev",
+        // 8082, so it does not clash with other local servers on 8080. Deployed servers set PORT.
+        "PORT" to "8082",
+        "DATABASE_URL" to "jdbc:postgresql://localhost:5433/firebook_dev",
         "DATABASE_USER" to "firebook",
         "DATABASE_PASSWORD" to "firebook",
         // Local-only values. Stg and prod set their own secret and admin.
