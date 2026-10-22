@@ -23,7 +23,7 @@ dependencies {
 // FIREBOOK_<ENV>_API_BASE_URL environment variable. Stg and prod are blank until their
 // backends exist.
 val defaultApiBaseUrls = mapOf(
-    "dev" to "http://10.0.2.2:8080", // Host machine as seen from the Android emulator
+    "dev" to "http://10.0.2.2:8082", // Host machine as seen from the Android emulator
     "stg" to "",
     "prod" to "",
 )

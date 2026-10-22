@@ -10,7 +10,7 @@ plugins {
 // The backend address comes from -Pfirebook.<env>.apiBaseUrl=... or FIREBOOK_<ENV>_API_BASE_URL, like Android.
 // Stg and prod are blank until their backends exist.
 val defaultApiBaseUrls = mapOf(
-    "dev" to "http://localhost:8080",
+    "dev" to "http://localhost:8082",
     "stg" to "",
     "prod" to "",
 )
@@ -52,7 +52,7 @@ val generateWebBuildConfig by tasks.registering {
 kotlin {
     js {
         browser {
-            // Port 8080 is the local server; the web app dev server uses 8081 (allowed by the server's CORS setting)
+            // Port 8082 is the local server; the web app dev server uses 8081 (allowed by the server's CORS setting)
             commonWebpackConfig {
                 devServer = (devServer ?: org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig.DevServer()).copy(port = 8081)
             }

@@ -7,7 +7,7 @@ TEAM_ID=
 FIREBOOK_ENVIRONMENT=dev
 FIREBOOK_BUNDLE_SUFFIX=.dev
 // "//" starts a comment in xcconfig files, so "$()" separates the two slashes.
-FIREBOOK_API_BASE_URL=http:/$()/localhost:8080
+FIREBOOK_API_BASE_URL=http:/$()/localhost:8082
 
 PRODUCT_NAME=FireBook
 PRODUCT_BUNDLE_IDENTIFIER=com.ricardofrango.firebook.FireBook$(TEAM_ID)$(FIREBOOK_BUNDLE_SUFFIX)
