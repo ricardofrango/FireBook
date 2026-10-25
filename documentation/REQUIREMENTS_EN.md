@@ -791,10 +791,11 @@ The MVP will be accepted when it is possible to:
 11. Final checklists rules by extinguisher type/capacity;
 12. Rejection criteria catalog validated based on applicable NP 4413 edition;
 13. Exact rules that determine charging, hydraulic test, and new extinguisher forecast;
-14. Exact deadlines and documents to control on the compliance dashboard.
+14. Exact deadlines and documents to control on the compliance dashboard;
 15. Events that trigger push notifications;
 16. Password reset channel (email or SMS), depending on item 9;
-17. Analytics events and indicators to measure in the application (Firebase Analytics).
+17. Analytics events and indicators to measure in the application (Firebase Analytics);
+18. Whether users can create their own account from the login screen (the design shows a "Criar conta" button), and if so, whether an administrator must approve it and which profile it gets; or whether only administrators create accounts (section 3.1).
 
 ## 22. Reference document
 

@@ -791,7 +791,11 @@ O MVP será aceite quando for possível:
 11. Regras finais das checklists por tipo/capacidade de extintor;
 12. Catálogo de critérios de rejeição validado com base na edição aplicável da NP 4413;
 13. Regras exatas que determinam carregamento, prova hidráulica e previsão de extintor novo;
-14. Prazos e documentos a controlar no painel de conformidade.
+14. Prazos e documentos a controlar no painel de conformidade;
+15. Eventos que geram notificações push;
+16. Canal de recuperação da palavra-passe (email ou SMS), dependendo do ponto 9;
+17. Eventos e indicadores de analytics a medir na aplicação (Firebase Analytics);
+18. Se os utilizadores podem criar a sua própria conta no ecrã de início de sessão (o design mostra um botão "Criar conta") e, nesse caso, se um administrador tem de a aprovar e que perfil recebe; ou se apenas os administradores criam contas (secção 3.1).
 
 ## 22. Documento de referência
 
