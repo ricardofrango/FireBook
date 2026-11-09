@@ -911,7 +911,12 @@ Errors always use the JSON body `{"code": ..., "message": ...}`. Malformed bodie
 
 **Still open**
 - Web: browsers have no Keystore or Keychain, so a script injected into the page could read the tokens in session storage. Before the web app goes to prod, the refresh token should move to an `HttpOnly`, `Secure`, `SameSite=Strict` cookie set by the server (TECH-004);
-- Forgot password is FOUND-005. It will use a single-use reset token with an expiry time, stored hashed. The delivery provider (email or SMS) depends on REQUIREMENTS section 21, item 9.
+- Forgot password is FOUND-005. It will use a single-use reset token with an expiry time, stored hashed. The delivery provider (email or SMS) depends on REQUIREMENTS section 21, item 9;
+- Save login in the password manager (FOUND-009, REQUIREMENTS section 23.1). After `LoginUseCase` succeeds, the app offers to save the email and password the user typed; the login screen offers saved logins. The request goes through an `expect`/`actual` (or Koin-provided) `CredentialSaver` called from the login flow, so `LoginViewModel` stays testable with a fake. Never save after a failed login, never block or delay sign-in on it, and ignore a refusal or error. The password is held only as long as the save request needs it; the app keeps only its tokens. Per platform:
+  - Android: Credential Manager (`androidx.credentials`): `CreatePasswordRequest` after login, `GetCredentialRequest` with `GetPasswordOption` on the login screen. Mark the fields for autofill (`ContentType.Username` and `ContentType.Password` semantics in Compose). To share logins with the website, publish `/.well-known/assetlinks.json` on the web domain;
+  - iOS: Password AutoFill and iCloud Keychain. The fields need the username and password content types for AutoFill to recognise them, which needs checking in Compose Multiplatform on iOS. Saving to the website's entry needs the Associated Domains entitlement (`webcredentials:<domain>`) and `/.well-known/apple-app-site-association` on the web domain;
+  - Web: the Compose web app draws to a canvas, so the browser's password manager does not see real form fields. Options: the Credential Management API (`navigator.credentials.store` with a `PasswordCredential`, Chromium browsers only), or a hidden HTML form with `autocomplete="username"` and `autocomplete="current-password"` that is submitted alongside the login. To be decided when FOUND-009 starts;
+  - The linking files need the stg and prod domains, which are not decided yet.
 
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.

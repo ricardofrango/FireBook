@@ -810,7 +810,8 @@ Items marked "(to confirm)" are proposals that still need validation with the cl
 - Each user accesses the application with their own credentials;
 - Users see only the functions allowed by their profile (section 3);
 - Users without an active account cannot access the application;
-- Sessions expire and can be revoked (section 17). Sessions are kept with signed JWT tokens (to confirm).
+- Sessions expire and can be revoked (section 17). Sessions are kept with signed JWT tokens (to confirm);
+- After a successful login, the application offers to save the email and password in the device's or browser's password manager, and the login screen can fill them in from it. Saving is the user's choice, and the application itself never stores the password.
 
 ### 23.2 Forgot password
 

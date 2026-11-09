@@ -76,6 +76,12 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Scope**: Let a new user get an account. Requirements section 3.1 gives user management to administrators, so self sign-up is not confirmed yet. The "Criar conta" button on the login screen already exists, as in the design, and opens a temporary "not available yet" screen (`CreateAccountRoute` in `App.kt`); replace it with the real screen or remove the button, depending on decision 18.
 **Done when**: Decision 18 is made, the agreed flow works in stg, and new accounts get the right profile.
 
+### [FOUND-009] Save login in the password manager
+**Status**: Planned
+**Depends on**: FOUND-003; the stg and prod web domains (for linking the apps to the website)
+**Scope**: After a successful login, offer to save the email and password in the platform's password manager, and let the login screen fill them in from it, on Android, iOS, and the web (REQUIREMENTS section 23.1). Only after the server accepts the login, never after a failed one; the user can refuse; the app keeps only its tokens, never the password. See TECHNICAL.md, Authentication and sessions, Still open, for the approach per platform.
+**Done when**: On each platform, a successful login offers to save, a saved login can be used to fill in the form, a refused or failed login saves nothing, and the save and fill steps have unit tests where the platform allows.
+
 ---
 
 ## 🔴 Critical Issues
