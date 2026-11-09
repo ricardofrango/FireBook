@@ -14,8 +14,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-/** The signed-in user of an authenticated request. */
-data class UserPrincipal(val userId: UUID, val sessionId: UUID, val role: Role)
+/**
+ * The signed-in user of an authenticated request.
+ *
+ * @property mustChangePassword The user has a temporary password; [withRoles] routes refuse the request.
+ */
+data class UserPrincipal(val userId: UUID, val sessionId: UUID, val role: Role, val mustChangePassword: Boolean = false)
 
 /**
  * Installs bearer-token authentication. A request is accepted only if its access token is valid
@@ -33,7 +37,7 @@ fun Application.configureAuthentication(jwtService: JwtService, validateSession:
                     ?: return@validate null
                 val user = withContext(Dispatchers.IO) { validateSession(userId, sessionId) } ?: return@validate null
                 // The role comes from the database, so a role change applies to existing sessions
-                UserPrincipal(user.id, sessionId, user.role)
+                UserPrincipal(user.id, sessionId, user.role, user.mustChangePassword)
             }
             challenge { _, _ ->
                 call.respond(

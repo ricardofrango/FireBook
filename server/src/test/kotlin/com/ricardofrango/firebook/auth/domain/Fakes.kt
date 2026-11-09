@@ -28,7 +28,13 @@ class InMemoryUserRepository : UserRepository {
     override fun create(user: User, now: Instant) {
         users[user.id] = user
     }
+    override fun update(user: User, now: Instant) {
+        check(user.id in users) { "No user ${user.id}" }
+        users[user.id] = user
+    }
+    override fun findAll() = users.values.sortedBy { it.name.lowercase() }
     override fun count() = users.size.toLong()
+    override fun countActiveAdministrators() = users.values.count { it.role == Role.ADMINISTRATOR && it.active }.toLong()
 
     fun deactivate(id: UUID) {
         users[id] = users.getValue(id).copy(active = false)
@@ -51,6 +57,19 @@ class InMemorySessionRepository : SessionRepository {
     override fun revoke(id: UUID, now: Instant) {
         sessions[id]?.takeIf { it.revokedAt == null }?.let { sessions[id] = it.copy(revokedAt = now) }
     }
+    override fun revokeAllForUser(userId: UUID, now: Instant, except: UUID?) {
+        sessions.values.filter { it.userId == userId && it.id != except }.forEach { revoke(it.id, now) }
+    }
+
+    /** Opens an active session for [userId] directly, as a login would. */
+    fun open(userId: UUID, now: Instant): Session =
+        Session(UUID.randomUUID(), userId, "hash", now, now + Duration.ofHours(24), revokedAt = null).also(::create)
+}
+
+/** Returns "temporary-1", "temporary-2", ... so tests can check which password was given out. */
+class FakePasswordGenerator : PasswordGenerator {
+    private var count = 0
+    override fun generate() = "temporary-${++count}"
 }
 
 class InMemoryFailedLoginRepository : FailedLoginRepository {
@@ -81,11 +100,14 @@ fun testUser(
     password: String = "correct-password",
     role: Role = Role.MAINTENANCE_TECHNICIAN,
     active: Boolean = true,
+    name: String = "Test User",
+    mustChangePassword: Boolean = false,
 ) = User(
     id = UUID.randomUUID(),
     email = email,
-    name = "Test User",
+    name = name,
     role = role,
     active = active,
     passwordHash = FakePasswordHasher().hash(password),
+    mustChangePassword = mustChangePassword,
 )

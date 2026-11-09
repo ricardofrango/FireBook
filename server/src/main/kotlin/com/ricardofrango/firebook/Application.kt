@@ -8,6 +8,7 @@ import com.ricardofrango.firebook.auth.data.PostgresSessionRepository
 import com.ricardofrango.firebook.auth.data.PostgresUserRepository
 import com.ricardofrango.firebook.auth.domain.AuthPolicy
 import com.ricardofrango.firebook.auth.domain.BootstrapAdminUseCase
+import com.ricardofrango.firebook.auth.domain.ChangePasswordUseCase
 import com.ricardofrango.firebook.auth.domain.LoginUseCase
 import com.ricardofrango.firebook.auth.domain.LogoutUseCase
 import com.ricardofrango.firebook.auth.domain.RefreshSessionUseCase
@@ -16,12 +17,18 @@ import com.ricardofrango.firebook.auth.routes.authRoutes
 import com.ricardofrango.firebook.auth.routes.configureAuthentication
 import com.ricardofrango.firebook.auth.security.BcryptPasswordHasher
 import com.ricardofrango.firebook.auth.security.JwtService
+import com.ricardofrango.firebook.auth.security.SecurePasswordGenerator
 import com.ricardofrango.firebook.config.ServerConfig
 import com.ricardofrango.firebook.database.connectExposed
 import com.ricardofrango.firebook.database.createDataSource
 import com.ricardofrango.firebook.database.isReachable
 import com.ricardofrango.firebook.database.migrate
 import com.ricardofrango.firebook.logging.RequestLogging
+import com.ricardofrango.firebook.users.domain.CreateUserUseCase
+import com.ricardofrango.firebook.users.domain.ListUsersUseCase
+import com.ricardofrango.firebook.users.domain.ResetUserPasswordUseCase
+import com.ricardofrango.firebook.users.domain.UpdateUserUseCase
+import com.ricardofrango.firebook.users.routes.usersRoutes
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
@@ -50,6 +57,7 @@ fun Application.module() {
     val users = PostgresUserRepository(database)
     val sessions = PostgresSessionRepository(database)
     val passwordHasher = BcryptPasswordHasher()
+    val passwordGenerator = SecurePasswordGenerator()
     val jwtService = JwtService(serverConfig.auth, clock)
     val policy = AuthPolicy(refreshTokenTtl = serverConfig.auth.refreshTokenTtl)
 
@@ -71,6 +79,7 @@ fun Application.module() {
             allowHeader(HttpHeaders.ContentType)
             allowHeader(ApiHeaders.APP_SESSION_ID)
             allowMethod(HttpMethod.Post)
+            allowMethod(HttpMethod.Put)
         }
     }
     install(StatusPages) {
@@ -103,7 +112,14 @@ fun Application.module() {
             ),
             refreshSession = RefreshSessionUseCase(users, sessions, jwtService, policy, clock),
             logout = LogoutUseCase(sessions, clock),
+            changePassword = ChangePasswordUseCase(users, sessions, passwordHasher, clock),
             users = users,
+        )
+        usersRoutes(
+            listUsers = ListUsersUseCase(users),
+            createUser = CreateUserUseCase(users, passwordHasher, passwordGenerator, clock),
+            updateUser = UpdateUserUseCase(users, sessions, clock),
+            resetPassword = ResetUserPasswordUseCase(users, sessions, passwordHasher, passwordGenerator, clock),
         )
     }
 }

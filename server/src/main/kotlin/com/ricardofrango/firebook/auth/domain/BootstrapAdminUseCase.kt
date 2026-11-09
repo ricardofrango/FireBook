@@ -36,6 +36,6 @@ class BootstrapAdminUseCase(
     }
 
     companion object {
-        const val MIN_PASSWORD_LENGTH = 12
+        const val MIN_PASSWORD_LENGTH = PasswordRules.MIN_LENGTH
     }
 }

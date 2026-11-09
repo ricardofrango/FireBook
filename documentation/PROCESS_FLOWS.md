@@ -78,6 +78,58 @@ See TECHNICAL.md, Authentication and sessions: `POST /auth/login`, `POST /auth/r
 
 ---
 
+## User Management Flow
+
+### Overview
+Administrators create users and give each one a profile (REQUIREMENTS sections 3.1 and 23.1). A new user starts with a temporary password and must choose their own at the first login.
+
+### Sequence Diagram
+```
+┌──────────────┐          ┌──────────────┐          ┌──────────────┐
+│ Administrator│          │ Backend      │          │ New user     │
+└──────┬───────┘          └──────┬───────┘          └──────┬───────┘
+       │── POST /users ─────────>│                         │
+       │   (email, name, profile)│ store user,             │
+       │                         │ must_change_password    │
+       │<── temporary password ──│                         │
+       │   (shown once)          │                         │
+       │── hands it over ─────────────────────────────────>│
+       │                         │<── POST /auth/login ────│
+       │                         │── tokens, mustChange ──>│
+       │                         │                         │ change password
+       │                         │<── POST /auth/change-password
+       │                         │── 204 ─────────────────>│
+       │                         │                         │ home screen
+```
+
+### Process Steps
+1. The administrator opens "Utilizadores" and creates a user with email, name, and profile
+2. The backend stores the user with a temporary password and returns it once
+3. The administrator hands the temporary password to the user
+4. The user logs in; the response says the password must be changed
+5. The app shows the change password screen; other features are refused by the backend until then
+6. After the change, the user continues to the home screen
+7. Later, the administrator can edit the user, deactivate them (ending their sessions), or reset the password (back to step 3)
+
+### Business Rules
+- Only administrators manage users
+- Temporary passwords are shown once and never stored in readable form
+- Passwords have 12 to 256 characters, and a new one must differ from the current one
+- Administrators cannot change their own profile, deactivate themselves, or reset their own password; at least one active administrator always remains
+- Deactivation and password resets end the user's sessions on every device; a password change ends the user's other sessions
+- Users are deactivated, never deleted
+
+### API
+See TECHNICAL.md, User management: `GET /users`, `POST /users`, `PUT /users/{id}`, `POST /users/{id}/reset-password`, and `POST /auth/change-password`.
+
+### Affected Use Cases
+- Backend: ListUsersUseCase, CreateUserUseCase, UpdateUserUseCase, ResetUserPasswordUseCase, ChangePasswordUseCase
+
+### Storage/Database
+- Backend: `users` (with `must_change_password`), `sessions`
+
+---
+
 ## Maintenance Visit Creation Flow
 
 ### Overview

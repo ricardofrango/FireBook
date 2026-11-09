@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -63,6 +64,17 @@ class PostgresSessionRepository(private val database: Database) : SessionReposit
             it[lastRefreshedAt] = now.toUtc()
         }
         updated == 1
+    }
+
+    override fun revokeAllForUser(userId: UUID, now: Instant, except: UUID?) {
+        transaction(database) {
+            SessionsTable.update({
+                val active = (SessionsTable.userId eq userId) and SessionsTable.revokedAt.isNull()
+                if (except != null) active and (SessionsTable.id neq except) else active
+            }) {
+                it[revokedAt] = now.toUtc()
+            }
+        }
     }
 
     override fun revoke(id: UUID, now: Instant) {

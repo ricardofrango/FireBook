@@ -870,6 +870,7 @@ Implemented in FOUND-003: the server in `server/.../auth`, the apps in `app/shar
 | `POST /auth/refresh` | No | `200` new tokens; `401 invalid_refresh_token` |
 | `POST /auth/logout` | Yes | `204`, ends the current session only |
 | `GET /auth/me` | Yes | `200` the signed-in user |
+| `POST /auth/change-password` | Yes (works with a temporary password) | `204`; `400 wrong_password`, `invalid_password` (not 12 to 256 characters), `same_password`. Ends the user's other sessions |
 
 Errors always use the JSON body `{"code": ..., "message": ...}`. Malformed bodies give `400 invalid_request`.
 
@@ -888,10 +889,11 @@ Errors always use the JSON body `{"code": ..., "message": ...}`. Malformed bodie
 
 **Profiles (roles)**
 - `Role` (`core`, `auth/Role.kt`) has the four profiles of REQUIREMENTS section 3: `administrator`, `coordinator_technician`, `maintenance_technician`, `administrative`. Each user has exactly one;
-- Routes are limited to profiles with `withRoles(...)` inside `authenticate { }`. Other signed-in users get `403 forbidden`. The permissions of each profile are added with the features that need them.
+- Routes are limited to profiles with `withRoles(...)` inside `authenticate { }`. Other signed-in users get `403 forbidden`. The permissions of each profile are added with the features that need them;
+- Every feature route goes inside `withRoles`, which also refuses users who still have a temporary password (`403 password_change_required`). Only `/auth/me`, `/auth/change-password`, and `/auth/logout` work for them.
 
 **First administrator**
-- There is no user management screen yet. When the database has no users, the server creates an administrator from `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` (at least 12 characters). Once any user exists, these settings are ignored;
+- When the database has no users, the server creates an administrator from `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` (at least 12 characters). Once any user exists, these settings are ignored;
 - `./gradlew :server:run` uses `admin@firebook.dev` / `firebook-dev-admin` and a dev-only `JWT_SECRET`. Stg and prod must set their own values.
 
 **Apps (Android, iOS, web)**
@@ -917,6 +919,30 @@ Errors always use the JSON body `{"code": ..., "message": ...}`. Malformed bodie
   - iOS: Password AutoFill and iCloud Keychain. The fields need the username and password content types for AutoFill to recognise them, which needs checking in Compose Multiplatform on iOS. Saving to the website's entry needs the Associated Domains entitlement (`webcredentials:<domain>`) and `/.well-known/apple-app-site-association` on the web domain;
   - Web: the Compose web app draws to a canvas, so the browser's password manager does not see real form fields. Options: the Credential Management API (`navigator.credentials.store` with a `PasswordCredential`, Chromium browsers only), or a hidden HTML form with `autocomplete="username"` and `autocomplete="current-password"` that is submitted alongside the login. To be decided when FOUND-009 starts;
   - The linking files need the stg and prod domains, which are not decided yet.
+
+### User management
+MVP-001, REQUIREMENTS sections 3.1 and 23.1. Server in `server/.../users` (use cases and routes) and `auth` (`ChangePasswordUseCase`); bodies in `core`, `users/api/UsersApi.kt`.
+
+**Endpoints** (administrators only, through `withRoles(Role.ADMINISTRATOR)`):
+
+| Endpoint | Result |
+|----------|--------|
+| `GET /users` | `200` every user (active or not), ordered by name |
+| `POST /users` | `201` the user and a temporary password; `400 invalid_email`, `invalid_name`; `409 email_in_use` |
+| `PUT /users/{id}` | `200` the user; `400 invalid_email`, `invalid_name`; `404 not_found`; `409 email_in_use`, `own_account`, `last_administrator` |
+| `POST /users/{id}/reset-password` | `200` the user and a new temporary password; `404 not_found`; `409 own_account` |
+
+**Rules**
+- New users and password resets get a temporary password: 16 characters from an alphabet without look-alikes (`SecurePasswordGenerator`). It is returned once, in that response only, and only its bcrypt hash is stored. Bodies are never logged (see Session ID header and API logs), so it does not reach the logs. There is no email provider yet (REQUIREMENTS section 21, item 9), so the administrator hands it over;
+- `users.must_change_password` (migration `V3__user_management.sql`) is true while the user has a temporary password. Login and `GET /auth/me` return it as `mustChangePassword`, and the apps must then show the change password screen. Feature routes refuse the user until they change it;
+- Emails are trimmed, lowercased, unique regardless of case, and must look like `x@y.z` (the same check as the apps). Names are trimmed, 1 to 100 characters;
+- Administrators cannot change their own profile, deactivate themselves, or reset their own password (they use `POST /auth/change-password`). The last active administrator cannot lose the profile or be deactivated;
+- Deactivating a user or resetting their password ends all their sessions at once. A profile change applies at once too, because every request reads the profile from the database;
+- Changing a password ends the user's other sessions; the session that made the change stays signed in;
+- Users are never deleted, only deactivated, so their sessions and future records keep pointing to them (REQUIREMENTS section 23.4);
+- Who did what is in the request logs (user, session, method, path). A dedicated audit history (REQUIREMENTS section 9) comes with the audit feature.
+
+**Apps**: the user list, create and edit screens, the temporary password dialog, and the change password screen are designed in Claude Design and built in the apps part of MVP-001.
 
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.

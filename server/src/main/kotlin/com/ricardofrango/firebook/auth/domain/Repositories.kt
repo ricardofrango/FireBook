@@ -11,7 +11,15 @@ interface UserRepository {
 
     fun create(user: User, now: Instant)
 
+    /** Saves every field of [user] except its ID. */
+    fun update(user: User, now: Instant)
+
+    /** All users, ordered by name. */
+    fun findAll(): List<User>
+
     fun count(): Long
+
+    fun countActiveAdministrators(): Long
 }
 
 interface SessionRepository {
@@ -29,6 +37,14 @@ interface SessionRepository {
 
     /** Revokes the session if it is not revoked yet. */
     fun revoke(id: UUID, now: Instant)
+
+    /** Revokes every active session of [userId], except [except] if given (the session making the request). */
+    fun revokeAllForUser(userId: UUID, now: Instant, except: UUID? = null)
+}
+
+/** Creates the temporary passwords administrators hand to users. */
+fun interface PasswordGenerator {
+    fun generate(): String
 }
 
 /** Failed login attempts per email, used to limit password guessing. */
