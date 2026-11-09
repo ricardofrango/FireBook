@@ -27,6 +27,35 @@ object FireBookIcons {
 
     val Home: ImageVector = icon("Home", stroke = "M3 10.5 12 3l9 7.5V21H3z")
 
+    /** Two people, for "Utilizadores". */
+    val Users: ImageVector = icon(
+        "Users",
+        stroke = "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M17.5 14.5c2 .7 3.2 2.5 3.5 5.5",
+    )
+
+    val Search: ImageVector = icon("Search", stroke = "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4.5-4.5")
+
+    val Add: ImageVector = icon("Add", stroke = "M12 5v14M5 12h14")
+
+    val ChevronDown: ImageVector = icon("ChevronDown", stroke = "M6 9l6 6 6-6")
+
+    val Back: ImageVector = icon("Back", stroke = "M19 12H5M11 6l-6 6 6 6")
+
+    val Close: ImageVector = icon("Close", stroke = "M6 6l12 12M18 6L6 18")
+
+    val Copy: ImageVector = icon("Copy", stroke = "M9 9h11v11H9zM5 15V4h11")
+
+    val Check: ImageVector = icon("Check", stroke = "M5 12.5l4.5 4.5L19 7.5")
+
+    /** Circle with an "i", for hints. */
+    val Info: ImageVector = icon("Info", stroke = "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 11v5M12 7.5v.5")
+
+    /** Key, for the temporary password. */
+    val Key: ImageVector = icon(
+        "Key",
+        stroke = "M15 7a4 4 0 1 1-3.5 6L5 19v-3h2v-2h2l2.5-2.5A4 4 0 0 1 15 7z",
+    )
+
     private fun icon(name: String, filled: String? = null, stroke: String? = null) =
         ImageVector.Builder(name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .apply {

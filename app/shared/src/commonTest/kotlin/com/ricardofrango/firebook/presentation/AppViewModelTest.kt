@@ -1,7 +1,10 @@
 package com.ricardofrango.firebook.presentation
 
 import com.ricardofrango.firebook.auth.FakeAuthRepository
+import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.domain.ObserveSignedInUseCase
+import com.ricardofrango.firebook.auth.domain.ObserveSignedInUserUseCase
+import com.ricardofrango.firebook.auth.testUser
 import com.ricardofrango.firebook.presentation.app.AppUiState
 import com.ricardofrango.firebook.presentation.app.AppViewModel
 import kotlinx.coroutines.test.runTest
@@ -14,6 +17,8 @@ class AppViewModelTest : ViewModelTest() {
 
     private val repository = FakeAuthRepository()
 
+    private fun viewModel() = AppViewModel(ObserveSignedInUseCase(repository), ObserveSignedInUserUseCase(repository))
+
     @BeforeTest
     fun before() = setUp()
 
@@ -22,12 +27,12 @@ class AppViewModelTest : ViewModelTest() {
 
     @Test
     fun followsTheSession() = runTest(dispatcher) {
-        val viewModel = AppViewModel(ObserveSignedInUseCase(repository))
+        val viewModel = viewModel()
         assertEquals(AppUiState.SignedOut, viewModel.uiState.value)
 
-        repository.isSignedIn.value = true
+        repository.signIn()
         testScheduler.advanceUntilIdle()
-        assertEquals(AppUiState.SignedIn, viewModel.uiState.value)
+        assertEquals(AppUiState.SignedIn(isAdministrator = false), viewModel.uiState.value)
 
         repository.isSignedIn.value = false
         testScheduler.advanceUntilIdle()
@@ -35,9 +40,30 @@ class AppViewModelTest : ViewModelTest() {
     }
 
     @Test
-    fun startsSignedInWhenASessionIsStored() {
+    fun startsSignedInWhenASessionIsStored_beforeTheUserIsLoaded() {
         repository.isSignedIn.value = true
 
-        assertEquals(AppUiState.SignedIn, AppViewModel(ObserveSignedInUseCase(repository)).uiState.value)
+        assertEquals(AppUiState.SignedIn(isAdministrator = false), viewModel().uiState.value)
+    }
+
+    @Test
+    fun administratorsGetTheirMenus() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        repository.signIn(testUser.copy(role = Role.ADMINISTRATOR))
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(AppUiState.SignedIn(isAdministrator = true), viewModel.uiState.value)
+    }
+
+    @Test
+    fun temporaryPassword_requiresAChange_thenContinues() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        repository.signIn(testUser.copy(mustChangePassword = true))
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUiState.PasswordChangeRequired, viewModel.uiState.value)
+
+        repository.signedInUser.value = testUser
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUiState.SignedIn(isAdministrator = false), viewModel.uiState.value)
     }
 }

@@ -10,6 +10,6 @@ import androidx.compose.ui.unit.Dp
 
 /** Grey placeholder block shown while content loads. */
 @Composable
-fun SkeletonBlock(height: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.height(height).background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small))
+fun SkeletonBlock(height: Dp, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.small) {
+    Box(modifier.height(height).background(MaterialTheme.colorScheme.surfaceVariant, shape))
 }

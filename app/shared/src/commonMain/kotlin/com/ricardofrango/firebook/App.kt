@@ -1,6 +1,22 @@
 package com.ricardofrango.firebook
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.toRoute
+import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordScreen
+import com.ricardofrango.firebook.presentation.main.MainShell
+import com.ricardofrango.firebook.presentation.main.MainTab
+import com.ricardofrango.firebook.presentation.userform.UserFormScreen
+import com.ricardofrango.firebook.presentation.users.UsersScreen
+import com.ricardofrango.firebook.presentation.users.UsersViewModel
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,9 +63,6 @@ import org.koin.compose.viewmodel.koinViewModel
 @Serializable
 private data object LoginRoute
 
-@Serializable
-private data object HomeRoute
-
 // Temporary: both show ComingSoonScreen until FOUND-005 (forgot password) and FOUND-008 (create account)
 @Serializable
 private data object ForgotPasswordRoute
@@ -57,11 +70,25 @@ private data object ForgotPasswordRoute
 @Serializable
 private data object CreateAccountRoute
 
+@Serializable
+private data object HomeRoute
+
+@Serializable
+private data object UsersRoute
+
+/** New user when [userId] is null; otherwise edits that user, taken from the list it was opened from. */
+@Serializable
+private data class UserFormRoute(val userId: String? = null)
+
+@Serializable
+private data object ChangePasswordRoute
+
 /**
  * Root of the app on Android, iOS, and the web. Platform entry points call [initKoin] first.
  *
- * Shows login when there is no session and the home screen otherwise. When the session ends
- * (logout, or a refresh the server rejects), the back stack is cleared and login is shown again.
+ * Shows login when there is no session, the change password screen while the user has a temporary password,
+ * and the signed-in screens otherwise. Each of these has its own navigation and ViewModels, which are discarded
+ * when the app moves to another (logout, a refresh the server rejects), so no data of an old session remains.
  */
 @Composable
 fun App() {
@@ -70,8 +97,6 @@ fun App() {
             val viewModel = koinViewModel<AppViewModel>()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val environment = koinInject<AppConfig>().environment
-            val navController = rememberNavController()
-            val startRoute: Any = remember { uiState.route() }
 
             // Screens handle the bottom insets themselves (keyboard, navigation bar)
             Column(
@@ -80,29 +105,14 @@ fun App() {
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
             ) {
                 if (environment != Environment.PROD) EnvironmentBanner(environment)
-                NavHost(navController = navController, startDestination = startRoute) {
-                    composable<LoginRoute> {
-                        LoginScreen(
-                            onForgotPassword = { navController.navigate(ForgotPasswordRoute) },
-                            onCreateAccount = { navController.navigate(CreateAccountRoute) },
-                        )
-                    }
-                    composable<ForgotPasswordRoute> {
-                        ComingSoonScreen(stringResource(Res.string.login_forgot_password), onBack = navController::popBackStack)
-                    }
-                    composable<CreateAccountRoute> {
-                        ComingSoonScreen(stringResource(Res.string.login_create_account), onBack = navController::popBackStack)
-                    }
-                    composable<HomeRoute> { HomeScreen() }
-                }
-            }
-
-            LaunchedEffect(uiState) {
-                val route = uiState.route()
-                if (navController.currentDestination?.hasRoute(route::class) != true) {
-                    navController.navigate(route) {
-                        // Drops the previous screens and their ViewModels, so no data of the old session remains
-                        popUpTo(navController.graph.id) { inclusive = true }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (val state = uiState) {
+                        AppUiState.SignedOut -> key(state) { WithOwnViewModels { SignedOutNavigation() } }
+                        AppUiState.PasswordChangeRequired -> key(state) { WithOwnViewModels { ChangePasswordScreen(forced = true) } }
+                        // Not keyed on the state: learning that the user is an administrator only adds a menu
+                        is AppUiState.SignedIn -> key(AppUiState.SignedIn::class) {
+                            WithOwnViewModels { SignedInNavigation(isAdministrator = state.isAdministrator) }
+                        }
                     }
                 }
             }
@@ -110,9 +120,100 @@ fun App() {
     }
 }
 
-private fun AppUiState.route(): Any = when (this) {
-    AppUiState.SignedIn -> HomeRoute
-    AppUiState.SignedOut -> LoginRoute
+@Composable
+private fun SignedOutNavigation() {
+    val navController = rememberNavController()
+    NavHost(navController = navController, startDestination = LoginRoute) {
+        composable<LoginRoute> {
+            LoginScreen(
+                onForgotPassword = { navController.navigate(ForgotPasswordRoute) },
+                onCreateAccount = { navController.navigate(CreateAccountRoute) },
+            )
+        }
+        composable<ForgotPasswordRoute> {
+            ComingSoonScreen(stringResource(Res.string.login_forgot_password), onBack = navController::popBackStack)
+        }
+        composable<CreateAccountRoute> {
+            ComingSoonScreen(stringResource(Res.string.login_create_account), onBack = navController::popBackStack)
+        }
+    }
+}
+
+/** The signed-in app: home, and "Utilizadores" for administrators, inside the navigation shell. */
+@Composable
+private fun SignedInNavigation(isAdministrator: Boolean) {
+    val navController = rememberNavController()
+    val entry by navController.currentBackStackEntryAsState()
+    val destination = entry?.destination
+    val onUsers = destination?.hasRoute<UsersRoute>() == true
+    val onHome = destination?.hasRoute<HomeRoute>() == true
+    val selectedTab = when {
+        onUsers || destination?.hasRoute<UserFormRoute>() == true -> MainTab.USERS
+        onHome -> MainTab.HOME
+        else -> null
+    }
+
+    MainShell(
+        selectedTab = selectedTab,
+        tabs = if (isAdministrator) listOf(MainTab.HOME, MainTab.USERS) else listOf(MainTab.HOME),
+        showBottomBar = onHome || onUsers,
+        onSelect = { tab ->
+            val route: Any = when (tab) {
+                MainTab.HOME -> HomeRoute
+                MainTab.USERS -> UsersRoute
+            }
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        },
+    ) {
+        NavHost(navController = navController, startDestination = HomeRoute) {
+            composable<HomeRoute> { HomeScreen(onChangePassword = { navController.navigate(ChangePasswordRoute) }) }
+            composable<UsersRoute> {
+                UsersScreen(
+                    viewModel = koinViewModel(),
+                    onCreate = { navController.navigate(UserFormRoute()) },
+                    onEdit = { navController.navigate(UserFormRoute(it.id)) },
+                )
+            }
+            composable<UserFormRoute> { formEntry ->
+                val route = formEntry.toRoute<UserFormRoute>()
+                // The list's ViewModel: the form edits its users, reloads it, and shows it behind the side panel
+                val usersEntry = remember(formEntry) { navController.getBackStackEntry<UsersRoute>() }
+                val usersViewModel = koinViewModel<UsersViewModel>(viewModelStoreOwner = usersEntry)
+                val editing = route.userId?.let(usersViewModel::user)
+                if (route.userId != null && editing == null) {
+                    // The list no longer has this user (for example after the app was restored); go back to it
+                    LaunchedEffect(Unit) { navController.popBackStack() }
+                } else {
+                    UserFormScreen(
+                        editing = editing,
+                        onClose = { navController.popBackStack() },
+                        onUsersChanged = { usersViewModel.load(quietly = true) },
+                        background = { UsersScreen(usersViewModel, onCreate = {}, onEdit = {}) },
+                    )
+                }
+            }
+            composable<ChangePasswordRoute> { ChangePasswordScreen(forced = false, onBack = { navController.popBackStack() }) }
+        }
+    }
+}
+
+/**
+ * Gives [content] its own ViewModel store, cleared when it leaves the screen, so the ViewModels of one part of
+ * the app (for example the signed-in screens) do not outlive it.
+ */
+@Composable
+private fun WithOwnViewModels(content: @Composable () -> Unit) {
+    val owner = remember {
+        object : ViewModelStoreOwner {
+            override val viewModelStore = ViewModelStore()
+        }
+    }
+    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { content() }
 }
 
 /** Shows the environment name in dev and stg builds, so they are not mistaken for prod. Not shown in prod. */

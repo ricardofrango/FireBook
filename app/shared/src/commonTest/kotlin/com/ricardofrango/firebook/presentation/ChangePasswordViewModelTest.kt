@@ -1,0 +1,75 @@
+package com.ricardofrango.firebook.presentation
+
+import com.ricardofrango.firebook.auth.FakeAuthRepository
+import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
+import com.ricardofrango.firebook.auth.domain.ChangePasswordUseCase
+import com.ricardofrango.firebook.auth.domain.LogoutUseCase
+import com.ricardofrango.firebook.auth.testUser
+import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordError
+import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordUiState
+import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordViewModel
+import kotlinx.coroutines.test.runTest
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+
+class ChangePasswordViewModelTest : ViewModelTest() {
+
+    private val repository = FakeAuthRepository().apply { signIn(testUser.copy(mustChangePassword = true)) }
+
+    private fun viewModel() = ChangePasswordViewModel(ChangePasswordUseCase(repository), LogoutUseCase(repository))
+
+    @BeforeTest
+    fun before() = setUp()
+
+    @AfterTest
+    fun after() = tearDown()
+
+    @Test
+    fun change_succeeds_andClearsTheTemporaryPassword() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.change("temporary-1", "my-new-password", "my-new-password")
+        assertEquals(ChangePasswordUiState.Saving, viewModel.uiState.value)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(ChangePasswordUiState.Changed, viewModel.uiState.value)
+        assertFalse(repository.signedInUser.value!!.mustChangePassword)
+
+        viewModel.onInputChanged()
+        assertEquals(ChangePasswordUiState.Idle, viewModel.uiState.value)
+    }
+
+    @Test
+    fun errors_mapToTheirFields() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.change("temporary-1", "short", "short")
+        testScheduler.advanceUntilIdle()
+        assertEquals(ChangePasswordUiState.Error(ChangePasswordError.TOO_SHORT), viewModel.uiState.value)
+
+        viewModel.change("temporary-1", "my-new-password", "other-password")
+        testScheduler.advanceUntilIdle()
+        assertEquals(ChangePasswordUiState.Error(ChangePasswordError.MISMATCH), viewModel.uiState.value)
+
+        repository.changePasswordResult = ChangePasswordResult.WrongCurrentPassword
+        viewModel.change("wrong", "my-new-password", "my-new-password")
+        testScheduler.advanceUntilIdle()
+        assertEquals(ChangePasswordUiState.Error(ChangePasswordError.WRONG_CURRENT), viewModel.uiState.value)
+
+        repository.changePasswordResult = ChangePasswordResult.NoConnection
+        viewModel.change("temporary-1", "my-new-password", "my-new-password")
+        testScheduler.advanceUntilIdle()
+        assertEquals(ChangePasswordUiState.Error(ChangePasswordError.NO_CONNECTION), viewModel.uiState.value)
+    }
+
+    @Test
+    fun logout_endsTheSession() = runTest(dispatcher) {
+        viewModel().logout()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, repository.logoutCalls)
+    }
+}

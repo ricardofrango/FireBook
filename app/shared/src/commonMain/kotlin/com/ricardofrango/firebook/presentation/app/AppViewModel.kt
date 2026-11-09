@@ -2,20 +2,34 @@ package com.ricardofrango.firebook.presentation.app
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ricardofrango.firebook.auth.Role
+import com.ricardofrango.firebook.auth.domain.AuthUser
 import com.ricardofrango.firebook.auth.domain.ObserveSignedInUseCase
+import com.ricardofrango.firebook.auth.domain.ObserveSignedInUserUseCase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
-/** Follows the session so the app shows login when there is none, and the signed-in screens otherwise. */
-class AppViewModel(observeSignedInUseCase: ObserveSignedInUseCase) : ViewModel() {
+/**
+ * Follows the session so the app shows login when there is none, the change password screen while the user
+ * has a temporary password, and the signed-in screens otherwise.
+ */
+class AppViewModel(
+    observeSignedInUseCase: ObserveSignedInUseCase,
+    observeSignedInUserUseCase: ObserveSignedInUserUseCase,
+) : ViewModel() {
 
     private val signedIn = observeSignedInUseCase()
+    private val user = observeSignedInUserUseCase()
 
-    val uiState: StateFlow<AppUiState> = signedIn
-        .map { it.toUiState() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, signedIn.value.toUiState())
+    val uiState: StateFlow<AppUiState> = combine(signedIn, user, ::toUiState)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, toUiState(signedIn.value, user.value))
 
-    private fun Boolean.toUiState() = if (this) AppUiState.SignedIn else AppUiState.SignedOut
+    private fun toUiState(signedIn: Boolean, user: AuthUser?): AppUiState = when {
+        !signedIn -> AppUiState.SignedOut
+        user?.mustChangePassword == true -> AppUiState.PasswordChangeRequired
+        // After a restart the user is loaded by the home screen; until then no administrator menus
+        else -> AppUiState.SignedIn(isAdministrator = user?.role == Role.ADMINISTRATOR)
+    }
 }

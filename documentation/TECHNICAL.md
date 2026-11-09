@@ -942,7 +942,14 @@ MVP-001, REQUIREMENTS sections 3.1 and 23.1. Server in `server/.../users` (use c
 - Users are never deleted, only deactivated, so their sessions and future records keep pointing to them (REQUIREMENTS section 23.4);
 - Who did what is in the request logs (user, session, method, path). A dedicated audit history (REQUIREMENTS section 9) comes with the audit feature.
 
-**Apps**: the user list, create and edit screens, the temporary password dialog, and the change password screen are designed in Claude Design and built in the apps part of MVP-001.
+**Apps** (`app/shared`, packages `users`, `presentation/users`, `presentation/userform`, `presentation/changepassword`, `presentation/main`), following the Claude Design screens:
+- Navigation: `App()` shows one of three parts, each with its own navigation and ViewModel store that is cleared when the part closes: signed out (login), password change required (the forced change password screen, no navigation), and signed in (`MainShell`). `AppViewModel` decides from the session and the signed-in user (`AuthRepository.signedInUser`, kept in memory by `SessionStore` and cleared with the session);
+- `MainShell` is the signed-in navigation: a bottom bar on phones and a rail on wide screens, with "Início" and, for administrators, "Utilizadores". It provides `LocalWideLayout` so screens inside it pick their layout from the window width;
+- "Utilizadores": the list with search (name or email) and a profile filter; a table on wide screens. "Novo utilizador" and tapping a user open the form: full screen on phones, a 480dp side panel over the list on wide screens. The form shares the list's ViewModel (from the list's back stack entry) to show it behind the panel and reload it after a change;
+- Deactivating a user and resetting a password ask for confirmation first. After creating a user or resetting a password, the temporary password is shown once, in groups of four, with "Copiar";
+- Editing your own account locks the profile and the active switch, with a hint, and hides "Repor palavra-passe" (the server refuses it);
+- Change password: forced after a login with a temporary password (brand panel on wide screens, only "Terminar sessão"); voluntary from the "Alterar palavra-passe" button on the home page, because there is no account screen yet (the design reaches it from the account area);
+- The server stays the authority: the apps check the same rules first (required fields, email format, 12 characters, confirmation) so errors show without a round trip.
 
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.

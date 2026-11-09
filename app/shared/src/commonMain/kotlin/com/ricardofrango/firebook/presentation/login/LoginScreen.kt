@@ -50,12 +50,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ricardofrango.firebook.presentation.components.BrandPanel
 import com.ricardofrango.firebook.presentation.components.ErrorAlert
 import com.ricardofrango.firebook.presentation.components.FireBookLogo
 import com.ricardofrango.firebook.presentation.components.FireBookTextField
 import com.ricardofrango.firebook.presentation.components.LinkButton
 import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.presentation.components.SecondaryButton
+import com.ricardofrango.firebook.presentation.components.WideLayoutMinWidth
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import com.ricardofrango.firebook.presentation.theme.FireBookTheme
 import firebook.app.shared.generated.resources.Res
@@ -264,41 +266,9 @@ private class LoginActions(
     val onCreateAccount: () -> Unit,
 )
 
-/** Left panel of the wide layout. Always the brand navy, also in dark theme, so the white text keeps its contrast. */
-@Composable
-private fun BrandPanel(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.background(BrandNavy).clipToBounds()) {
-        Icon(
-            FireBookIcons.Flame,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.08f),
-            modifier = Modifier.size(420.dp).align(Alignment.BottomEnd).offset(x = 80.dp, y = 60.dp),
-        )
-        Column(
-            modifier = Modifier.fillMaxSize().padding(56.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            FireBookLogo(
-                markSize = 56.dp,
-                markCornerRadius = 16.dp,
-                fontSize = 32.sp,
-                lineHeight = 40.sp,
-                color = Color.White,
-            )
-            Text(
-                stringResource(Res.string.company_name),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.85f),
-            )
-        }
-    }
-}
-
 /** Errors about a field are shown under the field; the others in the block above the button. */
 private fun LoginError.isShownAsAlert() = this != LoginError.MISSING_FIELDS && this != LoginError.INVALID_EMAIL
 
-private val WideLayoutMinWidth = 840.dp
-private val BrandNavy = Color(0xFF1D3557)
 
 private fun LoginError.message(): StringResource = when (this) {
     LoginError.MISSING_FIELDS -> Res.string.login_error_missing_fields

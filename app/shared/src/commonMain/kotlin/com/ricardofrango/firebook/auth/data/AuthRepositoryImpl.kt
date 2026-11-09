@@ -1,26 +1,29 @@
 package com.ricardofrango.firebook.auth.data
 
 import com.ricardofrango.firebook.auth.api.AuthResponse
+import com.ricardofrango.firebook.auth.api.ChangePasswordRequest
+import com.ricardofrango.firebook.auth.api.ErrorCodes
+import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.api.LoginRequest
 import com.ricardofrango.firebook.auth.api.UserResponse
 import com.ricardofrango.firebook.auth.domain.AuthRepository
 import com.ricardofrango.firebook.auth.domain.AuthUser
+import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.LoginResult
 import com.ricardofrango.firebook.config.AppConfig
+import com.ricardofrango.firebook.network.bodyOrNull
+import com.ricardofrango.firebook.network.sendOrNull
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.plugins.auth.AuthCircuitBreaker
 import io.ktor.client.plugins.auth.authProvider
 import io.ktor.client.plugins.auth.providers.BearerAuthProvider
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
-import kotlin.coroutines.cancellation.CancellationException
 
 /** [AuthRepository] backed by the server's `/auth` endpoints and secure token storage. */
 class AuthRepositoryImpl(
@@ -31,9 +34,11 @@ class AuthRepositoryImpl(
 
     override val isSignedIn = sessionStore.isSignedIn
 
+    override val signedInUser = sessionStore.user
+
     override suspend fun login(email: String, password: String): LoginResult {
         if (!config.isApiConfigured) return LoginResult.ServerNotConfigured
-        val response = send {
+        val response = sendOrNull {
             client.post("auth/login") {
                 // Login needs no token, and its 401 means wrong credentials, not an expired token
                 attributes.put(AuthCircuitBreaker, Unit)
@@ -44,10 +49,12 @@ class AuthRepositoryImpl(
 
         return when (response.status) {
             HttpStatusCode.OK -> {
-                val body = parse<AuthResponse>(response) ?: return LoginResult.UnexpectedError
+                val body = response.bodyOrNull<AuthResponse>() ?: return LoginResult.UnexpectedError
                 forgetCachedTokens()
                 sessionStore.save(SessionTokens(body.accessToken, body.refreshToken))
-                LoginResult.Success(body.user.toDomain())
+                val user = body.user.toDomain()
+                sessionStore.setUser(user)
+                LoginResult.Success(user)
             }
             HttpStatusCode.Unauthorized -> LoginResult.InvalidCredentials
             HttpStatusCode.TooManyRequests -> LoginResult.TooManyAttempts
@@ -57,9 +64,11 @@ class AuthRepositoryImpl(
 
     override suspend fun currentUser(): CurrentUserResult {
         if (!isSignedIn.value) return CurrentUserResult.SignedOut
-        val response = send { client.get("auth/me") } ?: return CurrentUserResult.NoConnection
+        val response = sendOrNull { client.get("auth/me") } ?: return CurrentUserResult.NoConnection
         return when (response.status) {
-            HttpStatusCode.OK -> parse<UserResponse>(response)?.let { CurrentUserResult.Success(it.toDomain()) }
+            HttpStatusCode.OK -> response.bodyOrNull<UserResponse>()?.toDomain()
+                ?.also(sessionStore::setUser)
+                ?.let { CurrentUserResult.Success(it) }
                 ?: CurrentUserResult.UnexpectedError
             // The client already tried a refresh. If the server rejected it, the session is gone.
             HttpStatusCode.Unauthorized ->
@@ -68,30 +77,35 @@ class AuthRepositoryImpl(
         }
     }
 
+    override suspend fun changePassword(currentPassword: String, newPassword: String): ChangePasswordResult {
+        val response = sendOrNull {
+            client.post("auth/change-password") {
+                contentType(ContentType.Application.Json)
+                setBody(ChangePasswordRequest(currentPassword, newPassword))
+            }
+        } ?: return ChangePasswordResult.NoConnection
+        return when (response.status) {
+            HttpStatusCode.NoContent -> {
+                signedInUser.value?.let { sessionStore.setUser(it.copy(mustChangePassword = false)) }
+                ChangePasswordResult.Changed
+            }
+            HttpStatusCode.BadRequest -> when (response.bodyOrNull<ErrorResponse>()?.code) {
+                ErrorCodes.WRONG_PASSWORD -> ChangePasswordResult.WrongCurrentPassword
+                ErrorCodes.INVALID_PASSWORD -> ChangePasswordResult.TooShort
+                ErrorCodes.SAME_PASSWORD -> ChangePasswordResult.SameAsCurrent
+                else -> ChangePasswordResult.UnexpectedError
+            }
+            else -> ChangePasswordResult.UnexpectedError
+        }
+    }
+
     override suspend fun logout() {
         if (isSignedIn.value && config.isApiConfigured) {
             // Best effort: the session is removed from this device even if the server cannot be reached
-            send { client.post("auth/logout") }
+            sendOrNull { client.post("auth/logout") }
         }
         forgetCachedTokens()
         sessionStore.clear()
-    }
-
-    /** Runs [request], returning null when the server cannot be reached. */
-    private suspend fun send(request: suspend () -> HttpResponse): HttpResponse? = try {
-        request()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        null
-    }
-
-    private suspend inline fun <reified T> parse(response: HttpResponse): T? = try {
-        response.body<T>()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        null
     }
 
     /** The client keeps the last tokens in memory; drop them so the next request reads the stored ones. */
@@ -100,4 +114,5 @@ class AuthRepositoryImpl(
     }
 }
 
-private fun UserResponse.toDomain() = AuthUser(id = id, email = email, name = name, role = role)
+private fun UserResponse.toDomain() =
+    AuthUser(id = id, email = email, name = name, role = role, mustChangePassword = mustChangePassword)
