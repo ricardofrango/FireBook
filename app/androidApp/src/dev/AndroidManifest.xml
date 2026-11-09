@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- From Android 17, an app targeting SDK 37 cannot reach the local network without this runtime
+         permission ("Nearby devices"); requests to the dev server just hang. Asked at launch by
+         MainActivity. Stg and prod reach their servers over the internet and do not declare it. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <!-- Dev talks to a local backend over HTTP; stg and prod stay HTTPS-only -->
     <application android:networkSecurityConfig="@xml/network_security_config" />
 
