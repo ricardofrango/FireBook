@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -14,6 +15,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -27,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 
 private val ButtonHeight = 56.dp
@@ -75,10 +78,11 @@ fun PrimaryButton(
 
 /** Secondary action: 1dp outline, primary text. */
 @Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val interactionSource = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
+        enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         contentPadding = ButtonPadding,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -89,6 +93,29 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
             .focusRing(interactionSource, MaterialTheme.colorScheme.primary),
     ) {
         Text(text, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** Underlined text action, for example "forgot password". At least 48dp tall, so it stays easy to tap. */
+@Composable
+fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val interactionSource = remember { MutableInteractionSource() }
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .focusRing(interactionSource, MaterialTheme.colorScheme.primary),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            // Disabled links lose the underline, as in the design
+            textDecoration = if (enabled) TextDecoration.Underline else null,
+        )
     }
 }
 

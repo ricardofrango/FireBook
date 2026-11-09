@@ -54,7 +54,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ### [FOUND-005] Forgot password
 **Status**: Planned
 **Depends on**: FOUND-003, decision 9 and 16 (email or SMS provider) in REQUIREMENTS section 21
-**Scope**: Request a reset, receive a single-use expiring token, and set a new password. Add the "Esqueceu-se da palavra-passe?" link below the login button, as in the design.
+**Scope**: Request a reset, receive a single-use expiring token, and set a new password. The "Esqueceu-se da palavra-passe?" link on the login screen already exists and opens a temporary "not available yet" screen (`ForgotPasswordRoute` in `App.kt`); replace it with the real screen.
 **Done when**: The full reset works in stg, and expired or used tokens are rejected.
 
 ### [FOUND-006] Push notifications
@@ -68,6 +68,12 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Depends on**: FOUND-001, decision 17 in REQUIREMENTS section 21 (which events to track)
 **Scope**: Analytics per environment, with the agreed event list.
 **Done when**: Events appear in each environment's Firebase project.
+
+### [FOUND-008] Create account
+**Status**: Planned
+**Depends on**: FOUND-003, decision 18 in REQUIREMENTS section 21 (self sign-up or administrator-created accounts)
+**Scope**: Let a new user get an account. Requirements section 3.1 gives user management to administrators, so self sign-up is not confirmed yet. The "Criar conta" button on the login screen already exists, as in the design, and opens a temporary "not available yet" screen (`CreateAccountRoute` in `App.kt`); replace it with the real screen or remove the button, depending on decision 18.
+**Done when**: Decision 18 is made, the agreed flow works in stg, and new accounts get the right profile.
 
 ---
 
@@ -307,7 +313,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 
 ### [UI-001] Apply the designed login and home screens
 **Status**: Completed (2026-10-22, [#5](https://github.com/ricardofrango/FireBook/pull/5))
-**Description**: Applied the Claude Design design system ("FireBook — Ecrãs iniciais"): colors (light and dark), Inter font, shapes, buttons, text fields, error messages, environment banner, and the login and home layouts for phones and wide screens (see TECHNICAL.md, Design system). Not included yet: the "Esqueceu-se da palavra-passe?" link (comes with FOUND-005) and the account button in the top bar (no account screen yet).
+**Description**: Applied the Claude Design design system ("FireBook — Ecrãs iniciais"): colors (light and dark), Inter font, shapes, buttons, text fields, error messages, environment banner, and the login and home layouts for phones and wide screens (see TECHNICAL.md, Design system). The "Esqueceu-se da palavra-passe?" link and the "Criar conta" button were added later ([#7](https://github.com/ricardofrango/FireBook/pull/7)); both open a temporary screen until FOUND-005 and FOUND-008. Not included yet: the account button in the top bar (no account screen yet).
 
 ### [TECH-004] Web: keep the refresh token in an HttpOnly cookie
 **Status**: Planned

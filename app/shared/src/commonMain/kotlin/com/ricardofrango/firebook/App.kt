@@ -33,9 +33,14 @@ import com.ricardofrango.firebook.config.AppConfig
 import com.ricardofrango.firebook.config.Environment
 import com.ricardofrango.firebook.presentation.app.AppUiState
 import com.ricardofrango.firebook.presentation.app.AppViewModel
+import com.ricardofrango.firebook.presentation.comingsoon.ComingSoonScreen
 import com.ricardofrango.firebook.presentation.home.HomeScreen
 import com.ricardofrango.firebook.presentation.login.LoginScreen
+import firebook.app.shared.generated.resources.Res
+import firebook.app.shared.generated.resources.login_create_account
+import firebook.app.shared.generated.resources.login_forgot_password
 import kotlinx.serialization.Serializable
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -44,6 +49,13 @@ private data object LoginRoute
 
 @Serializable
 private data object HomeRoute
+
+// Temporary: both show ComingSoonScreen until FOUND-005 (forgot password) and FOUND-008 (create account)
+@Serializable
+private data object ForgotPasswordRoute
+
+@Serializable
+private data object CreateAccountRoute
 
 /**
  * Root of the app on Android, iOS, and the web. Platform entry points call [initKoin] first.
@@ -69,7 +81,18 @@ fun App() {
             ) {
                 if (environment != Environment.PROD) EnvironmentBanner(environment)
                 NavHost(navController = navController, startDestination = startRoute) {
-                    composable<LoginRoute> { LoginScreen() }
+                    composable<LoginRoute> {
+                        LoginScreen(
+                            onForgotPassword = { navController.navigate(ForgotPasswordRoute) },
+                            onCreateAccount = { navController.navigate(CreateAccountRoute) },
+                        )
+                    }
+                    composable<ForgotPasswordRoute> {
+                        ComingSoonScreen(stringResource(Res.string.login_forgot_password), onBack = navController::popBackStack)
+                    }
+                    composable<CreateAccountRoute> {
+                        ComingSoonScreen(stringResource(Res.string.login_create_account), onBack = navController::popBackStack)
+                    }
                     composable<HomeRoute> { HomeScreen() }
                 }
             }

@@ -367,7 +367,7 @@ fun MaintenanceScreen(
 - The designs live in Claude Design: [FireBook — Ecrãs iniciais](https://claude.ai/artifact/KqopPM4wybvTHWxvnBdWuP). New screens are designed there first;
 - `presentation/theme`: `FireBookTheme` (Material 3) with the light and dark color schemes, the type scale, and shapes. The theme follows the system light or dark setting. The navy primary is the main color; the orange-red tertiary is the brand accent and is never used for errors;
 - Font: Inter, bundled in `composeResources/font` so all platforms render the same text (license in `licenses/Inter-LICENSE.txt`);
-- `presentation/components`: shared building blocks. Use them instead of raw Material components so screens stay consistent: `FireBookTextField` (label inside the box, error message with icon), `ErrorAlert`, `PrimaryButton` (56dp, optional loading spinner), `SecondaryButton`, `FireBookLogo` / `FireBookMark`, `SkeletonBlock`. Icons from the design are in `FireBookIcons`;
+- `presentation/components`: shared building blocks. Use them instead of raw Material components so screens stay consistent: `FireBookTextField` (label inside the box, error message with icon), `ErrorAlert`, `PrimaryButton` (56dp, optional loading spinner), `SecondaryButton`, `LinkButton` (underlined text action, 48dp tall), `FireBookLogo` / `FireBookMark`, `SkeletonBlock`. Icons from the design are in `FireBookIcons`;
 - Layout: screens switch to the wide layout at 840dp width (web and tablets), for example login with a brand panel and the home shell with a navigation rail instead of the bottom bar. Touch targets are at least 48dp; keyboard focus shows a 3dp ring;
 - The environment banner (`DEV` amber, `STG` teal) sits at the top in non-prod builds.
 
