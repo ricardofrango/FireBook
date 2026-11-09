@@ -15,6 +15,8 @@ application {
 tasks.named<JavaExec>("run") {
     val localDefaults = mapOf(
         "FIREBOOK_ENV" to "dev",
+        // Readable log lines locally; stg and prod keep the default, JSON
+        "LOG_FORMAT" to "TEXT",
         // 8082, so it does not clash with other local servers on 8080. Deployed servers set PORT.
         "PORT" to "8082",
         "DATABASE_URL" to "jdbc:postgresql://localhost:5433/firebook_dev",

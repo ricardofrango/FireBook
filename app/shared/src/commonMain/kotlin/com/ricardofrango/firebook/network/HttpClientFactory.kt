@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook.network
 
+import com.ricardofrango.firebook.api.ApiHeaders
 import com.ricardofrango.firebook.auth.api.AuthResponse
 import com.ricardofrango.firebook.auth.api.RefreshRequest
 import com.ricardofrango.firebook.auth.data.SessionStore
@@ -14,6 +15,7 @@ import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -33,18 +35,24 @@ val ApiJson = Json { ignoreUnknownKeys = true }
  * the session is cleared and the app returns to login. A network failure during the refresh
  * keeps the session, so being offline does not sign the user out.
  *
+ * Every request, the refresh included, also carries the [appSession] ID in `X-Session-Id`.
+ *
  * @param engine Engine to use; null picks the platform default. Tests pass a mock engine.
  */
 fun createHttpClient(
     config: AppConfig,
     sessionStore: SessionStore,
+    appSession: AppSession,
     engine: HttpClientEngine? = null,
 ): HttpClient {
     val setup: HttpClientConfig<*>.() -> Unit = {
         // Status codes are mapped to results by the repositories
         expectSuccess = false
         install(ContentNegotiation) { json(ApiJson) }
-        defaultRequest { url("${config.apiBaseUrl}/") }
+        defaultRequest {
+            url("${config.apiBaseUrl}/")
+            header(ApiHeaders.APP_SESSION_ID, appSession.id)
+        }
         install(Auth) {
             bearer {
                 loadTokens { sessionStore.tokens()?.toBearer() }

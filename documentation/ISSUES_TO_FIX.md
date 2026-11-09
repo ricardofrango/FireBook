@@ -46,10 +46,11 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: Done in two parts. Server (#4): login, refresh, logout, current user, sessions, rate limiting, profile checks, and first administrator. Apps (#5): login and home screens on Android, iOS, and the web, secure token storage (Keystore, Keychain, browser session storage), automatic refresh, and logout (see TECHNICAL.md, Authentication and sessions). Verified on the web against a local server. The screens follow the design (UI-001); the web token storage is hardened in TECH-004.
 
 ### [FOUND-004] Session ID header and API request logs
-**Status**: Planned
+**Status**: Completed (2026-11-09, [#8](https://github.com/ricardofrango/FireBook/pull/8))
 **Depends on**: FOUND-003
-**Scope**: Generate a session ID at app start, send it as `X-Session-Id` on every request, and log user, session, endpoint, and time for each request. Once JWT exists, the header must match the JWT `sid` claim.
+**Scope**: Generate a session ID at app start, send it as `X-Session-Id` on every request, and log user, session, endpoint, and time for each request.
 **Done when**: Any user action can be found in the logs by session ID, and logs contain no tokens or passwords.
+**Notes**: The apps send an app session ID (`X-Session-Id`, one per app run) and the server writes one log line per request with the request ID, app session, sign-in session (`sid`), user, method, path, status, and duration; JSON in stg and prod (see TECHNICAL.md, Session ID header and API logs). Changed from the plan: the header is not checked against the JWT `sid` claim. It cannot match, because the app ID exists before login, and the server already takes `sid` from the signed token; both IDs are logged instead. Tests: `RequestLoggingTest` (fields, request ID, invalid header, no secrets in logs), app `AuthRepositoryImplTest` and `AppSessionTest`.
 
 ### [FOUND-005] Forgot password
 **Status**: Planned

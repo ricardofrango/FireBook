@@ -807,6 +807,7 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 | `FIREBOOK_ENV` | Environment: `dev`, `stg`, or `prod` | None. The server refuses to start without it |
 | `PORT` | HTTP port | `8080` (`8082` for local `:server:run`) |
 | `LOG_LEVEL` | Root log level | `INFO` |
+| `LOG_FORMAT` | `JSON` (one object per line) or `TEXT` (readable) | `JSON`. `./gradlew :server:run` sets `TEXT` |
 | `DATABASE_URL` | PostgreSQL JDBC URL, e.g. `jdbc:postgresql://host:5432/firebook_stg` | None. Required |
 | `DATABASE_USER` | Database user | None. Required |
 | `DATABASE_PASSWORD` | Database password (secret) | Empty |
@@ -911,12 +912,25 @@ Errors always use the JSON body `{"code": ..., "message": ...}`. Malformed bodie
 - Forgot password is FOUND-005. It will use a single-use reset token with an expiry time, stored hashed. The delivery provider (email or SMS) depends on REQUIREMENTS section 21, item 9.
 
 ### Session ID header and API logs
-- The mobile app generates a UUID session ID when it starts, keeps it in memory, and sends it on every request in the header `X-Session-Id` (name is a proposal);
-- The backend generates a request ID per request for correlation;
-- Each request is logged as structured JSON with: timestamp, request ID, session ID, user ID (after login), method, endpoint, status code, and duration;
-- Once login exists, the session ID in the header must match the `sid` claim of the JWT; a mismatch is rejected (proposal);
-- Tokens, passwords, and other sensitive data are never logged;
-- Open question: whether a new session ID is generated after re-login, or only when the app starts again.
+Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.
+
+**Two session IDs**, logged as separate fields:
+
+| Field | What it is | Set by | Changes when |
+|-------|-----------|--------|--------------|
+| `appSessionId` | One run of the app | The app: a random UUID created at start (`AppSession`), kept only in memory, sent on every request in `X-Session-Id` | The app starts again (on the web, the page is loaded again). Not changed by login or logout |
+| `sessionId` | The sign-in session (the `sessions` row) | The server: the `sid` claim of the verified access token, or the session a login or refresh just opened or continued | The user logs in again |
+
+- The header is not checked against `sid`. The app sends `X-Session-Id` before login, when no sign-in session exists, so the two cannot be equal. The server already reads `sid` from the signed token, so a header copy would add nothing; `X-Session-Id` is only a label for the logs. Logging both links one run of the app to every sign-in session opened during it (this settles the earlier open question of re-login);
+- `X-Session-Id` is logged only when it is a UUID in canonical form, so a client cannot write arbitrary text into the logs. A missing or invalid value never rejects the request.
+
+**Request log** (`logging/RequestLogging.kt`, a Ktor plugin): one line per request, logger `com.ricardofrango.firebook.RequestLog`, with the fields `requestId`, `appSessionId`, `sessionId`, `userId`, `method`, `path`, `status`, and `durationMs`. The message is `<method> <path> <status> <duration> ms`; `5xx` responses are logged as `WARN`, the rest as `INFO`.
+- `requestId` is a new UUID per request, also returned in the `X-Request-Id` response header, so a request seen in the app can be found in the logs;
+- `sessionId` and `userId` are set for signed-in requests and for a successful login or refresh (`ApplicationCall.logSignedIn`). Failed logins have neither;
+- Only the path is logged, never the query string, the body, or headers other than `X-Session-Id`. Tokens and passwords therefore never reach the logs (`RequestLoggingTest` checks this);
+- Format: `LOG_FORMAT=JSON` (default, for stg and prod) writes one JSON object per line with logback's `JsonEncoder`; the fields are under `mdc` and `timestamp` is in epoch milliseconds. `LOG_FORMAT=TEXT` writes readable lines and is the default of `./gradlew :server:run`;
+- To follow a user's actions: filter by `userId`; one sign-in session, by `sessionId`; one run of the app, by `appSessionId`.
+- Retention follows REQUIREMENTS section 17. Where the stg and prod logs are kept is decided with the hosting.
 
 ### Push notifications
 - Firebase Cloud Messaging (FCM) delivers notifications. Android first; iOS through FCM with APNs, in parallel with Android development;
