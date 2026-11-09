@@ -1,6 +1,15 @@
 package com.ricardofrango.firebook.presentation.userform
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,6 +78,7 @@ import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.presentation.components.SecondaryButton
 import com.ricardofrango.firebook.presentation.components.SwitchRow
+import com.ricardofrango.firebook.presentation.main.SCREEN_TRANSITION_MILLIS
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import com.ricardofrango.firebook.presentation.theme.FireBookTheme
 import com.ricardofrango.firebook.users.domain.ManagedUser
@@ -128,7 +138,6 @@ fun UserFormScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(uiState) {
         if (uiState is UserFormUiState.TemporaryPassword || uiState == UserFormUiState.Saved) onUsersChanged()
-        if (uiState == UserFormUiState.Saved) onClose()
     }
     UserFormContent(
         editing = editing,
@@ -156,12 +165,28 @@ fun UserFormContent(
     background: @Composable () -> Unit = {},
 ) {
     val wide = LocalWideLayout.current
+    // Wide screens: the panel (or dialog) slides in from the right over the list and slides out before closing.
+    // Phones: the whole screen slides, as every navigation does (see NavTransitions).
+    val overlayState = remember { MutableTransitionState(false).apply { targetState = true } }
+    val close: () -> Unit = if (wide) {
+        { overlayState.targetState = false }
+    } else {
+        onClose
+    }
+    LaunchedEffect(overlayState.isIdle, overlayState.currentState) {
+        if (wide && overlayState.isIdle && !overlayState.currentState && !overlayState.targetState) onClose()
+    }
+    LaunchedEffect(uiState) {
+        if (uiState == UserFormUiState.Saved) close()
+    }
+
     if (uiState is UserFormUiState.TemporaryPassword) {
         if (wide) {
-            Overlay(background, onDismiss = onClose) {
+            Overlay(overlayState, background, onDismiss = close) { visibility ->
                 Column(
                     modifier = Modifier
                         .align(Alignment.Center)
+                        .then(with(visibility) { Modifier.animateEnterExit(enter = fadeIn(tween(SCREEN_TRANSITION_MILLIS)), exit = fadeOut(tween(SCREEN_TRANSITION_MILLIS))) })
                         .width(560.dp)
                         .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.extraLarge)
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.extraLarge)
@@ -170,7 +195,7 @@ fun UserFormContent(
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     TemporaryPassword(uiState, wide = true)
-                    PrimaryButton(stringResource(Res.string.action_done), onClick = onClose, modifier = Modifier.align(Alignment.End).widthIn(min = 240.dp))
+                    PrimaryButton(stringResource(Res.string.action_done), onClick = close, modifier = Modifier.align(Alignment.End).widthIn(min = 240.dp))
                 }
             }
         } else {
@@ -271,12 +296,25 @@ fun UserFormContent(
         )
     }
     val cancel: @Composable (Modifier) -> Unit = { modifier ->
-        SecondaryButton(stringResource(Res.string.action_cancel), onClick = onClose, enabled = !saving, modifier = modifier)
+        SecondaryButton(stringResource(Res.string.action_cancel), onClick = close, enabled = !saving, modifier = modifier)
     }
 
     if (wide) {
-        Overlay(background, onDismiss = { if (!saving) onClose() }) {
-            Row(modifier = Modifier.align(Alignment.CenterEnd).width(480.dp).fillMaxHeight()) {
+        Overlay(overlayState, background, onDismiss = { if (!saving) close() }) { visibility ->
+            Row(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(480.dp)
+                    .fillMaxHeight()
+                    .then(
+                        with(visibility) {
+                            Modifier.animateEnterExit(
+                                enter = slideInHorizontally(tween(SCREEN_TRANSITION_MILLIS)) { it },
+                                exit = slideOutHorizontally(tween(SCREEN_TRANSITION_MILLIS)) { it },
+                            )
+                        },
+                    ),
+            ) {
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(
                     modifier = Modifier
@@ -289,7 +327,7 @@ fun UserFormContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).semantics { heading() })
-                        IconButton(onClick = onClose, enabled = !saving) {
+                        IconButton(onClick = close, enabled = !saving) {
                             Icon(FireBookIcons.Close, contentDescription = stringResource(Res.string.action_close))
                         }
                     }
@@ -409,18 +447,34 @@ private fun ColumnScope.TemporaryPassword(state: UserFormUiState.TemporaryPasswo
 /** Splits the password into groups of four characters, so it is easier to read and type: "Kd7W q2Lm 9Vt4 Rz8B". */
 internal fun groupForReading(password: String): String = password.chunked(4).joinToString(" ")
 
-/** Wide layouts: [background] with a scrim over it; clicking the scrim calls [onDismiss]. */
+/**
+ * Wide layouts: [background] with a scrim over it, shown and hidden with [visibleState]; clicking the scrim calls
+ * [onDismiss]. [content] gets the visibility scope to animate itself (the panel slides, the dialog fades).
+ */
 @Composable
-private fun Overlay(background: @Composable () -> Unit, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+private fun Overlay(
+    visibleState: MutableTransitionState<Boolean>,
+    background: @Composable () -> Unit,
+    onDismiss: () -> Unit,
+    content: @Composable BoxScope.(AnimatedVisibilityScope) -> Unit,
+) {
     Box(modifier = Modifier.fillMaxSize()) {
         background()
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
-        )
-        content()
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = fadeIn(tween(SCREEN_TRANSITION_MILLIS)),
+            exit = fadeOut(tween(SCREEN_TRANSITION_MILLIS)),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+                )
+                content(this@AnimatedVisibility)
+            }
+        }
     }
 }
 

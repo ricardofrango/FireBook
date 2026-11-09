@@ -369,7 +369,8 @@ fun MaintenanceScreen(
 - Font: Inter, bundled in `composeResources/font` so all platforms render the same text (license in `licenses/Inter-LICENSE.txt`);
 - `presentation/components`: shared building blocks. Use them instead of raw Material components so screens stay consistent: `FireBookTextField` (label inside the box, error message with icon), `ErrorAlert`, `PrimaryButton` (56dp, optional loading spinner), `SecondaryButton`, `LinkButton` (underlined text action, 48dp tall), `FireBookLogo` / `FireBookMark`, `SkeletonBlock`. Icons from the design are in `FireBookIcons`;
 - Layout: screens switch to the wide layout at 840dp width (web and tablets), for example login with a brand panel and the home shell with a navigation rail instead of the bottom bar. Touch targets are at least 48dp; keyboard focus shows a 3dp ring;
-- The environment banner (`DEV` amber, `STG` teal) sits at the top in non-prod builds.
+- The environment banner (`DEV` amber, `STG` teal) sits at the top in non-prod builds;
+- Screen changes slide (300ms, `presentation/main/NavTransitions.kt`): a new screen enters from the right and the current one leaves to the left; going back reverses it. Switching sections in the navigation bar or rail does not animate. On phones the bottom navigation bar is part of each tab screen ("Início", "Utilizadores", `TabScreen`), so it slides out and back in with that screen and always shows its section selected; the rail on wide screens stays fixed. On wide screens, a side panel (the user form) slides in from the right over the page instead of the whole page sliding, and slides out before it closes.
 
 ### Compose Multiplatform Coverage
 

@@ -24,6 +24,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.ricardofrango.firebook.presentation.components.FireBookMark
@@ -43,17 +44,16 @@ enum class MainTab(val label: StringResource, val icon: ImageVector) {
 }
 
 /**
- * Navigation of the signed-in app: a bottom bar on phones, a rail with the flame on wide screens. Provides
- * [LocalWideLayout] to the [content].
+ * Navigation of the signed-in app on wide screens: a rail with the flame, fixed at the side while the screens
+ * change. On phones the shell adds nothing: the tab screens carry their own [MainBottomBar], so it slides with them.
+ * Provides [LocalWideLayout] to the [content].
  *
- * @param selectedTab The highlighted section; null highlights none (for example while changing the password).
- * @param showBottomBar On phones, false hides the bottom bar on screens that cover it (forms).
+ * @param selectedTab The highlighted section in the rail; null highlights none (for example while changing the password).
  */
 @Composable
 fun MainShell(
     selectedTab: MainTab?,
     tabs: List<MainTab>,
-    showBottomBar: Boolean,
     onSelect: (MainTab) -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -84,32 +84,52 @@ fun MainShell(
                         }
                     }
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) { content() }
+                    // Clipped, so screens sliding in and out do not draw over the rail
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds()) { content() }
                 }
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) { content() }
-                    if (showBottomBar) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                            tabs.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = tab == selectedTab,
-                                    onClick = { onSelect(tab) },
-                                    icon = { Icon(tab.icon, contentDescription = null) },
-                                    label = { Text(stringResource(tab.label), style = MaterialTheme.typography.labelMedium) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                }
+                Box(modifier = Modifier.fillMaxSize().clipToBounds()) { content() }
+            }
+        }
+    }
+}
+
+/**
+ * A tab screen ("Início", "Utilizadores") on phones: [content] above the bottom navigation bar, with [tab] selected.
+ * The bar is part of the screen, so it slides in and out with it. On wide screens only [content], next to the rail.
+ */
+@Composable
+fun TabScreen(tab: MainTab, tabs: List<MainTab>, onSelect: (MainTab) -> Unit, content: @Composable () -> Unit) {
+    if (LocalWideLayout.current) {
+        content()
+    } else {
+        Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) { content() }
+            MainBottomBar(tab, tabs, onSelect)
+        }
+    }
+}
+
+/** The bottom navigation bar of phones, with [selectedTab] highlighted. */
+@Composable
+fun MainBottomBar(selectedTab: MainTab, tabs: List<MainTab>, onSelect: (MainTab) -> Unit) {
+    Column {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+            tabs.forEach { tab ->
+                NavigationBarItem(
+                    selected = tab == selectedTab,
+                    onClick = { if (tab != selectedTab) onSelect(tab) },
+                    icon = { Icon(tab.icon, contentDescription = null) },
+                    label = { Text(stringResource(tab.label), style = MaterialTheme.typography.labelMedium) },
+                    colors = NavigationBarItemDefaults.colors(
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                )
             }
         }
     }

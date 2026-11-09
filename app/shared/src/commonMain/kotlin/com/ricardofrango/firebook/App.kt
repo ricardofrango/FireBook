@@ -2,6 +2,7 @@ package com.ricardofrango.firebook
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
@@ -14,6 +15,10 @@ import androidx.navigation.toRoute
 import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordScreen
 import com.ricardofrango.firebook.presentation.main.MainShell
 import com.ricardofrango.firebook.presentation.main.MainTab
+import com.ricardofrango.firebook.presentation.main.NavTransitions
+import com.ricardofrango.firebook.presentation.main.TabScreen
+import com.ricardofrango.firebook.presentation.components.LocalWideLayout
+import androidx.navigation.NavBackStackEntry
 import com.ricardofrango.firebook.presentation.userform.UserFormScreen
 import com.ricardofrango.firebook.presentation.users.UsersScreen
 import com.ricardofrango.firebook.presentation.users.UsersViewModel
@@ -105,7 +110,7 @@ fun App() {
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
             ) {
                 if (environment != Environment.PROD) EnvironmentBanner(environment)
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                     when (val state = uiState) {
                         AppUiState.SignedOut -> key(state) { WithOwnViewModels { SignedOutNavigation() } }
                         AppUiState.PasswordChangeRequired -> key(state) { WithOwnViewModels { ChangePasswordScreen(forced = true) } }
@@ -123,7 +128,15 @@ fun App() {
 @Composable
 private fun SignedOutNavigation() {
     val navController = rememberNavController()
-    NavHost(navController = navController, startDestination = LoginRoute) {
+    val transitions = remember { NavTransitions() }
+    NavHost(
+        navController = navController,
+        startDestination = LoginRoute,
+        enterTransition = transitions.enter,
+        exitTransition = transitions.exit,
+        popEnterTransition = transitions.popEnter,
+        popExitTransition = transitions.popExit,
+    ) {
         composable<LoginRoute> {
             LoginScreen(
                 onForgotPassword = { navController.navigate(ForgotPasswordRoute) },
@@ -145,38 +158,56 @@ private fun SignedInNavigation(isAdministrator: Boolean) {
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
-    val onUsers = destination?.hasRoute<UsersRoute>() == true
-    val onHome = destination?.hasRoute<HomeRoute>() == true
     val selectedTab = when {
-        onUsers || destination?.hasRoute<UserFormRoute>() == true -> MainTab.USERS
-        onHome -> MainTab.HOME
+        destination?.hasRoute<UsersRoute>() == true || destination?.hasRoute<UserFormRoute>() == true -> MainTab.USERS
+        destination?.hasRoute<HomeRoute>() == true -> MainTab.HOME
         else -> null
     }
+    val tabs = if (isAdministrator) listOf(MainTab.HOME, MainTab.USERS) else listOf(MainTab.HOME)
+    val onSelect: (MainTab) -> Unit = { tab ->
+        val route: Any = when (tab) {
+            MainTab.HOME -> HomeRoute
+            MainTab.USERS -> UsersRoute
+        }
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
-    MainShell(
-        selectedTab = selectedTab,
-        tabs = if (isAdministrator) listOf(MainTab.HOME, MainTab.USERS) else listOf(MainTab.HOME),
-        showBottomBar = onHome || onUsers,
-        onSelect = { tab ->
-            val route: Any = when (tab) {
-                MainTab.HOME -> HomeRoute
-                MainTab.USERS -> UsersRoute
+    MainShell(selectedTab = selectedTab, tabs = tabs, onSelect = onSelect) {
+        val wide = LocalWideLayout.current
+        val transitions = remember(wide) {
+            NavTransitions { from, to ->
+                // Switching sections in the navigation bar or rail does not slide
+                (from.isTab() && to.isTab()) ||
+                    // On wide screens the user form is a side panel that slides in by itself over the list
+                    (wide && (from.destination.hasRoute<UserFormRoute>() || to.destination.hasRoute<UserFormRoute>()))
             }
-            navController.navigate(route) {
-                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                launchSingleTop = true
-                restoreState = true
+        }
+        NavHost(
+            navController = navController,
+            startDestination = HomeRoute,
+            enterTransition = transitions.enter,
+            exitTransition = transitions.exit,
+            popEnterTransition = transitions.popEnter,
+            popExitTransition = transitions.popExit,
+        ) {
+            // On phones each tab screen carries the bottom bar, so it slides with the screen
+            composable<HomeRoute> {
+                TabScreen(MainTab.HOME, tabs, onSelect) {
+                    HomeScreen(onChangePassword = { navController.navigate(ChangePasswordRoute) })
+                }
             }
-        },
-    ) {
-        NavHost(navController = navController, startDestination = HomeRoute) {
-            composable<HomeRoute> { HomeScreen(onChangePassword = { navController.navigate(ChangePasswordRoute) }) }
             composable<UsersRoute> {
-                UsersScreen(
-                    viewModel = koinViewModel(),
-                    onCreate = { navController.navigate(UserFormRoute()) },
-                    onEdit = { navController.navigate(UserFormRoute(it.id)) },
-                )
+                TabScreen(MainTab.USERS, tabs, onSelect) {
+                    UsersScreen(
+                        viewModel = koinViewModel(),
+                        onCreate = { navController.navigate(UserFormRoute()) },
+                        onEdit = { navController.navigate(UserFormRoute(it.id)) },
+                    )
+                }
             }
             composable<UserFormRoute> { formEntry ->
                 val route = formEntry.toRoute<UserFormRoute>()
@@ -200,6 +231,8 @@ private fun SignedInNavigation(isAdministrator: Boolean) {
         }
     }
 }
+
+private fun NavBackStackEntry.isTab() = destination.hasRoute<HomeRoute>() || destination.hasRoute<UsersRoute>()
 
 /**
  * Gives [content] its own ViewModel store, cleared when it leaves the screen, so the ViewModels of one part of
