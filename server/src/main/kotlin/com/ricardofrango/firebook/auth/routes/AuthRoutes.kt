@@ -12,6 +12,7 @@ import com.ricardofrango.firebook.auth.domain.LogoutUseCase
 import com.ricardofrango.firebook.auth.domain.RefreshSessionUseCase
 import com.ricardofrango.firebook.auth.domain.User
 import com.ricardofrango.firebook.auth.domain.UserRepository
+import com.ricardofrango.firebook.logging.logSignedIn
 import io.ktor.http.*
 import io.ktor.server.auth.*
 import io.ktor.server.request.*
@@ -36,7 +37,10 @@ fun Route.authRoutes(
         post("/login") {
             val request = call.receive<LoginRequest>()
             when (val result = withContext(Dispatchers.IO) { login(request.email, request.password) }) {
-                is LoginUseCase.Result.Success -> call.respond(result.session.toResponse())
+                is LoginUseCase.Result.Success -> {
+                    call.logSignedIn(result.session.user.id, result.session.sessionId)
+                    call.respond(result.session.toResponse())
+                }
                 LoginUseCase.Result.InvalidCredentials -> call.respond(
                     HttpStatusCode.Unauthorized,
                     ErrorResponse(ErrorCodes.INVALID_CREDENTIALS, "Invalid email or password"),
@@ -51,7 +55,10 @@ fun Route.authRoutes(
         post("/refresh") {
             val request = call.receive<RefreshRequest>()
             when (val result = withContext(Dispatchers.IO) { refreshSession(request.refreshToken) }) {
-                is RefreshSessionUseCase.Result.Success -> call.respond(result.session.toResponse())
+                is RefreshSessionUseCase.Result.Success -> {
+                    call.logSignedIn(result.session.user.id, result.session.sessionId)
+                    call.respond(result.session.toResponse())
+                }
                 RefreshSessionUseCase.Result.Invalid -> call.respond(
                     HttpStatusCode.Unauthorized,
                     ErrorResponse(ErrorCodes.INVALID_REFRESH_TOKEN, "Session ended. Sign in again"),

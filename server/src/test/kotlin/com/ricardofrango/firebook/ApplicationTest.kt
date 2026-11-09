@@ -47,7 +47,8 @@ class ApplicationTest {
             client.options("/auth/login") {
                 header(HttpHeaders.Origin, origin)
                 header(HttpHeaders.AccessControlRequestMethod, "POST")
-                header(HttpHeaders.AccessControlRequestHeaders, "content-type")
+                // The headers the web app sends
+                header(HttpHeaders.AccessControlRequestHeaders, "authorization, content-type, x-session-id")
             }
         }
 

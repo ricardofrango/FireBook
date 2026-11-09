@@ -9,6 +9,7 @@ import com.ricardofrango.firebook.auth.domain.LoginUseCase
 import com.ricardofrango.firebook.auth.domain.LogoutUseCase
 import com.ricardofrango.firebook.auth.domain.ObserveSignedInUseCase
 import com.ricardofrango.firebook.config.AppConfig
+import com.ricardofrango.firebook.network.AppSession
 import com.ricardofrango.firebook.network.createHttpClient
 import com.ricardofrango.firebook.presentation.app.AppViewModel
 import com.ricardofrango.firebook.presentation.home.HomeViewModel
@@ -21,7 +22,8 @@ import org.koin.mp.KoinPlatformTools
 
 private val dataModule = module {
     single { SessionStore(get()) }
-    single { createHttpClient(get(), get()) }
+    single { AppSession() }
+    single { createHttpClient(get(), get(), get()) }
     single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
 }
 

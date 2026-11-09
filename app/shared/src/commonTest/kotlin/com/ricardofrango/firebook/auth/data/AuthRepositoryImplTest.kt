@@ -12,7 +12,9 @@ import com.ricardofrango.firebook.auth.domain.LoginResult
 import com.ricardofrango.firebook.auth.testUser
 import com.ricardofrango.firebook.config.AppConfig
 import com.ricardofrango.firebook.config.Environment
+import com.ricardofrango.firebook.api.ApiHeaders
 import com.ricardofrango.firebook.network.ApiJson
+import com.ricardofrango.firebook.network.AppSession
 import com.ricardofrango.firebook.network.createHttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -34,6 +36,7 @@ class AuthRepositoryImplTest {
 
     private val config = AppConfig(Environment.DEV, "http://api.test")
     private val storage = InMemoryTokenStorage()
+    private val appSession = AppSession("app-session-1")
     private val requests = mutableListOf<HttpRequestData>()
     private var handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { error("No response set") }
 
@@ -43,7 +46,7 @@ class AuthRepositoryImplTest {
             requests += request
             handler(request)
         }
-        return AuthRepositoryImpl(createHttpClient(config, sessionStore, engine), config, sessionStore)
+        return AuthRepositoryImpl(createHttpClient(config, sessionStore, appSession, engine), config, sessionStore)
     }
 
     private fun MockRequestHandleScope.json(status: HttpStatusCode, body: String) =
@@ -153,6 +156,34 @@ class AuthRepositoryImplTest {
         val refreshBody = ApiJson.decodeFromString<RefreshRequest>(requests[1].body.toByteArray().decodeToString())
         assertEquals("refresh-1", refreshBody.refreshToken)
         assertEquals(SessionTokens("access-2", "refresh-2"), storage.tokens)
+    }
+
+    @Test
+    fun everyRequest_sendsTheAppSessionId() = runTest {
+        handler = { request ->
+            when (request.url.encodedPath) {
+                "/auth/login" -> json(HttpStatusCode.OK, authResponse("access-1", "refresh-1"))
+                "/auth/refresh" -> json(HttpStatusCode.OK, authResponse("access-2", "refresh-2"))
+                "/auth/logout" -> respond("", HttpStatusCode.NoContent)
+                else -> if (request.headers[HttpHeaders.Authorization] == "Bearer access-2") {
+                    json(HttpStatusCode.OK, userJson())
+                } else {
+                    json(HttpStatusCode.Unauthorized, errorBody("unauthorized"))
+                }
+            }
+        }
+        val repository = repository()
+
+        repository.login("ana@example.com", "password")
+        repository.currentUser()
+        repository.logout()
+
+        assertEquals(
+            listOf("/auth/login", "/auth/me", "/auth/refresh", "/auth/me", "/auth/logout"),
+            requests.map { it.url.encodedPath },
+        )
+        // The same ID before and after login, on the refresh too
+        assertTrue(requests.all { it.headers[ApiHeaders.APP_SESSION_ID] == "app-session-1" })
     }
 
     @Test

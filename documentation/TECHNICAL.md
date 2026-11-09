@@ -807,6 +807,7 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 | `FIREBOOK_ENV` | Environment: `dev`, `stg`, or `prod` | None. The server refuses to start without it |
 | `PORT` | HTTP port | `8080` (`8082` for local `:server:run`) |
 | `LOG_LEVEL` | Root log level | `INFO` |
+| `LOG_FORMAT` | `JSON` (one object per line) or `TEXT` (readable) | `JSON`. `./gradlew :server:run` sets `TEXT` |
 | `DATABASE_URL` | PostgreSQL JDBC URL, e.g. `jdbc:postgresql://host:5432/firebook_stg` | None. Required |
 | `DATABASE_USER` | Database user | None. Required |
 | `DATABASE_PASSWORD` | Database password (secret) | Empty |
@@ -827,7 +828,9 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 - `dev` and `stg` get an application ID suffix (`.dev`, `.stg`) and a name suffix (`FireBook DEV`, `FireBook STG`), so all three can be installed side by side. `prod` uses `com.ricardofrango.firebook`;
 - Each flavor sets `BuildConfig.FIREBOOK_ENVIRONMENT` and `BuildConfig.API_BASE_URL`. `FireBookApplication` turns them into an `AppConfig` and starts Koin with it;
 - The backend address can be overridden with the Gradle property `firebook.<env>.apiBaseUrl`, for example `-Pfirebook.stg.apiBaseUrl=https://...`, or with the environment variable `FIREBOOK_<ENV>_API_BASE_URL` (for example `FIREBOOK_STG_API_BASE_URL`) in CI;
-- Dev defaults to `http://10.0.2.2:8082` (the host machine as seen from the emulator). Only the dev flavor allows plain HTTP, and only to `10.0.2.2` and `localhost`.
+- Dev defaults to `http://<devHost>:8082`, where `devHost` is found at build time: `firebook.devHost` in `local.properties` if set; otherwise the first local network IPv4 address of this machine; otherwise `10.0.2.2` (the host as seen from the emulator). Phones on the same Wi-Fi and the emulator both reach the server this way. Rebuild the dev app when the machine's address changes;
+- Only the dev flavor allows plain HTTP (`src/dev/res/xml/network_security_config.xml`). It allows it to any address, because the machine's address is not known in advance; stg and prod allow HTTPS only;
+- Android 17: an app targeting SDK 37 cannot reach the local network without the runtime permission `ACCESS_LOCAL_NETWORK` ("Nearby devices"). Without it, requests to the dev server hang until they time out, with no error. Only the dev flavor declares it (`src/dev/AndroidManifest.xml`), and `MainActivity` asks for it at launch when the app declares it. If it was denied, allow it in the app's settings (Permissions, Nearby devices) or with `adb shell pm grant com.ricardofrango.firebook.dev android.permission.ACCESS_LOCAL_NETWORK`. Stg and prod reach their servers over the internet and do not ask for it.
 
 **iOS**
 - `app/iosApp/Configuration/Config.xcconfig` defines `FIREBOOK_ENVIRONMENT`, `FIREBOOK_API_BASE_URL`, and `FIREBOOK_BUNDLE_SUFFIX`. `Info.plist` exposes the first two, and `MainViewController` reads them into `AppConfig`;
@@ -908,15 +911,33 @@ Errors always use the JSON body `{"code": ..., "message": ...}`. Malformed bodie
 
 **Still open**
 - Web: browsers have no Keystore or Keychain, so a script injected into the page could read the tokens in session storage. Before the web app goes to prod, the refresh token should move to an `HttpOnly`, `Secure`, `SameSite=Strict` cookie set by the server (TECH-004);
-- Forgot password is FOUND-005. It will use a single-use reset token with an expiry time, stored hashed. The delivery provider (email or SMS) depends on REQUIREMENTS section 21, item 9.
+- Forgot password is FOUND-005. It will use a single-use reset token with an expiry time, stored hashed. The delivery provider (email or SMS) depends on REQUIREMENTS section 21, item 9;
+- Save login in the password manager (FOUND-009, REQUIREMENTS section 23.1). After `LoginUseCase` succeeds, the app offers to save the email and password the user typed; the login screen offers saved logins. The request goes through an `expect`/`actual` (or Koin-provided) `CredentialSaver` called from the login flow, so `LoginViewModel` stays testable with a fake. Never save after a failed login, never block or delay sign-in on it, and ignore a refusal or error. The password is held only as long as the save request needs it; the app keeps only its tokens. Per platform:
+  - Android: Credential Manager (`androidx.credentials`): `CreatePasswordRequest` after login, `GetCredentialRequest` with `GetPasswordOption` on the login screen. Mark the fields for autofill (`ContentType.Username` and `ContentType.Password` semantics in Compose). To share logins with the website, publish `/.well-known/assetlinks.json` on the web domain;
+  - iOS: Password AutoFill and iCloud Keychain. The fields need the username and password content types for AutoFill to recognise them, which needs checking in Compose Multiplatform on iOS. Saving to the website's entry needs the Associated Domains entitlement (`webcredentials:<domain>`) and `/.well-known/apple-app-site-association` on the web domain;
+  - Web: the Compose web app draws to a canvas, so the browser's password manager does not see real form fields. Options: the Credential Management API (`navigator.credentials.store` with a `PasswordCredential`, Chromium browsers only), or a hidden HTML form with `autocomplete="username"` and `autocomplete="current-password"` that is submitted alongside the login. To be decided when FOUND-009 starts;
+  - The linking files need the stg and prod domains, which are not decided yet.
 
 ### Session ID header and API logs
-- The mobile app generates a UUID session ID when it starts, keeps it in memory, and sends it on every request in the header `X-Session-Id` (name is a proposal);
-- The backend generates a request ID per request for correlation;
-- Each request is logged as structured JSON with: timestamp, request ID, session ID, user ID (after login), method, endpoint, status code, and duration;
-- Once login exists, the session ID in the header must match the `sid` claim of the JWT; a mismatch is rejected (proposal);
-- Tokens, passwords, and other sensitive data are never logged;
-- Open question: whether a new session ID is generated after re-login, or only when the app starts again.
+Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.
+
+**Two session IDs**, logged as separate fields:
+
+| Field | What it is | Set by | Changes when |
+|-------|-----------|--------|--------------|
+| `appSessionId` | One run of the app | The app: a random UUID created at start (`AppSession`), kept only in memory, sent on every request in `X-Session-Id` | The app starts again (on the web, the page is loaded again). Not changed by login or logout |
+| `sessionId` | The sign-in session (the `sessions` row) | The server: the `sid` claim of the verified access token, or the session a login or refresh just opened or continued | The user logs in again |
+
+- The header is not checked against `sid`. The app sends `X-Session-Id` before login, when no sign-in session exists, so the two cannot be equal. The server already reads `sid` from the signed token, so a header copy would add nothing; `X-Session-Id` is only a label for the logs. Logging both links one run of the app to every sign-in session opened during it (this settles the earlier open question of re-login);
+- `X-Session-Id` is logged only when it is a UUID in canonical form, so a client cannot write arbitrary text into the logs. A missing or invalid value never rejects the request.
+
+**Request log** (`logging/RequestLogging.kt`, a Ktor plugin): one line per request, logger `com.ricardofrango.firebook.RequestLog`, with the fields `requestId`, `appSessionId`, `sessionId`, `userId`, `method`, `path`, `status`, and `durationMs`. The message is `<method> <path> <status> <duration> ms`; `5xx` responses are logged as `WARN`, the rest as `INFO`.
+- `requestId` is a new UUID per request, also returned in the `X-Request-Id` response header, so a request seen in the app can be found in the logs;
+- `sessionId` and `userId` are set for signed-in requests and for a successful login or refresh (`ApplicationCall.logSignedIn`). Failed logins have neither;
+- Only the path is logged, never the query string, the body, or headers other than `X-Session-Id`. Tokens and passwords therefore never reach the logs (`RequestLoggingTest` checks this);
+- Format: `LOG_FORMAT=JSON` (default, for stg and prod) writes one JSON object per line with logback's `JsonEncoder`; the fields are under `mdc` and `timestamp` is in epoch milliseconds. `LOG_FORMAT=TEXT` writes readable lines and is the default of `./gradlew :server:run`;
+- To follow a user's actions: filter by `userId`; one sign-in session, by `sessionId`; one run of the app, by `appSessionId`.
+- Retention follows REQUIREMENTS section 17. Where the stg and prod logs are kept is decided with the hosting.
 
 ### Push notifications
 - Firebase Cloud Messaging (FCM) delivers notifications. Android first; iOS through FCM with APNs, in parallel with Android development;

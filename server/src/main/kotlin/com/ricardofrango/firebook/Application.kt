@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook
 
+import com.ricardofrango.firebook.api.ApiHeaders
 import com.ricardofrango.firebook.auth.api.ErrorCodes
 import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.data.PostgresFailedLoginRepository
@@ -20,6 +21,7 @@ import com.ricardofrango.firebook.database.connectExposed
 import com.ricardofrango.firebook.database.createDataSource
 import com.ricardofrango.firebook.database.isReachable
 import com.ricardofrango.firebook.database.migrate
+import com.ricardofrango.firebook.logging.RequestLogging
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
@@ -57,6 +59,7 @@ fun Application.module() {
         }
     }
 
+    install(RequestLogging)
     install(ContentNegotiation) { json() }
     if (serverConfig.corsAllowedOrigins.isNotEmpty()) {
         install(CORS) {
@@ -66,6 +69,7 @@ fun Application.module() {
             }
             allowHeader(HttpHeaders.Authorization)
             allowHeader(HttpHeaders.ContentType)
+            allowHeader(ApiHeaders.APP_SESSION_ID)
             allowMethod(HttpMethod.Post)
         }
     }

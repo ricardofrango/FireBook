@@ -1,12 +1,25 @@
 <configuration>
-    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+    <!-- One JSON object per line, for stg and prod log search. Request fields come from the MDC (see RequestLogging). -->
+    <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="ch.qos.logback.classic.encoder.JsonEncoder">
+            <withSequenceNumber>false</withSequenceNumber>
+            <withNanoseconds>false</withNanoseconds>
+            <withContext>false</withContext>
+            <withMessage>false</withMessage>
+            <withArguments>false</withArguments>
+            <withFormattedMessage>true</withFormattedMessage>
+        </encoder>
+    </appender>
+    <!-- Readable lines for local runs (./gradlew :server:run sets LOG_FORMAT=TEXT) -->
+    <appender name="TEXT" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{YYYY-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+            <pattern>%d{YYYY-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg %X%n</pattern>
         </encoder>
     </appender>
     <!-- Override with LOG_LEVEL, e.g. DEBUG in dev -->
     <root level="${LOG_LEVEL:-INFO}">
-        <appender-ref ref="STDOUT"/>
+        <!-- LOG_FORMAT: JSON (default) or TEXT -->
+        <appender-ref ref="${LOG_FORMAT:-JSON}"/>
     </root>
     <logger name="org.eclipse.jetty" level="INFO"/>
     <logger name="io.netty" level="INFO"/>
