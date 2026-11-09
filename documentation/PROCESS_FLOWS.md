@@ -124,6 +124,7 @@ See TECHNICAL.md, User management: `GET /users`, `POST /users`, `PUT /users/{id}
 
 ### Affected Use Cases
 - Backend: ListUsersUseCase, CreateUserUseCase, UpdateUserUseCase, ResetUserPasswordUseCase, ChangePasswordUseCase
+- Apps: GetUsersUseCase, CreateUserUseCase, UpdateUserUseCase, ResetUserPasswordUseCase, ChangePasswordUseCase (with UsersViewModel, UserFormViewModel, ChangePasswordViewModel)
 
 ### Storage/Database
 - Backend: `users` (with `must_change_password`), `sessions`

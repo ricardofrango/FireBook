@@ -24,6 +24,28 @@ sealed interface LoginResult {
     data object UnexpectedError : LoginResult
 }
 
+/** Outcome of changing the signed-in user's password. */
+sealed interface ChangePasswordResult {
+    data object Changed : ChangePasswordResult
+
+    data object WrongCurrentPassword : ChangePasswordResult
+
+    /** The new password has fewer than [PASSWORD_MIN_LENGTH] characters (or more than the server allows). */
+    data object TooShort : ChangePasswordResult
+
+    /** The new password and its confirmation differ. Checked before calling the server. */
+    data object Mismatch : ChangePasswordResult
+
+    data object SameAsCurrent : ChangePasswordResult
+
+    data object NoConnection : ChangePasswordResult
+
+    data object UnexpectedError : ChangePasswordResult
+}
+
+/** Minimum length of a password a user chooses. The server checks it too. */
+const val PASSWORD_MIN_LENGTH = 12
+
 /** Outcome of loading the signed-in user. */
 sealed interface CurrentUserResult {
     data class Success(val user: AuthUser) : CurrentUserResult

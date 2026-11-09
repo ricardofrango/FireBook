@@ -4,6 +4,7 @@ import com.ricardofrango.firebook.auth.data.SessionTokens
 import com.ricardofrango.firebook.auth.data.TokenStorage
 import com.ricardofrango.firebook.auth.domain.AuthRepository
 import com.ricardofrango.firebook.auth.domain.AuthUser
+import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.LoginResult
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,21 +20,42 @@ class InMemoryTokenStorage(var tokens: SessionTokens? = null) : TokenStorage {
 class FakeAuthRepository(
     var loginResult: LoginResult = LoginResult.Success(testUser),
     var currentUserResult: CurrentUserResult = CurrentUserResult.Success(testUser),
+    var changePasswordResult: ChangePasswordResult = ChangePasswordResult.Changed,
 ) : AuthRepository {
     override val isSignedIn = MutableStateFlow(false)
+    override val signedInUser = MutableStateFlow<AuthUser?>(null)
     val loginCalls = mutableListOf<Pair<String, String>>()
+    val changePasswordCalls = mutableListOf<Pair<String, String>>()
     var logoutCalls = 0
 
     override suspend fun login(email: String, password: String): LoginResult {
         loginCalls += email to password
-        if (loginResult is LoginResult.Success) isSignedIn.value = true
+        (loginResult as? LoginResult.Success)?.let {
+            isSignedIn.value = true
+            signedInUser.value = it.user
+        }
         return loginResult
     }
 
     override suspend fun currentUser() = currentUserResult
 
+    override suspend fun changePassword(currentPassword: String, newPassword: String): ChangePasswordResult {
+        changePasswordCalls += currentPassword to newPassword
+        if (changePasswordResult == ChangePasswordResult.Changed) {
+            signedInUser.value = signedInUser.value?.copy(mustChangePassword = false)
+        }
+        return changePasswordResult
+    }
+
     override suspend fun logout() {
         logoutCalls++
         isSignedIn.value = false
+        signedInUser.value = null
+    }
+
+    /** Signs [user] in directly, as after a login or a restart that loaded the user. */
+    fun signIn(user: AuthUser = testUser) {
+        isSignedIn.value = true
+        signedInUser.value = user
     }
 }

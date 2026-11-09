@@ -35,4 +35,19 @@ class SessionStoreTest {
     fun tokensAreHiddenInText() {
         assertEquals("SessionTokens(***)", SessionTokens("access", "refresh").toString())
     }
+
+    @Test
+    fun user_isKeptOnlyWhileSignedIn() {
+        val store = SessionStore(InMemoryTokenStorage())
+        store.setUser(com.ricardofrango.firebook.auth.testUser)
+        assertNull(store.user.value)
+
+        store.save(SessionTokens("access", "refresh"))
+        store.setUser(com.ricardofrango.firebook.auth.testUser)
+        assertEquals(com.ricardofrango.firebook.auth.testUser, store.user.value)
+
+        // A refresh the server rejects clears the session, and with it the user
+        store.clear()
+        assertNull(store.user.value)
+    }
 }

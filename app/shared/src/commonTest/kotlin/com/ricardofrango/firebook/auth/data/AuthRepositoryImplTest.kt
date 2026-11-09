@@ -3,10 +3,12 @@ package com.ricardofrango.firebook.auth.data
 import com.ricardofrango.firebook.auth.InMemoryTokenStorage
 import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.api.AuthResponse
+import com.ricardofrango.firebook.auth.api.ChangePasswordRequest
 import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.api.LoginRequest
 import com.ricardofrango.firebook.auth.api.RefreshRequest
 import com.ricardofrango.firebook.auth.api.UserResponse
+import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.LoginResult
 import com.ricardofrango.firebook.auth.testUser
@@ -184,6 +186,65 @@ class AuthRepositoryImplTest {
         )
         // The same ID before and after login, on the refresh too
         assertTrue(requests.all { it.headers[ApiHeaders.APP_SESSION_ID] == "app-session-1" })
+    }
+
+    @Test
+    fun signedInUser_followsLoginCurrentUserAndLogout() = runTest {
+        handler = { request ->
+            when (request.url.encodedPath) {
+                "/auth/login" -> json(HttpStatusCode.OK, authResponse("access-1", "refresh-1"))
+                "/auth/logout" -> respond("", HttpStatusCode.NoContent)
+                else -> json(HttpStatusCode.OK, ApiJson.encodeToString(UserResponse(testUser.id, testUser.email, "New Name", testUser.role, mustChangePassword = true)))
+            }
+        }
+        val repository = repository()
+        assertNull(repository.signedInUser.value)
+
+        repository.login("ana@example.com", "password")
+        assertEquals(testUser, repository.signedInUser.value)
+
+        repository.currentUser()
+        assertEquals(testUser.copy(name = "New Name", mustChangePassword = true), repository.signedInUser.value)
+
+        repository.logout()
+        assertNull(repository.signedInUser.value)
+    }
+
+    @Test
+    fun changePassword_success_clearsTheTemporaryPassword() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1")
+        handler = { request ->
+            when (request.url.encodedPath) {
+                "/auth/me" -> json(HttpStatusCode.OK, ApiJson.encodeToString(UserResponse(testUser.id, testUser.email, testUser.name, testUser.role, mustChangePassword = true)))
+                else -> respond("", HttpStatusCode.NoContent)
+            }
+        }
+        val repository = repository()
+        repository.currentUser()
+
+        assertEquals(ChangePasswordResult.Changed, repository.changePassword("temporary-1", "my-new-password"))
+
+        assertFalse(repository.signedInUser.value!!.mustChangePassword)
+        val request = requests.last()
+        assertEquals("/auth/change-password", request.url.encodedPath)
+        assertEquals(ChangePasswordRequest("temporary-1", "my-new-password"), ApiJson.decodeFromString(request.body.toByteArray().decodeToString()))
+    }
+
+    @Test
+    fun changePassword_errors() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1")
+        val cases = mapOf(
+            "wrong_password" to ChangePasswordResult.WrongCurrentPassword,
+            "invalid_password" to ChangePasswordResult.TooShort,
+            "same_password" to ChangePasswordResult.SameAsCurrent,
+            "other" to ChangePasswordResult.UnexpectedError,
+        )
+        cases.forEach { (code, expected) ->
+            handler = { json(HttpStatusCode.BadRequest, errorBody(code)) }
+            assertEquals(expected, repository().changePassword("a", "b"), code)
+        }
+        handler = { throw RuntimeException("offline") }
+        assertEquals(ChangePasswordResult.NoConnection, repository().changePassword("a", "b"))
     }
 
     @Test

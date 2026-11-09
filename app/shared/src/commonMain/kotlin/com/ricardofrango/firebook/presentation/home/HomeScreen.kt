@@ -4,18 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -24,14 +21,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -50,7 +40,7 @@ import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.domain.AuthUser
 import com.ricardofrango.firebook.presentation.common.label
 import com.ricardofrango.firebook.presentation.components.FireBookLogo
-import com.ricardofrango.firebook.presentation.components.FireBookMark
+import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.presentation.components.SecondaryButton
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
@@ -58,6 +48,7 @@ import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import com.ricardofrango.firebook.presentation.theme.FireBookTheme
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_retry
+import firebook.app.shared.generated.resources.change_password_title
 import firebook.app.shared.generated.resources.error_no_connection
 import firebook.app.shared.generated.resources.error_unexpected
 import firebook.app.shared.generated.resources.home_email
@@ -66,88 +57,50 @@ import firebook.app.shared.generated.resources.home_greeting
 import firebook.app.shared.generated.resources.home_logout
 import firebook.app.shared.generated.resources.home_signed_in_as
 import firebook.app.shared.generated.resources.loading
-import firebook.app.shared.generated.resources.nav_home
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
-fun HomeScreen(viewModel: HomeViewModel = koinViewModel()) {
+fun HomeScreen(onChangePassword: () -> Unit, viewModel: HomeViewModel = koinViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    HomeContent(uiState = uiState, onRetry = viewModel::loadUser, onLogout = viewModel::logout)
+    HomeContent(uiState = uiState, onRetry = viewModel::loadUser, onLogout = viewModel::logout, onChangePassword = onChangePassword)
 }
 
 /**
- * Shell of the signed-in app: bottom navigation on phones, navigation rail on wide screens.
- * For now the only destination is the home page; the menus of each profile come with their features.
+ * Home page of the signed-in app, inside [com.ricardofrango.firebook.presentation.main.MainShell]: who is signed in,
+ * change password, and logout. The menus of each profile come with their features.
  */
 @Composable
 fun HomeContent(
     uiState: HomeUiState,
     onRetry: () -> Unit,
     onLogout: () -> Unit,
+    onChangePassword: () -> Unit,
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val wide = maxWidth >= WideLayoutMinWidth
+    val wide = LocalWideLayout.current
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (wide) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    header = { FireBookMark(size = 40.dp, cornerRadius = 12.dp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)) },
-                    modifier = Modifier.width(88.dp),
-                ) {
-                    NavigationRailItem(
-                        selected = true,
-                        onClick = {},
-                        icon = { Icon(FireBookIcons.Home, contentDescription = null) },
-                        label = { Text(stringResource(Res.string.nav_home), style = MaterialTheme.typography.labelMedium) },
-                        colors = NavigationRailItemDefaults.colors(
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                    )
-                }
-                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    LoadingBar(uiState)
-                    Box(
-                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 56.dp),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        HomeBody(uiState, onRetry, onLogout, wide = true, modifier = Modifier.width(640.dp))
-                    }
-                }
+            LoadingBar(uiState)
+            Box(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 56.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                HomeBody(uiState, onRetry, onLogout, onChangePassword, wide = true, modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth())
             }
         } else {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FireBookLogo(markSize = 32.dp, markCornerRadius = 10.dp, fontSize = 20.sp, lineHeight = 28.sp)
-                }
-                LoadingBar(uiState)
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    HomeBody(uiState, onRetry, onLogout, wide = false, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth())
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                    NavigationBarItem(
-                        selected = true,
-                        onClick = {},
-                        icon = { Icon(FireBookIcons.Home, contentDescription = null) },
-                        label = { Text(stringResource(Res.string.nav_home), style = MaterialTheme.typography.labelMedium) },
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                    )
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FireBookLogo(markSize = 32.dp, markCornerRadius = 10.dp, fontSize = 20.sp, lineHeight = 28.sp)
+            }
+            LoadingBar(uiState)
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                HomeBody(uiState, onRetry, onLogout, onChangePassword, wide = false, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth())
             }
         }
     }
@@ -172,13 +125,14 @@ private fun HomeBody(
     uiState: HomeUiState,
     onRetry: () -> Unit,
     onLogout: () -> Unit,
+    onChangePassword: () -> Unit,
     wide: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 20.dp)) {
         when (uiState) {
             HomeUiState.Loading -> LoadingPlaceholder(wide)
-            is HomeUiState.Content -> UserDetails(uiState.user, onLogout, wide)
+            is HomeUiState.Content -> UserDetails(uiState.user, onLogout, onChangePassword, wide)
             is HomeUiState.Error -> LoadError(uiState.error, onRetry, onLogout, wide)
         }
     }
@@ -197,7 +151,7 @@ private fun ColumnScope.LoadingPlaceholder(wide: Boolean) {
 }
 
 @Composable
-private fun ColumnScope.UserDetails(user: AuthUser, onLogout: () -> Unit, wide: Boolean) {
+private fun ColumnScope.UserDetails(user: AuthUser, onLogout: () -> Unit, onChangePassword: () -> Unit, wide: Boolean) {
     Text(
         stringResource(Res.string.home_greeting, user.firstName()),
         style = if (wide) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
@@ -215,11 +169,16 @@ private fun ColumnScope.UserDetails(user: AuthUser, onLogout: () -> Unit, wide: 
         Text(stringResource(Res.string.home_email), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(user.email, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
-    SecondaryButton(
-        text = stringResource(Res.string.home_logout),
-        onClick = onLogout,
-        modifier = if (wide) Modifier.widthIn(min = 200.dp) else Modifier.fillMaxWidth(),
-    )
+    val buttonModifier = if (wide) Modifier.widthIn(min = 200.dp) else Modifier.fillMaxWidth()
+    if (wide) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SecondaryButton(stringResource(Res.string.change_password_title), onClick = onChangePassword, modifier = buttonModifier)
+            SecondaryButton(stringResource(Res.string.home_logout), onClick = onLogout, modifier = buttonModifier)
+        }
+    } else {
+        SecondaryButton(stringResource(Res.string.change_password_title), onClick = onChangePassword, modifier = buttonModifier)
+        SecondaryButton(stringResource(Res.string.home_logout), onClick = onLogout, modifier = buttonModifier)
+    }
 }
 
 @Composable
@@ -296,24 +255,23 @@ private fun Modifier.card(cornerPadding: Dp): Modifier = this
 /** First word of the name, for the greeting ("Olá, Ana"). */
 private fun AuthUser.firstName(): String = name.trim().substringBefore(' ').ifEmpty { name }
 
-private val WideLayoutMinWidth = 840.dp
 
 private val previewUser = AuthUser("1", "ana.mendes@alarmes24.pt", "Ana Mendes", Role.MAINTENANCE_TECHNICIAN)
 
 @Preview
 @Composable
 private fun HomeContentPreview() {
-    FireBookTheme { HomeContent(HomeUiState.Content(previewUser), onRetry = {}, onLogout = {}) }
+    FireBookTheme { HomeContent(HomeUiState.Content(previewUser), onRetry = {}, onLogout = {}, onChangePassword = {}) }
 }
 
 @Preview
 @Composable
 private fun HomeLoadingPreview() {
-    FireBookTheme { HomeContent(HomeUiState.Loading, onRetry = {}, onLogout = {}) }
+    FireBookTheme { HomeContent(HomeUiState.Loading, onRetry = {}, onLogout = {}, onChangePassword = {}) }
 }
 
 @Preview
 @Composable
 private fun HomeErrorPreview() {
-    FireBookTheme { HomeContent(HomeUiState.Error(HomeError.NO_CONNECTION), onRetry = {}, onLogout = {}) }
+    FireBookTheme { HomeContent(HomeUiState.Error(HomeError.NO_CONNECTION), onRetry = {}, onLogout = {}, onChangePassword = {}) }
 }

@@ -19,6 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +53,9 @@ fun FireBookTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     trailing: @Composable (() -> Unit)? = null,
+    leading: @Composable (() -> Unit)? = null,
+    placeholder: String? = null,
+    minHeight: androidx.compose.ui.unit.Dp = 64.dp,
 ) {
     val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
@@ -80,20 +85,27 @@ fun FireBookTextField(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 64.dp)
+                        .heightIn(min = minHeight)
                         .alpha(if (enabled) 1f else 0.5f)
                         .background(colors.surface, MaterialTheme.shapes.medium)
                         .border(borderWidth, borderColor, MaterialTheme.shapes.medium)
                         .padding(start = 16.dp, end = if (trailing != null) 8.dp else 16.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    leading?.invoke()
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             label,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isError) colors.error else colors.onSurfaceVariant,
                         )
-                        innerTextField()
+                        androidx.compose.foundation.layout.Box {
+                            if (value.isEmpty() && placeholder != null) {
+                                Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                            }
+                            innerTextField()
+                        }
                     }
                     trailing?.invoke()
                 }
@@ -133,4 +145,46 @@ fun ErrorAlert(message: String, modifier: Modifier = Modifier, icon: ImageVector
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(20.dp))
         Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
     }
+}
+
+/**
+ * A password field with a "Mostrar"/"Ocultar" toggle. The visibility is kept per field and is not saved, like
+ * the value itself.
+ */
+@Composable
+fun PasswordTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    showLabel: String,
+    hideLabel: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isError: Boolean = false,
+    errorMessage: String? = null,
+    imeAction: androidx.compose.ui.text.input.ImeAction = androidx.compose.ui.text.input.ImeAction.Next,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    var visible by remember { mutableStateOf(false) }
+    FireBookTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        modifier = modifier,
+        enabled = enabled,
+        isError = isError,
+        errorMessage = errorMessage,
+        visualTransformation = if (visible) VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = imeAction),
+        keyboardActions = keyboardActions,
+        trailing = {
+            androidx.compose.material3.TextButton(
+                onClick = { visible = !visible },
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(if (visible) hideLabel else showLabel, style = MaterialTheme.typography.labelLarge)
+            }
+        },
+    )
 }

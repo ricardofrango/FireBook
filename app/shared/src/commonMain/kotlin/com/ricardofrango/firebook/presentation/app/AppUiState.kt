@@ -1,7 +1,12 @@
 package com.ricardofrango.firebook.presentation.app
 
-/** Which part of the app to show: login, or the signed-in screens. */
+/** Which part of the app to show: login, the forced password change, or the signed-in screens. */
 sealed interface AppUiState {
     data object SignedOut : AppUiState
-    data object SignedIn : AppUiState
+
+    /** Signed in with a temporary password: only the change password screen is shown until it is replaced. */
+    data object PasswordChangeRequired : AppUiState
+
+    /** @property isAdministrator Shows the administrators' menus, such as "Utilizadores". False until the user is loaded. */
+    data class SignedIn(val isAdministrator: Boolean) : AppUiState
 }
