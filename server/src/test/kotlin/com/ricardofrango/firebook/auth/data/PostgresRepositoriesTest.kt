@@ -51,6 +51,47 @@ class PostgresRepositoriesTest {
     }
 
     @Test
+    fun users_updateFindAllAndCountActiveAdministrators() {
+        val admin = testUser(email = "admin@alarmes24.pt", role = Role.ADMINISTRATOR, name = "Zélia").also { users.create(it, now) }
+        val user = testUser(email = "ana@alarmes24.pt", name = "ana", mustChangePassword = true).also { users.create(it, now) }
+        assertEquals(user, users.findById(user.id))
+        assertEquals(1, users.countActiveAdministrators())
+
+        val changed = user.copy(
+            email = "ana.m@alarmes24.pt", name = "Ana M", role = Role.ADMINISTRATOR, active = false,
+            passwordHash = "new-hash", mustChangePassword = false,
+        )
+        users.update(changed, now + Duration.ofMinutes(1))
+
+        assertEquals(changed, users.findById(user.id))
+        assertEquals(admin, users.findById(admin.id))
+        // Inactive administrators do not count
+        assertEquals(1, users.countActiveAdministrators())
+        assertEquals(listOf("Ana M", "Zélia"), users.findAll().map { it.name })
+    }
+
+    @Test
+    fun sessions_revokeAllForUser_keepsOtherUsersAndTheExceptedSession() {
+        val user = testUser().also { users.create(it, now) }
+        val other = testUser(email = "other@alarmes24.pt").also { users.create(it, now) }
+        fun open(userId: UUID) = Session(UUID.randomUUID(), userId, "hash", now, now + Duration.ofHours(24), revokedAt = null)
+            .also { sessions.create(it) }
+        val kept = open(user.id)
+        val revoked = open(user.id)
+        val othersSession = open(other.id)
+        val later = now + Duration.ofMinutes(5)
+
+        sessions.revokeAllForUser(user.id, later, except = kept.id)
+
+        assertNull(sessions.findById(kept.id)!!.revokedAt)
+        assertEquals(later, sessions.findById(revoked.id)!!.revokedAt)
+        assertNull(sessions.findById(othersSession.id)!!.revokedAt)
+
+        sessions.revokeAllForUser(user.id, later)
+        assertEquals(later, sessions.findById(kept.id)!!.revokedAt)
+    }
+
+    @Test
     fun sessions_roundTripRotateAndRevoke() {
         val user = testUser().also { users.create(it, now) }
         val session = Session(UUID.randomUUID(), user.id, "hash-1", now, now + Duration.ofHours(24), revokedAt = null)

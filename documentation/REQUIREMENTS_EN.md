@@ -811,6 +811,11 @@ Items marked "(to confirm)" are proposals that still need validation with the cl
 - Users see only the functions allowed by their profile (section 3);
 - Users without an active account cannot access the application;
 - Sessions expire and can be revoked (section 17). Sessions are kept with signed JWT tokens (to confirm);
+- Administrators create users and choose their profile. A new user receives a temporary password from the administrator and must choose their own at the first login, before using the application (to confirm);
+- Administrators can give a user a new temporary password, for example when they forgot it; the user's sessions end on every device (to confirm);
+- Users are deactivated, never deleted, so their history is kept. Deactivating a user ends their sessions at once;
+- An administrator cannot change their own profile or deactivate their own account, and there is always at least one active administrator;
+- Every user can change their own password. Passwords have at least 12 characters;
 - After a successful login, the application offers to save the email and password in the device's or browser's password manager, and the login screen can fill them in from it. Saving is the user's choice, and the application itself never stores the password.
 
 ### 23.2 Forgot password

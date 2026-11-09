@@ -17,7 +17,12 @@ private val RoleAuthorization = createRouteScopedPlugin("RoleAuthorization", ::R
     val allowedRoles = pluginConfig.allowedRoles
     on(AuthenticationChecked) { call ->
         val principal = call.principal<UserPrincipal>() ?: return@on
-        if (principal.role !in allowedRoles) {
+        if (principal.mustChangePassword) {
+            call.respond(
+                HttpStatusCode.Forbidden,
+                ErrorResponse(ErrorCodes.PASSWORD_CHANGE_REQUIRED, "Choose a new password to continue"),
+            )
+        } else if (principal.role !in allowedRoles) {
             call.respond(
                 HttpStatusCode.Forbidden,
                 ErrorResponse(ErrorCodes.FORBIDDEN, "Your profile does not allow this action"),
@@ -28,7 +33,11 @@ private val RoleAuthorization = createRouteScopedPlugin("RoleAuthorization", ::R
 
 /**
  * Limits the routes in [build] to users with one of [roles] (REQUIREMENTS section 3). Must be
- * used inside `authenticate { ... }`. Other signed-in users get 403.
+ * used inside `authenticate { ... }`. Other signed-in users get `403 forbidden`, and users who still
+ * have a temporary password get `403 password_change_required`.
+ *
+ * Every feature route goes inside `withRoles`. Only the `/auth` routes a user needs with a temporary
+ * password (`/auth/me`, `/auth/change-password`, `/auth/logout`) are outside it.
  */
 fun Route.withRoles(vararg roles: Role, build: Route.() -> Unit): Route {
     val route = createChild(RolesRouteSelector(roles.toSet()))

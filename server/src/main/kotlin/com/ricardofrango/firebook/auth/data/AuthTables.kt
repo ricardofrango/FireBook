@@ -4,7 +4,7 @@ import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.java.javaUUID
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
-// Exposed mappings of the tables created by V2__users_and_sessions.sql. Flyway migrations
+// Exposed mappings of the tables created by V2__users_and_sessions.sql and V3__user_management.sql. Flyway migrations
 // remain the only place the schema is defined or changed; these objects only describe it.
 
 object UsersTable : Table("users") {
@@ -14,6 +14,7 @@ object UsersTable : Table("users") {
     val passwordHash = text("password_hash")
     val role = text("role")
     val active = bool("active")
+    val mustChangePassword = bool("must_change_password")
     val createdAt = timestampWithTimeZone("created_at")
     val updatedAt = timestampWithTimeZone("updated_at")
 

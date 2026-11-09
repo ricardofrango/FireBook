@@ -1,12 +1,14 @@
 package com.ricardofrango.firebook.auth.routes
 
 import com.ricardofrango.firebook.auth.api.AuthResponse
+import com.ricardofrango.firebook.auth.api.ChangePasswordRequest
 import com.ricardofrango.firebook.auth.api.ErrorCodes
 import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.api.LoginRequest
 import com.ricardofrango.firebook.auth.api.RefreshRequest
 import com.ricardofrango.firebook.auth.api.UserResponse
 import com.ricardofrango.firebook.auth.domain.AuthenticatedSession
+import com.ricardofrango.firebook.auth.domain.ChangePasswordUseCase
 import com.ricardofrango.firebook.auth.domain.LoginUseCase
 import com.ricardofrango.firebook.auth.domain.LogoutUseCase
 import com.ricardofrango.firebook.auth.domain.RefreshSessionUseCase
@@ -25,12 +27,15 @@ import kotlinx.coroutines.withContext
  * - `POST /auth/login`: email and password in, tokens out.
  * - `POST /auth/refresh`: refresh token in, new tokens out. The old refresh token stops working.
  * - `POST /auth/logout`: ends the current session (requires sign-in).
+ * - `POST /auth/change-password`: replaces the password and ends the user's other sessions (requires sign-in;
+ *   works with a temporary password).
  * - `GET /auth/me`: the signed-in user (requires sign-in).
  */
 fun Route.authRoutes(
     login: LoginUseCase,
     refreshSession: RefreshSessionUseCase,
     logout: LogoutUseCase,
+    changePassword: ChangePasswordUseCase,
     users: UserRepository,
 ) {
     route("/auth") {
@@ -73,6 +78,29 @@ fun Route.authRoutes(
                 call.respond(HttpStatusCode.NoContent)
             }
 
+            post("/change-password") {
+                val principal = call.principal<UserPrincipal>()!!
+                val request = call.receive<ChangePasswordRequest>()
+                val result = withContext(Dispatchers.IO) {
+                    changePassword(principal.userId, principal.sessionId, request.currentPassword, request.newPassword)
+                }
+                when (result) {
+                    ChangePasswordUseCase.Result.Changed -> call.respond(HttpStatusCode.NoContent)
+                    ChangePasswordUseCase.Result.WrongCurrentPassword -> call.respond(
+                        HttpStatusCode.BadRequest,
+                        ErrorResponse(ErrorCodes.WRONG_PASSWORD, "The current password is wrong"),
+                    )
+                    ChangePasswordUseCase.Result.InvalidNewPassword -> call.respond(
+                        HttpStatusCode.BadRequest,
+                        ErrorResponse(ErrorCodes.INVALID_PASSWORD, "The new password must have 12 to 256 characters"),
+                    )
+                    ChangePasswordUseCase.Result.SameAsCurrent -> call.respond(
+                        HttpStatusCode.BadRequest,
+                        ErrorResponse(ErrorCodes.SAME_PASSWORD, "The new password must be different from the current one"),
+                    )
+                }
+            }
+
             get("/me") {
                 val principal = call.principal<UserPrincipal>()!!
                 val user = withContext(Dispatchers.IO) { users.findById(principal.userId) }!!
@@ -90,4 +118,5 @@ private fun AuthenticatedSession.toResponse() = AuthResponse(
     user = user.toResponse(),
 )
 
-private fun User.toResponse() = UserResponse(id = id.toString(), email = email, name = name, role = role)
+private fun User.toResponse() =
+    UserResponse(id = id.toString(), email = email, name = name, role = role, mustChangePassword = mustChangePassword)

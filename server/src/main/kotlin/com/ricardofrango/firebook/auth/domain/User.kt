@@ -3,7 +3,12 @@ package com.ricardofrango.firebook.auth.domain
 import com.ricardofrango.firebook.auth.Role
 import java.util.UUID
 
-/** A person who can sign in. Only [active] users can access the application. */
+/**
+ * A person who can sign in. Only [active] users can access the application.
+ *
+ * @property mustChangePassword True while the user has a temporary password from an administrator.
+ * Until they choose their own, only the routes to see their account, change the password, and log out work.
+ */
 data class User(
     val id: UUID,
     val email: String,
@@ -11,10 +16,27 @@ data class User(
     val role: Role,
     val active: Boolean,
     val passwordHash: String,
+    val mustChangePassword: Boolean = false,
 ) {
     // Keeps the password hash out of logs and error messages
-    override fun toString(): String = "User(id=$id, email=$email, role=${role.id}, active=$active)"
+    override fun toString(): String =
+        "User(id=$id, email=$email, role=${role.id}, active=$active, mustChangePassword=$mustChangePassword)"
 }
 
 /** Emails are compared and stored without case or surrounding whitespace. */
 fun normalizeEmail(email: String): String = email.trim().lowercase()
+
+private val emailPattern = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+
+/** Whether a normalized email looks valid: something, `@`, a domain with a dot. The same check as the apps. */
+fun isValidEmail(normalizedEmail: String): Boolean = emailPattern.matches(normalizedEmail)
+
+/** Password length rules for passwords people choose (REQUIREMENTS section 17). */
+object PasswordRules {
+    const val MIN_LENGTH = 12
+
+    // Long enough for passphrases; bcrypt pre-hashing handles the length, this only bounds the work
+    const val MAX_LENGTH = 256
+
+    fun isValidLength(password: String): Boolean = password.length in MIN_LENGTH..MAX_LENGTH
+}

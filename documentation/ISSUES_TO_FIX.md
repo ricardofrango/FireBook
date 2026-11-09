@@ -76,6 +76,13 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Scope**: Let a new user get an account. Requirements section 3.1 gives user management to administrators, so self sign-up is not confirmed yet. The "Criar conta" button on the login screen already exists, as in the design, and opens a temporary "not available yet" screen (`CreateAccountRoute` in `App.kt`); replace it with the real screen or remove the button, depending on decision 18.
 **Done when**: Decision 18 is made, the agreed flow works in stg, and new accounts get the right profile.
 
+### [MVP-001] Users and permissions
+**Status**: In Progress (server done; apps next, waiting on the Claude Design screens)
+**Depends on**: FOUND-003
+**Scope**: First item of REQUIREMENTS section 20, Phase 1. Administrators list, create, edit, and deactivate users and choose each one's profile (section 3.1). New users and admin password resets get a temporary password that must be changed at the first login. Every user can change their own password. Apps: "Utilizadores" in the navigation (administrators only), user list, create and edit screens, temporary password dialog, and the change password screen, on Android, iOS, and the web.
+**Done when**: An administrator can manage users from the apps on all three platforms, a new user can log in with the temporary password and must replace it, and use cases, routes, and ViewModels have tests.
+**Notes**: Server: `GET/POST /users`, `PUT /users/{id}`, `POST /users/{id}/reset-password`, `POST /auth/change-password`, migration V3 (see TECHNICAL.md, User management). Until FOUND-005, an administrator's password reset is how a user who forgot their password gets back in. Whatever decision 18 says about self sign-up, administrators keep this way to create accounts.
+
 ### [FOUND-009] Save login in the password manager
 **Status**: Planned
 **Depends on**: FOUND-003; the stg and prod web domains (for linking the apps to the website)
