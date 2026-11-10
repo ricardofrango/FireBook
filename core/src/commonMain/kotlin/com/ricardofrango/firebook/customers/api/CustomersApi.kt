@@ -92,6 +92,16 @@ data class InstallationSummaryResponse(
     val zone: String? = null,
 )
 
+/** An installation found by `GET /installations?query=`, with its customer: a destination for a transfer. */
+@Serializable
+data class InstallationOptionResponse(
+    val id: String,
+    val name: String,
+    val customerId: String,
+    val customerName: String,
+    val address: AddressDto,
+)
+
 /** A customer with everything about it, returned by `GET`, `POST`, and `PUT /customers`. */
 @Serializable
 data class CustomerResponse(

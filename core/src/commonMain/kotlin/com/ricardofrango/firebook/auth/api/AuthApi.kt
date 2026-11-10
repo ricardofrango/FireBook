@@ -103,4 +103,25 @@ object ErrorCodes {
 
     /** A text field is longer than allowed. */
     const val TEXT_TOO_LONG = "text_too_long"
+
+    // Extinguishers
+    const val INVALID_EXTINGUISHER_NUMBER = "invalid_extinguisher_number"
+    const val EXTINGUISHER_NUMBER_IN_USE = "extinguisher_number_in_use"
+    const val SERIAL_NUMBER_IN_USE = "serial_number_in_use"
+    const val MISSING_AGENT_DESCRIPTION = "missing_agent_description"
+
+    /** A number (capacity, pressure, weight) is out of range, or a capacity has no unit. */
+    const val INVALID_MEASURE = "invalid_measure"
+
+    /** A date is in the future, or not a date. */
+    const val INVALID_DATE = "invalid_date"
+
+    /** The last hydraulic test or charge is before the manufacturing date. */
+    const val DATE_BEFORE_MANUFACTURE = "date_before_manufacture"
+    const val MISSING_REASON = "missing_reason"
+
+    /** The registry change does not apply to the extinguisher's status (for example reactivating a scrapped one). */
+    const val INVALID_STATUS_CHANGE = "invalid_status_change"
+    const val INVALID_REPLACEMENT = "invalid_replacement"
+    const val INVALID_DESTINATION = "invalid_destination"
 }

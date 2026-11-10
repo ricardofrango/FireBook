@@ -790,7 +790,7 @@ O MVP será aceite quando for possível:
 10. ERP a integrar e campos de correspondência. Decidido: não há importação inicial; clientes e instalações são introduzidos manualmente no arranque. Uma integração futura com o ERP da empresa (número de cliente, nome, NIF, morada e outros dados) tem de ser possível, e a arquitetura deve facilitá-la (o ERP e os campos ainda estão por definir);
 11. Regras finais das checklists por tipo/capacidade de extintor;
 12. Catálogo de critérios de rejeição validado com base na edição aplicável da NP 4413;
-13. Regras exatas que determinam carregamento, prova hidráulica e previsão de extintor novo;
+13. Regras exatas que determinam carregamento, prova hidráulica e previsão de extintor novo. Até ser decidido (a confirmar), a aplicação usa valores provisórios configuráveis: prova hidráulica a cada 10 anos desde a última ou o fabrico, carregamento a cada 5 anos desde o último, a entrada em serviço ou o fabrico, e aviso 90 dias antes;
 14. Prazos e documentos a controlar no painel de conformidade;
 15. Eventos que geram notificações push;
 16. Canal de recuperação da palavra-passe (email ou SMS), dependendo do ponto 9;
@@ -799,7 +799,8 @@ O MVP será aceite quando for possível:
 19. Número de cliente. Decidido: é gerado pelo ERP da empresa e introduzido manualmente na aplicação;
 20. O que significa um cliente "bloqueado". Decidido: por exemplo, uma fatura por pagar; a manutenção mantém-se agendada e visível, a aplicação assinala o cliente, e a manutenção não é feita até a fatura ser paga;
 21. Consentimentos e preferências de envio. Decidido: consentimento para utilizar os dados pessoais apenas na aplicação e para receber relatórios por email, assinado pelo cliente no local, separadamente do relatório; e um email de lembrete um mês antes da manutenção agendada;
-22. Se devem ser aceites números de contribuinte estrangeiros. Decidido: para já, apenas NIF português, validado pelo dígito de controlo; números estrangeiros poderão ser acrescentados mais tarde.
+22. Se devem ser aceites números de contribuinte estrangeiros. Decidido: para já, apenas NIF português, validado pelo dígito de controlo; números estrangeiros poderão ser acrescentados mais tarde;
+23. Regras do cadastro de extintores (secção 4.4). Valores em uso, a confirmar: apenas o Administrador e o Técnico Coordenador registam e alteram extintores, os restantes perfis consultam; o número de identificação visível é único entre os extintores em serviço de uma instalação e o número de série é único em todos; os tipos são uma lista fixa (pó ABC, pó BC, CO₂, água, água com aditivo, espuma, outro com descrição); um extintor pode ser transferido para qualquer instalação ativa; continua em aberto se os técnicos podem registar extintores no local e se os códigos QR são etiquetas pré-impressas ou geradas pela aplicação.
 
 ## 22. Documento de referência
 

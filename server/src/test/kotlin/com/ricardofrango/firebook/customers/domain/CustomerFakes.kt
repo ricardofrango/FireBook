@@ -37,9 +37,18 @@ class InMemoryCustomerRepository : CustomerRepository {
 
 class InMemoryInstallationRepository : InstallationRepository {
     val installations = mutableMapOf<UUID, Installation>()
+    var customers: InMemoryCustomerRepository? = null
 
     override fun findById(id: UUID) = installations[id]
     override fun findByCustomer(customerId: UUID) = installations.values.filter { it.customerId == customerId }.sortedBy { it.name.lowercase() }
+    override fun searchActive(query: String, limit: Int) = installations.values
+        .filter { it.status == InstallationStatus.ACTIVE }
+        .filter { i ->
+            val customer = customers?.findById(i.customerId)
+            listOfNotNull(i.name, customer?.name, customer?.number).any { it.contains(query, ignoreCase = true) }
+        }
+        .sortedWith(compareBy({ customers?.findById(it.customerId)?.name?.lowercase() }, { it.name.lowercase() }))
+        .take(limit)
     override fun create(installation: Installation) {
         installations[installation.id] = installation
     }

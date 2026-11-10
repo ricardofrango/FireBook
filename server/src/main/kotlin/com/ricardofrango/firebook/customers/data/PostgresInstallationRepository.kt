@@ -9,8 +9,12 @@ import com.ricardofrango.firebook.customers.domain.InstallationRepository
 import com.ricardofrango.firebook.database.toUtc
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.JoinType
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -29,6 +33,23 @@ class PostgresInstallationRepository(private val database: Database) : Installat
         InstallationsTable.selectAll()
             .where { InstallationsTable.customerId eq customerId }
             .orderBy(InstallationsTable.name.lowerCase() to SortOrder.ASC)
+            .map { it.toInstallation() }
+    }
+
+    override fun searchActive(query: String, limit: Int): List<Installation> = transaction(database) {
+        // The value is a bound parameter; % and _ typed by the user are matched literally
+        val pattern = "%" + query.lowercase().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        InstallationsTable.join(CustomersTable, JoinType.INNER, InstallationsTable.customerId, CustomersTable.id)
+            .selectAll()
+            .where {
+                (InstallationsTable.status eq InstallationStatus.ACTIVE.id) and (
+                    (InstallationsTable.name.lowerCase() like pattern) or
+                        (CustomersTable.name.lowerCase() like pattern) or
+                        (CustomersTable.number.lowerCase() like pattern)
+                    )
+            }
+            .orderBy(CustomersTable.name.lowerCase() to SortOrder.ASC, InstallationsTable.name.lowerCase() to SortOrder.ASC)
+            .limit(limit)
             .map { it.toInstallation() }
     }
 

@@ -161,6 +161,35 @@ See TECHNICAL.md, Customers and installations: `GET/POST /customers`, `GET/PUT /
 
 ---
 
+## Extinguisher Registry Flow
+
+### Overview
+Each extinguisher in an installation is registered with a permanent identity and history (REQUIREMENTS section 4.4), so maintenance can later be recorded against it. Technicians look extinguishers up.
+
+### Process Steps
+1. An administrator or coordinator opens an installation's extinguishers and adds one: identification and serial numbers, type and capacity, weights, dates, location, permanent notes
+2. The app checks the form and the server checks it again; a number in use in the installation or a serial number already registered is refused
+3. The details show when the hydraulic test and the charge are next due, flagged when due within the warning period or overdue
+4. Registry changes, from "Mais ações": remove temporarily (optional reason) and reactivate; replace by another extinguisher of the installation (both linked); transfer to another installation; scrap (reason required, final)
+5. Each change is recorded with who made it and when; nothing is deleted
+
+### Business Rules
+- Extinguishers are never deleted; scrapped and replaced ones stay in the installation's list, and transferred ones stay listed in the installation they left
+- Only extinguishers in service (active or removed) keep their identification number reserved in the installation
+- A scrapped extinguisher cannot be reactivated, transferred, or replaced
+- Who manages, uniqueness, types, transfer scope, and due date intervals are defaults to confirm with the client (decisions 13 and 23)
+
+### API
+See TECHNICAL.md, Extinguisher registry: `GET/POST /installations/{id}/extinguishers`, `GET/PUT /extinguishers/{id}`, `POST /extinguishers/{id}/remove|reactivate|scrap|replace|transfer`, `GET /installations?query=`.
+
+### Affected Use Cases
+- Backend: ListExtinguishersUseCase, GetExtinguisherUseCase, CreateExtinguisherUseCase, UpdateExtinguisherUseCase, ChangeExtinguisherStatusUseCase, SearchInstallationsUseCase
+
+### Storage/Database
+- Backend: `extinguishers`, `extinguisher_events` (migration V5)
+
+---
+
 ## Maintenance Visit Creation Flow
 
 ### Overview

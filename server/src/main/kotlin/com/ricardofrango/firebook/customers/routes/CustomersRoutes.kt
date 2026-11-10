@@ -14,6 +14,7 @@ import com.ricardofrango.firebook.customers.api.CustomerRefDto
 import com.ricardofrango.firebook.customers.api.CustomerRequest
 import com.ricardofrango.firebook.customers.api.CustomerResponse
 import com.ricardofrango.firebook.customers.api.CustomerSummaryResponse
+import com.ricardofrango.firebook.customers.api.InstallationOptionResponse
 import com.ricardofrango.firebook.customers.api.InstallationRequest
 import com.ricardofrango.firebook.customers.api.InstallationResponse
 import com.ricardofrango.firebook.customers.api.InstallationSummaryResponse
@@ -37,6 +38,7 @@ import com.ricardofrango.firebook.customers.domain.MainContact
 import com.ricardofrango.firebook.customers.domain.SaveCustomerResult
 import com.ricardofrango.firebook.customers.domain.SaveInstallationResult
 import com.ricardofrango.firebook.customers.domain.SearchCustomersUseCase
+import com.ricardofrango.firebook.customers.domain.SearchInstallationsUseCase
 import com.ricardofrango.firebook.customers.domain.UpdateCustomerUseCase
 import com.ricardofrango.firebook.customers.domain.UpdateInstallationUseCase
 import io.ktor.http.*
@@ -64,6 +66,7 @@ class CustomerUseCases(
     val createInstallation: CreateInstallationUseCase,
     val updateInstallation: UpdateInstallationUseCase,
     val listTechnicians: ListTechniciansUseCase,
+    val searchInstallations: SearchInstallationsUseCase,
 )
 
 /**
@@ -73,6 +76,7 @@ class CustomerUseCases(
  * - `POST /customers`, `PUT /customers/{id}`: create and edit;
  * - `POST /customers/{id}/installations`: add an installation;
  * - `GET /installations/{id}`, `PUT /installations/{id}`: see and edit an installation;
+ * - `GET /installations?query=`: active installations by name or customer, to choose a transfer destination;
  * - `GET /technicians`: the choices for an installation's usual technician.
  */
 fun Route.customersRoutes(useCases: CustomerUseCases, users: UserRepository) {
@@ -98,6 +102,17 @@ fun Route.customersRoutes(useCases: CustomerUseCases, users: UserRepository) {
                 val id = call.idParameter() ?: return@get call.respondNotFound()
                 val details = withContext(Dispatchers.IO) { useCases.get(id)?.toResponse(users) } ?: return@get call.respondNotFound()
                 call.respond(details)
+            }
+            get("/installations") {
+                val query = call.request.queryParameters["query"]
+                val found = withContext(Dispatchers.IO) { useCases.searchInstallations(query) }
+                call.respond(
+                    found.map { (installation, customer) ->
+                        InstallationOptionResponse(
+                            installation.id.toString(), installation.name, customer.id.toString(), customer.name, installation.address.toDto(),
+                        )
+                    },
+                )
             }
             get("/installations/{id}") {
                 val id = call.idParameter() ?: return@get call.respondNotFound()

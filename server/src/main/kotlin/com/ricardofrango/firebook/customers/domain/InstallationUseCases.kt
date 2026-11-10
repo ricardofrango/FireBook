@@ -47,6 +47,20 @@ class GetInstallationUseCase(private val installations: InstallationRepository, 
     }
 }
 
+/** Active installations matching [query], with their customers: the destinations of an extinguisher transfer. */
+class SearchInstallationsUseCase(private val installations: InstallationRepository, private val customers: CustomerRepository) {
+    operator fun invoke(query: String?): List<InstallationDetails> {
+        val text = query?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        return installations.searchActive(text, MAX_RESULTS).mapNotNull { installation ->
+            customers.findById(installation.customerId)?.let { InstallationDetails(installation, it) }
+        }
+    }
+
+    companion object {
+        const val MAX_RESULTS = 20
+    }
+}
+
 /** Result of creating or editing an installation. */
 sealed interface SaveInstallationResult {
     data class Saved(val installation: Installation) : SaveInstallationResult
