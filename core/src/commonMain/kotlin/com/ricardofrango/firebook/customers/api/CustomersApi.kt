@@ -86,6 +86,10 @@ data class InstallationSummaryResponse(
     val periodicity: MaintenancePeriodicity,
     val plannedMonth: Int?,
     val status: InstallationStatus,
+    val building: String? = null,
+    val block: String? = null,
+    val floor: String? = null,
+    val zone: String? = null,
 )
 
 /** A customer with everything about it, returned by `GET`, `POST`, and `PUT /customers`. */
@@ -133,12 +137,13 @@ data class InstallationRequest(
     val technicalNotes: String? = null,
 )
 
-/** The customer an installation belongs to. */
+/** The customer an installation belongs to. [status] shows when the customer is blocked (unpaid invoice). */
 @Serializable
 data class CustomerRefDto(
     val id: String,
     val number: String,
     val name: String,
+    val status: CustomerStatus = CustomerStatus.ACTIVE,
 )
 
 /** An installation with everything about it, returned by `GET`, `POST`, and `PUT` of installations. */

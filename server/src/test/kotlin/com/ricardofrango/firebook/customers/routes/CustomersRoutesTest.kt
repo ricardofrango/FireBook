@@ -156,7 +156,7 @@ class CustomersRoutesTest {
         val edited = client.put("/installations/${installation.id}") {
             bearerAuth(admin)
             contentType(ContentType.Application.Json)
-            setBody(InstallationRequest(name = "Armazém Norte", periodicity = MaintenancePeriodicity.SEMIANNUAL))
+            setBody(InstallationRequest(name = "Armazém Norte", floor = "0", zone = "Cargas", periodicity = MaintenancePeriodicity.SEMIANNUAL))
         }.body<InstallationResponse>()
         assertEquals("Armazém Norte", edited.name)
         assertNull(edited.usualTechnician)
@@ -164,6 +164,8 @@ class CustomersRoutesTest {
 
         val withInstallation = client.get("/customers/${customer.id}") { bearerAuth(admin) }.body<CustomerResponse>()
         assertEquals(listOf("Armazém Norte"), withInstallation.installations.map { it.name })
+        assertEquals(CustomerStatus.ACTIVE, edited.customer.status)
+        assertEquals("0" to "Cargas", withInstallation.installations.single().let { it.floor to it.zone })
         assertEquals(1, client.get("/customers") { bearerAuth(admin) }.body<CustomerPageResponse>().items.single().installationCount)
     }
 

@@ -267,12 +267,13 @@ private fun CustomerDetails.toResponse(users: UserRepository): CustomerResponse 
     )
 }
 
-private fun Installation.toSummary() = InstallationSummaryResponse(id.toString(), name, address.toDto(), periodicity, plannedMonth, status)
+private fun Installation.toSummary() =
+    InstallationSummaryResponse(id.toString(), name, address.toDto(), periodicity, plannedMonth, status, building, block, floor, zone)
 
 private fun InstallationDetails.toResponse(users: UserRepository): InstallationResponse = with(installation) {
     InstallationResponse(
         id = id.toString(),
-        customer = CustomerRefDto(customer.id.toString(), customer.number, customer.name),
+        customer = CustomerRefDto(customer.id.toString(), customer.number, customer.name, customer.status),
         name = name,
         address = address.toDto(),
         building = building,
