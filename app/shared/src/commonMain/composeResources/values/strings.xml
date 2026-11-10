@@ -313,7 +313,6 @@
     <string name="extinguisher_section_location">Localização</string>
     <string name="extinguisher_section_replacement">Substituição</string>
     <string name="extinguisher_section_notes">Observações permanentes</string>
-    <string name="extinguisher_section_qr">Código QR</string>
     <string name="extinguisher_section_photos">Fotografias</string>
     <string name="extinguisher_section_history">Histórico</string>
     <string name="extinguisher_section_transfer">Transferência</string>
@@ -332,8 +331,6 @@
     <string name="extinguisher_last_hydraulic_test">Última prova hidráulica</string>
     <string name="extinguisher_last_charge">Último carregamento</string>
     <string name="extinguisher_location_detail">Localização detalhada</string>
-    <string name="extinguisher_qr_none">Código QR por associar</string>
-    <string name="extinguisher_qr_later">Disponível numa fase seguinte.</string>
     <string name="extinguisher_photos_later">Foto do equipamento e foto do local — numa fase seguinte.</string>
     <string name="extinguisher_history_placeholder">As manutenções deste extintor vão aparecer aqui.</string>
     <string name="extinguisher_replaces">Substitui o extintor Nº %1$s</string>
