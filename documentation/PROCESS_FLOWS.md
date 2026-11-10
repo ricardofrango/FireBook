@@ -145,8 +145,8 @@ The office registers customers and their installations before maintenance can be
 
 ### Business Rules
 - Customers and installations are never deleted; they become inactive (or blocked, for customers)
-- The customer number is unique regardless of case (to confirm: typed or generated, decision 19)
-- A blocked customer cannot have new maintenance scheduled (decision 20; enforced when scheduling exists)
+- The customer number is the one the ERP assigned, typed by the office, unique regardless of case
+- A blocked customer (outstanding payment) keeps its maintenance scheduled and visible; the apps flag it on the customer and its installations, and the maintenance is not carried out until the invoice is paid
 - The usual technician must be an active coordinator or maintenance technician
 
 ### API

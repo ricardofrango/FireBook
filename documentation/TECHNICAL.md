@@ -977,7 +977,9 @@ Maintenance technicians only read (REQUIREMENTS section 3.3); writes answer `403
 - The customer number is typed by the office and unique regardless of case (decision 19 in REQUIREMENTS section 21);
 - Tax number (NIF): optional; when given, nine digits with a valid check digit (`400 invalid_tax_number`). Foreign numbers are not accepted yet (decision 22);
 - Postal codes are Portuguese, `0000-000` (`400 invalid_postal_code`); emails are lowercased and checked like user emails (`400 invalid_email`); each additional contact needs a name (`400 invalid_contact`);
-- Customer status: `active`, `inactive`, or `blocked` (decision 20: blocked will stop new maintenance from being scheduled). Consents: report by email and data processing (decision 21);
+- Customer status: `active`, `inactive`, or `blocked`. Blocked means an outstanding payment (decision 20): maintenance stays scheduled and visible, the apps show a notice on the customer and on each of its installations (`BlockedCustomerNotice`; installation responses carry the customer's status), and the technician tells the customer the maintenance waits for the payment;
+- Consents: report by email and data processing (decision 21). The office records them in the customer form for now. Once signatures exist (FEAT-004), the consent the customer signs on site is stored as its own record, separate from the report signature, and becomes the source of these values;
+- ERP: the customer number is the ERP's number (decision 19) and the key a future ERP integration (FEAT-006) matches on. The integration will be a separate adapter that calls the same use cases (`CreateCustomerUseCase`, `UpdateCustomerUseCase`) or a batch endpoint, so the domain and the apps do not depend on the ERP's format;
 - Installations: coordinates both or neither, in range (`400 invalid_coordinates`); planned month 1 to 12 (`400 invalid_month`); periodicity `annual` (default), `semiannual`, `quarterly`, or `monthly`; the usual technician must be an active coordinator or maintenance technician (`400 invalid_technician`), except that an installation keeps its current one after that user is deactivated;
 - Search treats `%`, `_`, and quotes as plain text; values are always bound parameters.
 
@@ -989,7 +991,7 @@ Maintenance technicians only read (REQUIREMENTS section 3.3); writes answer `403
 - Forms (`FormSheet`): full screen on phones, a side panel over the page behind on wide screens. The typed values live in the ViewModel. The apps check the same rules as the server (shared `isValidPortugueseTaxNumber` and `isValidPostalCode` in `core`). Coordinates are one field, "41.2352, -8.6204". Making a customer inactive or blocked asks for confirmation. A new customer opens its details after saving;
 - Lists and details reload quietly when shown again (`RefreshOnReturn`), so changes made in a form appear when going back;
 - Dates are shown as dd/mm/yyyy in Portuguese time (`formatDate`, without a date library);
-- Differences from the design: "Tipo de cliente" and "Nome comercial" are not in REQUIREMENTS section 4.2 and are left out; the customer number is typed (decision 19); "Última/Próxima manutenção" have no data until maintenance visits exist, so the planned month is shown instead.
+- Differences from the design: "Tipo de cliente" and "Nome comercial" are not in REQUIREMENTS section 4.2 and are left out; "Última/Próxima manutenção" have no data until maintenance visits exist, so the planned month is shown instead; the blocked notice is not in the design yet and follows the tertiary-container style of the blocked chip.
 
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.
