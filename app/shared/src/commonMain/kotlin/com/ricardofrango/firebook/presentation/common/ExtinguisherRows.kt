@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.ricardofrango.firebook.extinguishers.ExtinguisherStatus
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherSummary
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
+import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.extinguisher_number
 import firebook.app.shared.generated.resources.extinguishers_column_capacity
@@ -43,7 +48,7 @@ private val ExtinguisherSummary.showsDue get() = status == ExtinguisherStatus.AC
 @Composable
 fun ExtinguisherListRow(extinguisher: ExtinguisherSummary, onClick: () -> Unit, divider: Boolean = true) {
     Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     stringResource(Res.string.extinguisher_number, extinguisher.number),
@@ -60,6 +65,7 @@ fun ExtinguisherListRow(extinguisher: ExtinguisherSummary, onClick: () -> Unit, 
                 }
             }
             if (extinguisher.status != ExtinguisherStatus.ACTIVE) ExtinguisherStatusChip(extinguisher.status)
+            Chevron(Modifier.align(Alignment.CenterVertically))
         }
         if (divider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
@@ -91,6 +97,7 @@ fun ExtinguisherTableHeader(compact: Boolean) {
         HeaderCell(stringResource(Res.string.extinguishers_column_location), LOCATION_WEIGHT)
         if (!compact) HeaderCell(stringResource(Res.string.extinguishers_column_next_test), NEXT_TEST_WEIGHT)
         HeaderCell(stringResource(Res.string.extinguishers_column_status), STATUS_WEIGHT)
+        Spacer(Modifier.width(CHEVRON_SIZE))
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
@@ -123,6 +130,7 @@ fun ExtinguisherTableRow(extinguisher: ExtinguisherSummary, compact: Boolean, on
                 ExtinguisherStatusChip(extinguisher.status)
                 if (compact && extinguisher.showsDue) DueTags(extinguisher.nextHydraulicTest, extinguisher.nextCharge)
             }
+            Chevron()
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
@@ -137,6 +145,7 @@ fun ExtinguisherSkeletonTableRow() {
             SkeletonBlock(16.dp, Modifier.weight(LOCATION_WEIGHT))
             SkeletonBlock(16.dp, Modifier.weight(NEXT_TEST_WEIGHT))
             Box(modifier = Modifier.weight(STATUS_WEIGHT)) { SkeletonBlock(24.dp, Modifier.fillMaxWidth(0.6f)) }
+            Spacer(Modifier.width(CHEVRON_SIZE))
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
@@ -152,6 +161,12 @@ fun ExtinguisherSkeletonListRow() {
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
+}
+
+/** ">" at the end of a row that opens the extinguisher. */
+@Composable
+private fun Chevron(modifier: Modifier = Modifier) {
+    Icon(FireBookIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.size(CHEVRON_SIZE))
 }
 
 @Composable
@@ -181,3 +196,4 @@ private const val CAPACITY_WEIGHT = 0.9f
 private const val LOCATION_WEIGHT = 2.2f
 private const val NEXT_TEST_WEIGHT = 1.7f
 private const val STATUS_WEIGHT = 1.5f
+private val CHEVRON_SIZE = 20.dp

@@ -45,7 +45,7 @@ import firebook.app.shared.generated.resources.extinguisher_form_agent
 import firebook.app.shared.generated.resources.extinguisher_form_agent_description
 import firebook.app.shared.generated.resources.extinguisher_form_agent_description_hint
 import firebook.app.shared.generated.resources.extinguisher_form_brand_hint
-import firebook.app.shared.generated.resources.extinguisher_form_choose_date
+import firebook.app.shared.generated.resources.extinguisher_form_clear_date
 import firebook.app.shared.generated.resources.extinguisher_form_date_hint
 import firebook.app.shared.generated.resources.extinguisher_form_edit_title
 import firebook.app.shared.generated.resources.extinguisher_form_error_agent_description
@@ -267,7 +267,7 @@ private fun Date(value: String, onValueChange: (String) -> Unit, label: StringRe
         onValueChange = onValueChange,
         label = stringResource(label),
         placeholder = stringResource(Res.string.extinguisher_form_date_hint),
-        chooseDescription = stringResource(Res.string.extinguisher_form_choose_date) + " — " + stringResource(label),
+        clearDescription = stringResource(Res.string.extinguisher_form_clear_date),
         confirmText = stringResource(Res.string.action_ok),
         dismissText = stringResource(Res.string.action_cancel),
         enabled = enabled,

@@ -401,8 +401,8 @@
     <string name="extinguisher_form_nominal_charge">Carga nominal (kg)</string>
     <string name="extinguisher_form_expected_weight">Peso esperado (kg) · opcional</string>
     <string name="extinguisher_form_location_hint">Ex.: à esquerda da porta de saída</string>
-    <string name="extinguisher_form_date_hint">dd/mm/aaaa</string>
-    <string name="extinguisher_form_choose_date">Escolher data</string>
+    <string name="extinguisher_form_date_hint">Escolher data</string>
+    <string name="extinguisher_form_clear_date">Limpar data</string>
     <string name="extinguisher_form_error_missing_number">Introduza o número de identificação.</string>
     <string name="extinguisher_form_error_number_in_use">Já existe um extintor com este número nesta instalação.</string>
     <string name="extinguisher_form_error_serial_in_use">Já existe um extintor com este número de série.</string>

@@ -6,15 +6,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -185,7 +187,8 @@ fun ExtinguishersContent(
                     shape = MaterialTheme.shapes.large,
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                    // Above the system navigation bar: this screen has no tab bar to keep it clear
+                    modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars).padding(20.dp),
                 )
             }
         }
@@ -280,9 +283,9 @@ private fun ColumnScope.Body(
                 ExtinguisherTableHeader(compact = false)
                 LazyColumn { items(uiState.extinguishers, key = { it.id }) { ExtinguisherTableRow(it, compact = false) { onOpen(it) } } }
             }
-            // Bottom padding keeps the last row clear of the "Novo extintor" button
-            else -> Card {
-                LazyColumn(contentPadding = PaddingValues(bottom = if (canEdit) 88.dp else 0.dp)) {
+            // Space below the card, not inside it, keeps the last row clear of the "Novo extintor" button
+            else -> Card(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = if (canEdit) 88.dp else 16.dp)) {
+                LazyColumn {
                     items(uiState.extinguishers, key = { it.id }) { ExtinguisherListRow(it, onClick = { onOpen(it) }, divider = it != uiState.extinguishers.last()) }
                 }
             }
@@ -291,11 +294,12 @@ private fun ColumnScope.Body(
 }
 
 @Composable
-private fun ColumnScope.Card(content: @Composable ColumnScope.() -> Unit) {
+private fun ColumnScope.Card(outer: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
             .weight(1f, fill = false)
+            .then(outer)
+            .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
             .padding(1.dp),

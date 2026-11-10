@@ -348,15 +348,8 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                     canManageExtinguishers = canManageExtinguishers,
                     onBack = { navController.popBackStack() },
                     onEdit = { viewModel.installation?.let { navController.navigate(InstallationFormRoute(it.customerId, id)) } },
-                    onOpenCustomer = { customerId ->
-                        // Back to the customer when coming from it, rather than opening it twice
-                        val previous = navController.previousBackStackEntry
-                        if (previous?.destination?.hasRoute<CustomerRoute>() == true && previous.toRoute<CustomerRoute>().id == customerId) {
-                            navController.popBackStack()
-                        } else {
-                            navController.navigate(CustomerRoute(customerId))
-                        }
-                    },
+                    // Opens a new screen even when coming from that customer, so "back" retraces every step
+                    onOpenCustomer = { navController.navigate(CustomerRoute(it)) },
                     onOpenExtinguishers = { navController.navigate(ExtinguishersRoute(id)) },
                     onOpenExtinguisher = { navController.navigate(ExtinguisherRoute(it)) },
                     onCreateExtinguisher = { navController.navigate(ExtinguisherFormRoute(id)) },
@@ -413,15 +406,7 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                     canEdit = canManageExtinguishers,
                     onBack = { navController.popBackStack() },
                     onEdit = { viewModel.extinguisher?.let { navController.navigate(ExtinguisherFormRoute(it.installation.id, id)) } },
-                    onOpenInstallation = { installationId ->
-                        // Back to the installation when coming from it, rather than opening it twice
-                        val previous = navController.previousBackStackEntry
-                        if (previous?.destination?.hasRoute<InstallationRoute>() == true && previous.toRoute<InstallationRoute>().id == installationId) {
-                            navController.popBackStack()
-                        } else {
-                            navController.navigate(InstallationRoute(installationId))
-                        }
-                    },
+                    onOpenInstallation = { navController.navigate(InstallationRoute(it)) },
                     onOpenExtinguisher = { navController.navigate(ExtinguisherRoute(it)) },
                     onCreateReplacement = {
                         viewModel.extinguisher?.let { navController.navigate(ExtinguisherFormRoute(it.installation.id, replacesId = id)) }
