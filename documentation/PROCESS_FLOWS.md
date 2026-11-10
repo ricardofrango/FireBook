@@ -194,7 +194,7 @@ See TECHNICAL.md, Extinguisher registry: `GET/POST /installations/{id}/extinguis
 ## Maintenance Visit Creation Flow
 
 ### Overview
-Technician creates a new maintenance visit for fire safety equipment (extinguishers). This flow includes QR code scanning, initial inspection data, and visit documentation.
+Technician creates a new maintenance visit for fire safety equipment (extinguishers). This flow includes finding the equipment by customer number and extinguisher number (there are no QR codes, REQUIREMENTS decision 24), initial inspection data, and visit documentation.
 
 ### Sequence Diagram
 ```
@@ -203,9 +203,9 @@ Technician creates a new maintenance visit for fire safety equipment (extinguish
 │ (Mobile App) │             │ UseCase         │          │              │
 └──────┬───────┘             └────────┬────────┘          └──────┬───────┘
        │                              │                          │
-       │─ Scan QR Code ──────────────>│                          │
+       │─ Customer & Extinguisher Nº ─>│                          │
        │                              │                          │
-       │<──── Extract Equipment ID ───│                          │
+       │<──── Equipment Found ────────│                          │
        │                              │                          │
        │─ Enter Inspection Data ─────>│                          │
        │ (condition, tests, etc)      │                          │
@@ -221,9 +221,9 @@ Technician creates a new maintenance visit for fire safety equipment (extinguish
 
 ### Process Steps
 1. Technician opens "Create Visit" screen
-2. Scans QR code on equipment (uses device camera)
-3. App extracts equipment ID from QR code
-4. System validates equipment ID exists and belongs to assigned location
+2. Finds the customer by its number and opens the installation
+3. Picks the extinguisher by the number on it (or its serial number)
+4. System checks the extinguisher is active and belongs to that installation
 5. Technician enters inspection data:
    - Equipment condition (Good, Fair, Poor, Unusable)
    - Test results (Pass, Fail)
@@ -236,7 +236,7 @@ Technician creates a new maintenance visit for fire safety equipment (extinguish
 10. App confirms successful sync to technician
 
 ### Business Rules
-- QR code must be valid and match active equipment
+- The extinguisher must be active in the installation being visited
 - Equipment must be assigned to technician's current location
 - At least one test result required per visit
 - Photos optional but recommended
@@ -247,13 +247,13 @@ Technician creates a new maintenance visit for fire safety equipment (extinguish
 
 ### Related Entities
 - MaintenanceVisit (id, equipment_id, technician_id, location_id, created_at, inspection_data)
-- Equipment (id, qr_code, serial_number, equipment_type, location_id, last_visit)
+- Equipment (id, number, serial_number, equipment_type, location_id, last_visit)
 - InspectionData (condition, test_results, pressure_reading, notes, photos)
 - Photo (id, visit_id, image_path, timestamp)
 
 ### Affected Use Cases
 - CreateMaintenanceVisitUseCase
-- ScanQRCodeUseCase
+- FindExtinguisherUseCase
 - ValidateEquipmentUseCase
 - SyncVisitToBackendUseCase
 

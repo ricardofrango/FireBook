@@ -105,8 +105,6 @@ import firebook.app.shared.generated.resources.extinguisher_nominal_charge
 import firebook.app.shared.generated.resources.extinguisher_number_label
 import firebook.app.shared.generated.resources.extinguisher_photos_later
 import firebook.app.shared.generated.resources.extinguisher_pressure
-import firebook.app.shared.generated.resources.extinguisher_qr_later
-import firebook.app.shared.generated.resources.extinguisher_qr_none
 import firebook.app.shared.generated.resources.extinguisher_reason
 import firebook.app.shared.generated.resources.extinguisher_registered_by
 import firebook.app.shared.generated.resources.extinguisher_registry_number
@@ -123,7 +121,6 @@ import firebook.app.shared.generated.resources.extinguisher_section_identificati
 import firebook.app.shared.generated.resources.extinguisher_section_location
 import firebook.app.shared.generated.resources.extinguisher_section_notes
 import firebook.app.shared.generated.resources.extinguisher_section_photos
-import firebook.app.shared.generated.resources.extinguisher_section_qr
 import firebook.app.shared.generated.resources.extinguisher_section_replacement
 import firebook.app.shared.generated.resources.extinguisher_section_transfer
 import firebook.app.shared.generated.resources.extinguisher_serial_number
@@ -531,10 +528,9 @@ private fun NotesSection(extinguisher: Extinguisher) {
     DetailSection(stringResource(Res.string.extinguisher_section_notes)) { DetailRow(null, notes, divider = false) }
 }
 
-/** QR code (MVP-004), photos (MVP-005), and history (maintenance visits): placeholders for later items. */
+/** Photos (MVP-005) and history (maintenance visits): placeholders for later items. */
 @Composable
 private fun LaterSections() {
-    DetailSection(stringResource(Res.string.extinguisher_section_qr)) { DetailRow(stringResource(Res.string.extinguisher_qr_none), stringResource(Res.string.extinguisher_qr_later), divider = false) }
     DetailSection(stringResource(Res.string.extinguisher_section_photos)) { Placeholder(stringResource(Res.string.extinguisher_photos_later)) }
     DetailSection(stringResource(Res.string.extinguisher_section_history)) { Placeholder(stringResource(Res.string.extinguisher_history_placeholder)) }
 }

@@ -54,7 +54,7 @@ The Coordinator Technician participates and performs maintenance together with t
 
 - Consult assigned interventions;
 - Access customer data and previous maintenance data;
-- Identify equipment manually or by QR Code;
+- Identify equipment by the customer number and the extinguisher's number (no QR codes, decision 24);
 - Execute checklists, record results, materials, photographs, and observations;
 - Sign the intervention;
 - Collect customer signature;
@@ -149,7 +149,7 @@ Each extinguisher must maintain permanent identity and own history.
 - Internal UUID identifier;
 - Visible identification number;
 - Registry number;
-- Unique QR Code;
+- ~~Unique QR Code~~ (not used, decision 24);
 - Serial number;
 - Brand/manufacturer;
 - Extinguisher type/extinguishing agent;
@@ -280,10 +280,10 @@ Each intervention must preserve the exact version of the rule set used. Updating
 
 ### 7.2 Equipment identification
 
-- QR Code reading;
+- ~~QR Code reading~~ (not used, decision 24): the technician finds the customer by its number and the extinguisher by its number;
 - Search by identification number, registry, or serial;
 - Inclusion of new extinguisher on-site;
-- Duplicate QR Code detection;
+- ~~Duplicate QR Code detection~~ (not used, decision 24);
 - Alert if equipment belongs to another installation;
 - Possibility to replace an extinguisher while maintaining the relationship between both.
 
@@ -569,7 +569,7 @@ Search by:
 - Customer number;
 - Address or city;
 - Identification/registry number;
-- Serial number or QR Code;
+- Serial number;
 - Report number;
 - Technician;
 - Date or date range.
@@ -606,7 +606,7 @@ Warning periods should be configurable, with initial values of 90, 60, and 30 da
 - Dates cannot be later than intervention date, except for next maintenance;
 - Date of last hydraulic test and last charge must be consistent with history;
 - Capacity, pressure, and weight must respect unit and limits configured by type;
-- Registry, serial number, and QR must have configurable uniqueness rules;
+- Registry and serial number must have configurable uniqueness rules;
 - Rejected equipment requires reason;
 - Replaced part should allow associating article and quantity;
 - Signatures must preserve author, date/time, and link to document version;
@@ -657,7 +657,6 @@ All synchronizable entities must include at least `id`, `createdAt`, `createdBy`
 - Kotlinx Serialization;
 - SQLDelight or Room KMP for local database;
 - Dependency injection compatible with KMP;
-- QR Code scanner via native API of each platform;
 - Kotlin backend with Ktor or Spring Boot;
 - PostgreSQL on server;
 - Object storage for PDFs, photographs, and signatures;
@@ -680,7 +679,7 @@ The mobile application can generate a preview, but the official document should 
 - Authentication and session renewal;
 - Users and permissions;
 - Customers, contacts, and installations;
-- Equipment and QR Codes;
+- Equipment;
 - Plans, alerts, and work orders;
 - Offline package download;
 - Intervention submission/synchronization;
@@ -726,7 +725,7 @@ All write operations must accept idempotency keys to prevent duplicates during s
 The MVP will be accepted when it is possible to:
 
 1. Create a customer with one or more installations;
-2. Register extinguishers and generate/associate QR Codes;
+2. Register extinguishers;
 3. Define the annual maintenance month;
 4. View alerts and monthly listing;
 5. Create and assign an intervention;
@@ -753,7 +752,7 @@ The MVP will be accepted when it is possible to:
 
 - Users and permissions;
 - Customers, installations, and extinguisher registry;
-- QR Code;
+- ~~QR Code~~ (dropped, decision 24);
 - Schedule, alerts, and monthly listing;
 - Offline Android application;
 - Checklist and annual history;
@@ -800,7 +799,8 @@ The MVP will be accepted when it is possible to:
 20. What "blocked" means for a customer. Decided: for example an unpaid invoice; maintenance stays scheduled and visible, the application flags the customer, and maintenance is not carried out until the invoice is paid (section 4.2);
 21. Consents and sending preferences. Decided: consent to use personal data only within the application and to receive reports by email, signed by the customer on site, separately from the report (section 23.5); plus a reminder email one month before the scheduled maintenance (section 23.6);
 22. Whether foreign tax numbers must be accepted. Decided: for now only Portuguese tax numbers (NIF), checked with their check digit; foreign numbers may be added later;
-23. Extinguisher registry rules (section 4.4). Defaults in use, to confirm: only the Administrator and the Coordinator Technician register and change extinguishers, other profiles read; the visible identification number is unique among an installation's extinguishers in service and the serial number unique across all; the types are a fixed list (ABC powder, BC powder, CO₂, water, water with additive, foam, other with a description); an extinguisher can be transferred to any active installation; whether technicians may register an extinguisher on site, and whether QR codes are pre-printed stickers or labels generated by the application, are still open.
+23. Extinguisher registry rules (section 4.4). Defaults in use, to confirm: only the Administrator and the Coordinator Technician register and change extinguishers, other profiles read; the visible identification number is unique among an installation's extinguishers in service and the serial number unique across all; the types are a fixed list (ABC powder, BC powder, CO₂, water, water with additive, foam, other with a description); an extinguisher can be transferred to any active installation; whether technicians may register an extinguisher on site is still open;
+24. QR codes. Decided: the application does not use QR codes. Equipment is identified by the customer number and the extinguisher's visible number (sections 4.4 and 7.2).
 
 ## 22. Reference document
 

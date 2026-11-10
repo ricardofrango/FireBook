@@ -54,7 +54,7 @@ O Técnico Coordenador participa e efetua a manutenção em conjunto com o Técn
 
 - Consultar intervenções atribuídas;
 - Aceder aos dados do cliente e da manutenção anterior;
-- Identificar equipamentos manualmente ou por QR Code;
+- Identificar equipamentos pelo número de cliente e pelo número do extintor (sem códigos QR, decisão 24);
 - Executar checklists, registar resultados, materiais, fotografias e observações;
 - Assinar a intervenção;
 - Recolher assinatura do cliente;
@@ -149,7 +149,7 @@ Cada extintor deve conservar uma identidade permanente e histórico próprio.
 - ID interno UUID;
 - Número de identificação visível;
 - Número de cadastro;
-- Código QR único;
+- ~~Código QR único~~ (não usado, decisão 24);
 - Número de série;
 - Marca/fabricante;
 - Tipo de extintor/agente extintor;
@@ -280,10 +280,10 @@ Cada intervenção deve guardar a versão exata do conjunto de regras utilizado.
 
 ### 7.2 Identificação dos extintores
 
-- Leitura do QR Code;
+- ~~Leitura do QR Code~~ (não usado, decisão 24): o técnico encontra o cliente pelo número e o extintor pelo seu número;
 - Pesquisa por número de identificação, cadastro ou série;
 - Inclusão de novo extintor no local;
-- Deteção de QR duplicado;
+- ~~Deteção de QR duplicado~~ (não usado, decisão 24);
 - Aviso se o equipamento pertencer a outra instalação;
 - Possibilidade de substituir um extintor mantendo a relação entre ambos.
 
@@ -569,7 +569,7 @@ Pesquisar por:
 - Número de cliente;
 - Morada ou localidade;
 - Número de identificação/cadastro;
-- Número de série ou QR Code;
+- Número de série;
 - Número do relatório;
 - Técnico;
 - Data ou intervalo de datas.
@@ -606,7 +606,7 @@ Os prazos de aviso devem ser configuráveis, com valores iniciais de 90, 60 e 30
 - Datas não podem ser posteriores à data da intervenção, salvo próxima manutenção;
 - Data da última prova hidráulica e último carregamento devem ser coerentes com o histórico;
 - Capacidade, pressão e peso devem respeitar unidade e limites configurados por tipo;
-- Cadastro, número de série e QR devem ter regras de unicidade configuráveis;
+- Cadastro e número de série devem ter regras de unicidade configuráveis;
 - Equipamento rejeitado exige motivo;
 - Peça substituída deve permitir associar artigo e quantidade;
 - Assinaturas devem guardar autor, data/hora e vínculo à versão do documento;
@@ -657,7 +657,6 @@ Todas as entidades sincronizáveis devem incluir pelo menos `id`, `createdAt`, `
 - Kotlinx Serialization;
 - SQLDelight ou Room KMP para base local;
 - Injeção de dependências compatível com KMP;
-- Scanner QR pela API nativa de cada plataforma;
 - Backend Kotlin com Ktor ou Spring Boot;
 - PostgreSQL no servidor;
 - Armazenamento de objetos para PDFs, fotografias e assinaturas;
@@ -680,7 +679,7 @@ A aplicação móvel pode gerar uma pré-visualização, mas o documento oficial
 - Autenticação e renovação de sessão;
 - Utilizadores e permissões;
 - Clientes, contactos e instalações;
-- Equipamentos e QR Codes;
+- Equipamentos;
 - Planos, alertas e ordens de trabalho;
 - Download do pacote offline;
 - Submissão/sincronização de intervenções;
@@ -726,7 +725,7 @@ Todas as operações de escrita devem aceitar chaves de idempotência para evita
 O MVP será aceite quando for possível:
 
 1. Criar um cliente com uma ou mais instalações;
-2. Cadastrar extintores e gerar/associar QR Codes;
+2. Cadastrar extintores;
 3. Definir o mês anual de manutenção;
 4. Visualizar alertas e listagem mensal;
 5. Criar e atribuir uma intervenção;
@@ -753,7 +752,7 @@ O MVP será aceite quando for possível:
 
 - Utilizadores e permissões;
 - Clientes, instalações e cadastro de extintores;
-- QR Code;
+- ~~QR Code~~ (abandonado, decisão 24);
 - Agenda, alertas e listagem mensal;
 - Aplicação Android offline;
 - Checklist e histórico anual;
@@ -800,7 +799,8 @@ O MVP será aceite quando for possível:
 20. O que significa um cliente "bloqueado". Decidido: por exemplo, uma fatura por pagar; a manutenção mantém-se agendada e visível, a aplicação assinala o cliente, e a manutenção não é feita até a fatura ser paga;
 21. Consentimentos e preferências de envio. Decidido: consentimento para utilizar os dados pessoais apenas na aplicação e para receber relatórios por email, assinado pelo cliente no local, separadamente do relatório; e um email de lembrete um mês antes da manutenção agendada;
 22. Se devem ser aceites números de contribuinte estrangeiros. Decidido: para já, apenas NIF português, validado pelo dígito de controlo; números estrangeiros poderão ser acrescentados mais tarde;
-23. Regras do cadastro de extintores (secção 4.4). Valores em uso, a confirmar: apenas o Administrador e o Técnico Coordenador registam e alteram extintores, os restantes perfis consultam; o número de identificação visível é único entre os extintores em serviço de uma instalação e o número de série é único em todos; os tipos são uma lista fixa (pó ABC, pó BC, CO₂, água, água com aditivo, espuma, outro com descrição); um extintor pode ser transferido para qualquer instalação ativa; continua em aberto se os técnicos podem registar extintores no local e se os códigos QR são etiquetas pré-impressas ou geradas pela aplicação.
+23. Regras do cadastro de extintores (secção 4.4). Valores em uso, a confirmar: apenas o Administrador e o Técnico Coordenador registam e alteram extintores, os restantes perfis consultam; o número de identificação visível é único entre os extintores em serviço de uma instalação e o número de série é único em todos; os tipos são uma lista fixa (pó ABC, pó BC, CO₂, água, água com aditivo, espuma, outro com descrição); um extintor pode ser transferido para qualquer instalação ativa; continua em aberto se os técnicos podem registar extintores no local;
+24. Códigos QR. Decidido: a aplicação não usa códigos QR. Os equipamentos são identificados pelo número de cliente e pelo número visível do extintor (secções 4.4 e 7.2).
 
 ## 22. Documento de referência
 

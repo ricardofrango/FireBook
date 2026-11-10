@@ -91,9 +91,9 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: The client decided 19 to 21 (customer number from the ERP, blocked meaning outstanding payment, consents signed on site) and part of 10 (no initial import; future ERP integration in FEAT-006); signatures and the reminder email are FEAT-004 and FEAT-005. Decision 22: only Portuguese NIF for now. The design's "Tipo de cliente" and "Nome comercial" are not in the requirements and were left out; "Última/Próxima manutenção" come with maintenance visits. See TECHNICAL.md, Customers and installations.
 
 ### [MVP-003] Extinguisher registry
-**Status**: In Review ([#12](https://github.com/ricardofrango/FireBook/pull/12))
+**Status**: Completed (2026-11-10, [#12](https://github.com/ricardofrango/FireBook/pull/12))
 **Depends on**: MVP-002
-**Scope**: Third item of REQUIREMENTS section 20, Phase 1. Each extinguisher has a permanent identity and history in its installation (section 4.4): identification, characteristics, dates, location, and permanent notes. Administrators and coordinators register and edit them and change their registry status (remove temporarily, reactivate, replace, transfer, scrap); everyone else reads. The apps show when the hydraulic test and the charge are next due. Apps: the extinguisher list in the installation details, extinguisher details with "Mais ações", the status dialogs, and the form, on Android, iOS, and the web. QR codes are MVP-004 and photos MVP-005.
+**Scope**: Third item of REQUIREMENTS section 20, Phase 1. Each extinguisher has a permanent identity and history in its installation (section 4.4): identification, characteristics, dates, location, and permanent notes. Administrators and coordinators register and edit them and change their registry status (remove temporarily, reactivate, replace, transfer, scrap); everyone else reads. The apps show when the hydraulic test and the charge are next due. Apps: the extinguisher list in the installation details, extinguisher details with "Mais ações", the status dialogs, and the form, on Android, iOS, and the web. Photos are MVP-005. There are no QR codes (decision 24): extinguishers are identified by the customer number and their own number.
 **Done when**: The office can register, edit, and change the status of extinguishers on all three platforms, technicians can look them up, and use cases, repositories, routes, and ViewModels have tests.
 **Notes**: Server: migration V5, `GET/POST /installations/{id}/extinguishers`, `GET/PUT /extinguishers/{id}`, `POST /extinguishers/{id}/remove|reactivate|scrap|replace|transfer`, and `GET /installations?query=` for transfer destinations. Apps: the extinguisher screens from the Claude Design canvas on Android, iOS, and the web. Differences from the design: the details of a transferred extinguisher show its current status in the installation it moved to, with "Transferido para …" below (the old installation's list shows it as "Transferido"); after a replacement the details show both links instead of a separate "Substituição concluída" screen. The defaults in decision 23 (REQUIREMENTS section 21) and the due date intervals (decision 13) are to confirm with the client. See TECHNICAL.md, Extinguisher registry.
 
@@ -108,7 +108,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ## 🔴 Critical Issues
 
 ### [CRITICAL-001] QR Code Scanner Crashes on Low Light
-**Status**: Planned
+**Status**: Cancelled (2026-11-10): the application does not use QR codes (REQUIREMENTS section 21, decision 24)
 **Priority**: 🔴 Critical
 **Description**: Camera scanner crashes or freezes when light conditions are poor (<50 lux)
 **Impact**: Cannot scan equipment in basements or poorly lit areas
@@ -454,7 +454,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ---
 
 ### [FEAT-002] Equipment Barcode Printing
-**Status**: Planned
+**Status**: Cancelled (2026-11-10): the application does not use QR codes or barcodes (REQUIREMENTS section 21, decision 24)
 **Priority**: 🟢 Low
 **Description**: Generate printable barcodes for equipment for bulk creation
 **Impact**: Faster setup for new locations with multiple equipment
