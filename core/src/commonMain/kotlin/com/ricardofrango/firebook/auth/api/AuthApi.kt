@@ -90,4 +90,17 @@ object ErrorCodes {
     /** Administrators cannot change their own profile, deactivate themselves, or reset their own password. */
     const val OWN_ACCOUNT = "own_account"
     const val LAST_ADMINISTRATOR = "last_administrator"
+
+    // Customers and installations
+    const val CUSTOMER_NUMBER_IN_USE = "customer_number_in_use"
+    const val INVALID_CUSTOMER_NUMBER = "invalid_customer_number"
+    const val INVALID_TAX_NUMBER = "invalid_tax_number"
+    const val INVALID_POSTAL_CODE = "invalid_postal_code"
+    const val INVALID_CONTACT = "invalid_contact"
+    const val INVALID_COORDINATES = "invalid_coordinates"
+    const val INVALID_MONTH = "invalid_month"
+    const val INVALID_TECHNICIAN = "invalid_technician"
+
+    /** A text field is longer than allowed. */
+    const val TEXT_TOO_LONG = "text_too_long"
 }

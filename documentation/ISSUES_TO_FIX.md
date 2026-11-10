@@ -83,6 +83,13 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Done when**: An administrator can manage users from the apps on all three platforms, a new user can log in with the temporary password and must replace it, and use cases, routes, and ViewModels have tests.
 **Notes**: Server: `GET/POST /users`, `PUT /users/{id}`, `POST /users/{id}/reset-password`, `POST /auth/change-password`, migration V3. Apps: the screens from the Claude Design canvas on Android, iOS, and the web (see TECHNICAL.md, User management). The voluntary password change is a button on the home page until there is an account screen. Until FOUND-005, an administrator's password reset is how a user who forgot their password gets back in. Whatever decision 18 says about self sign-up, administrators keep this way to create accounts.
 
+### [MVP-002] Customers and installations
+**Status**: In Progress (server done; apps next)
+**Depends on**: MVP-001
+**Scope**: Second item of REQUIREMENTS section 20, Phase 1 (the extinguisher registry follows as its own item). Customers with billing address, contacts, status, and consents; their installations with location, access, maintenance month, and usual technician (sections 4.2 and 4.3). Administrators, coordinators, and administrative staff create and edit; maintenance technicians only view. Apps: "Clientes" in the navigation, customer list with search and status filter, customer details with installations, installation details, and the forms, on Android, iOS, and the web. Built online first; offline access comes with the offline sync item.
+**Done when**: The office can register and edit customers and installations on all three platforms, technicians can look them up, and use cases, repositories, routes, and ViewModels have tests.
+**Notes**: Decisions 19 to 22 in REQUIREMENTS section 21 (customer number, blocked status, consents, foreign tax numbers) are proposals to confirm with the client. See TECHNICAL.md, Customers and installations.
+
 ### [FOUND-009] Save login in the password manager
 **Status**: Planned
 **Depends on**: FOUND-003; the stg and prod web domains (for linking the apps to the website)

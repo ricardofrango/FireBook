@@ -795,7 +795,11 @@ O MVP será aceite quando for possível:
 15. Eventos que geram notificações push;
 16. Canal de recuperação da palavra-passe (email ou SMS), dependendo do ponto 9;
 17. Eventos e indicadores de analytics a medir na aplicação (Firebase Analytics);
-18. Se os utilizadores podem criar a sua própria conta no ecrã de início de sessão (o design mostra um botão "Criar conta") e, nesse caso, se um administrador tem de a aprovar e que perfil recebe; ou se apenas os administradores criam contas (secção 3.1).
+18. Se os utilizadores podem criar a sua própria conta no ecrã de início de sessão (o design mostra um botão "Criar conta") e, nesse caso, se um administrador tem de a aprovar e que perfil recebe; ou se apenas os administradores criam contas (secção 3.1);
+19. Número de cliente: introduzido pelos serviços (por exemplo, copiado do sistema atual ou do ERP) ou gerado pela aplicação. A primeira versão espera-o introduzido e único (a confirmar);
+20. O que significa um cliente "bloqueado". A primeira versão propõe que não seja possível agendar novas manutenções para um cliente bloqueado (a confirmar);
+21. Que consentimentos e preferências de envio registar por cliente. A primeira versão regista "receber relatórios por email" e "consentimento de tratamento de dados" (a confirmar);
+22. Se devem ser aceites números de contribuinte estrangeiros. A primeira versão aceita apenas NIF português, validado pelo dígito de controlo (a confirmar).
 
 ## 22. Documento de referência
 

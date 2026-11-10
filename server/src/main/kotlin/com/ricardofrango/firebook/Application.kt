@@ -19,6 +19,18 @@ import com.ricardofrango.firebook.auth.security.BcryptPasswordHasher
 import com.ricardofrango.firebook.auth.security.JwtService
 import com.ricardofrango.firebook.auth.security.SecurePasswordGenerator
 import com.ricardofrango.firebook.config.ServerConfig
+import com.ricardofrango.firebook.customers.data.PostgresCustomerRepository
+import com.ricardofrango.firebook.customers.data.PostgresInstallationRepository
+import com.ricardofrango.firebook.customers.domain.CreateCustomerUseCase
+import com.ricardofrango.firebook.customers.domain.CreateInstallationUseCase
+import com.ricardofrango.firebook.customers.domain.GetCustomerUseCase
+import com.ricardofrango.firebook.customers.domain.GetInstallationUseCase
+import com.ricardofrango.firebook.customers.domain.ListTechniciansUseCase
+import com.ricardofrango.firebook.customers.domain.SearchCustomersUseCase
+import com.ricardofrango.firebook.customers.domain.UpdateCustomerUseCase
+import com.ricardofrango.firebook.customers.domain.UpdateInstallationUseCase
+import com.ricardofrango.firebook.customers.routes.CustomerUseCases
+import com.ricardofrango.firebook.customers.routes.customersRoutes
 import com.ricardofrango.firebook.database.connectExposed
 import com.ricardofrango.firebook.database.createDataSource
 import com.ricardofrango.firebook.database.isReachable
@@ -114,6 +126,21 @@ fun Application.module() {
             logout = LogoutUseCase(sessions, clock),
             changePassword = ChangePasswordUseCase(users, sessions, passwordHasher, clock),
             users = users,
+        )
+        val customers = PostgresCustomerRepository(database)
+        val installations = PostgresInstallationRepository(database)
+        customersRoutes(
+            CustomerUseCases(
+                search = SearchCustomersUseCase(customers),
+                get = GetCustomerUseCase(customers, installations),
+                create = CreateCustomerUseCase(customers, clock),
+                update = UpdateCustomerUseCase(customers, clock),
+                getInstallation = GetInstallationUseCase(installations, customers),
+                createInstallation = CreateInstallationUseCase(installations, customers, users, clock),
+                updateInstallation = UpdateInstallationUseCase(installations, users, clock),
+                listTechnicians = ListTechniciansUseCase(users),
+            ),
+            users,
         )
         usersRoutes(
             listUsers = ListUsersUseCase(users),

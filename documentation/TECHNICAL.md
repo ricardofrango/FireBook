@@ -952,6 +952,37 @@ MVP-001, REQUIREMENTS sections 3.1 and 23.1. Server in `server/.../users` (use c
 - Change password: forced after a login with a temporary password (brand panel on wide screens, only "Terminar sessão"); voluntary from the "Alterar palavra-passe" button on the home page, because there is no account screen yet (the design reaches it from the account area);
 - The server stays the authority: the apps check the same rules first (required fields, email format, 12 characters, confirmation) so errors show without a round trip.
 
+### Customers and installations
+MVP-002, REQUIREMENTS sections 4.2 and 4.3. Server in `server/.../customers` (domain, data, routes); bodies and the status and periodicity enums in `core`, `customers/`.
+
+**Tables** (migration `V4__customers_and_installations.sql`): `customers`, `customer_contacts` (additional contacts, in order, replaced as a whole on each edit), and `installations`. Nothing is ever deleted: customers become inactive or blocked, installations inactive. Every row records who created and last changed it (`created_by`, `updated_by`).
+
+**Endpoints**
+
+| Endpoint | Profiles | Result |
+|----------|----------|--------|
+| `GET /customers?query=&status=&limit=&offset=` | All | `200` a page in name order (`limit` default 50, at most 200) with the total; `query` matches name, number, tax number, or billing city, ignoring case |
+| `GET /customers/{id}` | All | `200` the customer with additional contacts and installations; `404 not_found` |
+| `POST /customers` | Administrator, coordinator, administrative | `201` the customer; `400` (see below); `409 customer_number_in_use` |
+| `PUT /customers/{id}` | Administrator, coordinator, administrative | `200` the customer; `400`; `404`; `409 customer_number_in_use` |
+| `POST /customers/{id}/installations` | Administrator, coordinator, administrative | `201` the installation; `400`; `404` |
+| `GET /installations/{id}` | All | `200` the installation with its customer and usual technician; `404` |
+| `PUT /installations/{id}` | Administrator, coordinator, administrative | `200` the installation; `400`; `404` |
+| `GET /technicians` | All | `200` active coordinators and maintenance technicians, for an installation's usual technician |
+
+Maintenance technicians only read (REQUIREMENTS section 3.3); writes answer `403 forbidden`.
+
+**Rules**
+- Text is trimmed and blank optional fields are stored as empty. Name and number are required; most fields allow 200 characters, notes and access instructions 4000 (`400 text_too_long`);
+- The customer number is typed by the office and unique regardless of case (decision 19 in REQUIREMENTS section 21);
+- Tax number (NIF): optional; when given, nine digits with a valid check digit (`400 invalid_tax_number`). Foreign numbers are not accepted yet (decision 22);
+- Postal codes are Portuguese, `0000-000` (`400 invalid_postal_code`); emails are lowercased and checked like user emails (`400 invalid_email`); each additional contact needs a name (`400 invalid_contact`);
+- Customer status: `active`, `inactive`, or `blocked` (decision 20: blocked will stop new maintenance from being scheduled). Consents: report by email and data processing (decision 21);
+- Installations: coordinates both or neither, in range (`400 invalid_coordinates`); planned month 1 to 12 (`400 invalid_month`); periodicity `annual` (default), `semiannual`, `quarterly`, or `monthly`; the usual technician must be an active coordinator or maintenance technician (`400 invalid_technician`), except that an installation keeps its current one after that user is deactivated;
+- Search treats `%`, `_`, and quotes as plain text; values are always bound parameters.
+
+**Apps**: built from the Claude Design screens ("Clientes", customer and installation details and forms) in the apps part of MVP-002.
+
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.
 
