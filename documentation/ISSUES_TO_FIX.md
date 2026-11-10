@@ -91,7 +91,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: The client decided 19 to 21 (customer number from the ERP, blocked meaning outstanding payment, consents signed on site) and part of 10 (no initial import; future ERP integration in FEAT-006); signatures and the reminder email are FEAT-004 and FEAT-005. Decision 22: only Portuguese NIF for now. The design's "Tipo de cliente" and "Nome comercial" are not in the requirements and were left out; "Última/Próxima manutenção" come with maintenance visits. See TECHNICAL.md, Customers and installations.
 
 ### [MVP-003] Extinguisher registry
-**Status**: In Review
+**Status**: In Review ([#12](https://github.com/ricardofrango/FireBook/pull/12))
 **Depends on**: MVP-002
 **Scope**: Third item of REQUIREMENTS section 20, Phase 1. Each extinguisher has a permanent identity and history in its installation (section 4.4): identification, characteristics, dates, location, and permanent notes. Administrators and coordinators register and edit them and change their registry status (remove temporarily, reactivate, replace, transfer, scrap); everyone else reads. The apps show when the hydraulic test and the charge are next due. Apps: the extinguisher list in the installation details, extinguisher details with "Mais ações", the status dialogs, and the form, on Android, iOS, and the web. QR codes are MVP-004 and photos MVP-005.
 **Done when**: The office can register, edit, and change the status of extinguishers on all three platforms, technicians can look them up, and use cases, repositories, routes, and ViewModels have tests.
