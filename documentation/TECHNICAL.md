@@ -975,7 +975,7 @@ Maintenance technicians only read (REQUIREMENTS section 3.3); writes answer `403
 **Rules**
 - Text is trimmed and blank optional fields are stored as empty. Name and number are required; most fields allow 200 characters, notes and access instructions 4000 (`400 text_too_long`);
 - The customer number is typed by the office and unique regardless of case (decision 19 in REQUIREMENTS section 21);
-- Tax number (NIF): optional; when given, nine digits with a valid check digit (`400 invalid_tax_number`). Foreign numbers are not accepted yet (decision 22);
+- Tax number (NIF): optional; when given, nine digits with a valid check digit (`400 invalid_tax_number`). Only Portuguese numbers for now (decision 22). Foreign numbers, if needed later, would be accepted with a country prefix and a basic format check, keeping the NIF check for Portuguese ones;
 - Postal codes are Portuguese, `0000-000` (`400 invalid_postal_code`); emails are lowercased and checked like user emails (`400 invalid_email`); each additional contact needs a name (`400 invalid_contact`);
 - Customer status: `active`, `inactive`, or `blocked`. Blocked means an outstanding payment (decision 20): maintenance stays scheduled and visible, the apps show a notice on the customer and on each of its installations (`BlockedCustomerNotice`; installation responses carry the customer's status), and the technician tells the customer the maintenance waits for the payment;
 - Consents: report by email and data processing (decision 21). The office records them in the customer form for now. Once signatures exist (FEAT-004), the consent the customer signs on site is stored as its own record, separate from the report signature, and becomes the source of these values;

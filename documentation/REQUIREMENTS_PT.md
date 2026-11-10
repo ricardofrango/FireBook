@@ -799,7 +799,7 @@ O MVP será aceite quando for possível:
 19. Número de cliente. Decidido: é gerado pelo ERP da empresa e introduzido manualmente na aplicação;
 20. O que significa um cliente "bloqueado". Decidido: por exemplo, uma fatura por pagar; a manutenção mantém-se agendada e visível, a aplicação assinala o cliente, e a manutenção não é feita até a fatura ser paga;
 21. Consentimentos e preferências de envio. Decidido: consentimento para utilizar os dados pessoais apenas na aplicação e para receber relatórios por email, assinado pelo cliente no local, separadamente do relatório; e um email de lembrete um mês antes da manutenção agendada;
-22. Se devem ser aceites números de contribuinte estrangeiros. A primeira versão aceita apenas NIF português, validado pelo dígito de controlo (a confirmar).
+22. Se devem ser aceites números de contribuinte estrangeiros. Decidido: para já, apenas NIF português, validado pelo dígito de controlo; números estrangeiros poderão ser acrescentados mais tarde.
 
 ## 22. Documento de referência
 
