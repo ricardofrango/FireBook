@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -119,9 +117,12 @@ fun NavigationRow(title: String, lines: List<String>, onClick: () -> Unit, divid
     if (divider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
-/** Top bar of a details screen on phones: back arrow and the title, cut with "…" when long. */
+/**
+ * Top bar of a details screen on phones: back arrow, the title (cut with "…" when long), and [actions] on the
+ * right, such as [EditIconButton].
+ */
 @Composable
-fun DetailsTopBar(title: String, backDescription: String, onBack: () -> Unit) {
+fun DetailsTopBar(title: String, backDescription: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
     Row(modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(FireBookIcons.Back, contentDescription = backDescription) }
         Text(
@@ -132,6 +133,15 @@ fun DetailsTopBar(title: String, backDescription: String, onBack: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
+        actions()
+    }
+}
+
+/** Edit, as a pencil at the top right (Material guidelines); [description] says what it edits, for screen readers. */
+@Composable
+fun EditIconButton(description: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(FireBookIcons.Edit, contentDescription = description, tint = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -141,21 +151,6 @@ fun BackLink(text: String, onClick: () -> Unit) {
     TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
         Icon(FireBookIcons.Back, contentDescription = null, modifier = Modifier.size(20.dp))
         Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
-    }
-}
-
-/** The main action of a details screen on phones, fixed at the bottom. */
-@Composable
-fun BottomActionBar(content: @Composable () -> Unit) {
-    Column {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
-        ) { content() }
     }
 }
 

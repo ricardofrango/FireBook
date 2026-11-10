@@ -72,6 +72,29 @@ object FireBookIcons {
         stroke = "M15 7a4 4 0 1 1-3.5 6L5 19v-3h2v-2h2l2.5-2.5A4 4 0 0 1 15 7z",
     )
 
+    /** Two bars, for "Retirado temporariamente". */
+    val Pause: ImageVector = icon("Pause", stroke = "M9 6v12M15 6v12")
+
+    /** Two arrows in opposite directions, for "Substituído". */
+    val Swap: ImageVector = icon("Swap", stroke = "M7 7h11l-3-3M17 17H6l3 3")
+
+    /** Arrow to the right, for "Transferido" and links to another place. */
+    val ArrowRight: ImageVector = icon("ArrowRight", stroke = "M4 12h14M14 6l6 6-6 6")
+
+    /** Triangle with an exclamation mark, for something due soon. */
+    val Warning: ImageVector = icon("Warning", stroke = "M12 4l9 16H3zM12 10v4M12 17v.5")
+
+    /** Circle with a cross, for something overdue. */
+    val Overdue: ImageVector = icon("Overdue", stroke = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M9 9l6 6M15 9l-6 6")
+
+    val Calendar: ImageVector = icon("Calendar", stroke = "M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4")
+
+    /** An extinguisher, for empty lists. */
+    val Extinguisher: ImageVector = icon("Extinguisher", stroke = "M9 4h6v3H9zM7 7h10v13H7z")
+
+    /** Three dots, for "Mais ações". */
+    val More: ImageVector = icon("More", stroke = "M5 12h.01M12 12h.01M19 12h.01")
+
     private fun icon(name: String, filled: String? = null, stroke: String? = null) =
         ImageVector.Builder(name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .apply {

@@ -19,6 +19,11 @@ import com.ricardofrango.firebook.presentation.main.NavTransitions
 import com.ricardofrango.firebook.presentation.main.TabScreen
 import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import androidx.navigation.NavBackStackEntry
+import com.ricardofrango.firebook.presentation.extinguisher.ExtinguisherDetailsScreen
+import com.ricardofrango.firebook.presentation.extinguisher.ExtinguisherDetailsViewModel
+import com.ricardofrango.firebook.presentation.extinguisherform.ExtinguisherFormScreen
+import com.ricardofrango.firebook.presentation.extinguishers.ExtinguishersScreen
+import com.ricardofrango.firebook.presentation.extinguishers.ExtinguishersViewModel
 import com.ricardofrango.firebook.presentation.userform.UserFormScreen
 import com.ricardofrango.firebook.presentation.users.UsersScreen
 import com.ricardofrango.firebook.presentation.users.UsersViewModel
@@ -116,6 +121,19 @@ private data class InstallationRoute(val id: String)
 @Serializable
 private data class InstallationFormRoute(val customerId: String, val installationId: String? = null)
 
+@Serializable
+private data class ExtinguishersRoute(val installationId: String)
+
+@Serializable
+private data class ExtinguisherRoute(val id: String)
+
+/**
+ * New extinguisher in [installationId] when [extinguisherId] is null (opened from the list, the installation, or
+ * "Substituir", which passes [replacesId]); otherwise edits it (opened from its details).
+ */
+@Serializable
+private data class ExtinguisherFormRoute(val installationId: String, val extinguisherId: String? = null, val replacesId: String? = null)
+
 /**
  * Root of the app on Android, iOS, and the web. Platform entry points call [initKoin] first.
  *
@@ -145,7 +163,11 @@ fun App() {
                         // Not keyed on the state: learning that the user is an administrator only adds a menu
                         is AppUiState.SignedIn -> key(AppUiState.SignedIn::class) {
                             WithOwnViewModels {
-                                SignedInNavigation(isAdministrator = state.isAdministrator, canManageCustomers = state.canManageCustomers)
+                                SignedInNavigation(
+                                    isAdministrator = state.isAdministrator,
+                                    canManageCustomers = state.canManageCustomers,
+                                    canManageExtinguishers = state.canManageExtinguishers,
+                                )
                             }
                         }
                     }
@@ -184,7 +206,7 @@ private fun SignedOutNavigation() {
 
 /** The signed-in app: home, "Clientes", and "Utilizadores" for administrators, inside the navigation shell. */
 @Composable
-private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boolean) {
+private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boolean, canManageExtinguishers: Boolean) {
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
@@ -323,17 +345,14 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                 InstallationDetailsScreen(
                     viewModel = viewModel,
                     canEdit = canManageCustomers,
+                    canManageExtinguishers = canManageExtinguishers,
                     onBack = { navController.popBackStack() },
                     onEdit = { viewModel.installation?.let { navController.navigate(InstallationFormRoute(it.customerId, id)) } },
-                    onOpenCustomer = { customerId ->
-                        // Back to the customer when coming from it, rather than opening it twice
-                        val previous = navController.previousBackStackEntry
-                        if (previous?.destination?.hasRoute<CustomerRoute>() == true && previous.toRoute<CustomerRoute>().id == customerId) {
-                            navController.popBackStack()
-                        } else {
-                            navController.navigate(CustomerRoute(customerId))
-                        }
-                    },
+                    // Opens a new screen even when coming from that customer, so "back" retraces every step
+                    onOpenCustomer = { navController.navigate(CustomerRoute(it)) },
+                    onOpenExtinguishers = { navController.navigate(ExtinguishersRoute(id)) },
+                    onOpenExtinguisher = { navController.navigate(ExtinguisherRoute(it)) },
+                    onCreateExtinguisher = { navController.navigate(ExtinguisherFormRoute(id)) },
                 )
             }
             composable<InstallationFormRoute> { formEntry ->
@@ -364,9 +383,82 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                             editing = editing,
                             onClose = { navController.popBackStack() },
                             onSaved = { installationViewModel.refresh(quietly = true) },
-                            background = { InstallationDetailsScreen(installationViewModel, canManageCustomers, {}, {}, {}) },
+                            background = { InstallationDetailsScreen(installationViewModel, canManageCustomers, canManageExtinguishers, {}, {}, {}, {}, {}, {}) },
                         )
                     }
+                }
+            }
+            composable<ExtinguishersRoute> { listEntry ->
+                val installationId = listEntry.toRoute<ExtinguishersRoute>().installationId
+                ExtinguishersScreen(
+                    viewModel = koinViewModel { parametersOf(installationId) },
+                    canEdit = canManageExtinguishers,
+                    onBack = { navController.popBackStack() },
+                    onOpen = { navController.navigate(ExtinguisherRoute(it.id)) },
+                    onCreate = { navController.navigate(ExtinguisherFormRoute(installationId)) },
+                )
+            }
+            composable<ExtinguisherRoute> { extinguisherEntry ->
+                val id = extinguisherEntry.toRoute<ExtinguisherRoute>().id
+                val viewModel = koinViewModel<ExtinguisherDetailsViewModel> { parametersOf(id) }
+                ExtinguisherDetailsScreen(
+                    viewModel = viewModel,
+                    canEdit = canManageExtinguishers,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { viewModel.extinguisher?.let { navController.navigate(ExtinguisherFormRoute(it.installation.id, id)) } },
+                    onOpenInstallation = { navController.navigate(InstallationRoute(it)) },
+                    onOpenExtinguisher = { navController.navigate(ExtinguisherRoute(it)) },
+                    onCreateReplacement = {
+                        viewModel.extinguisher?.let { navController.navigate(ExtinguisherFormRoute(it.installation.id, replacesId = id)) }
+                    },
+                )
+            }
+            composable<ExtinguisherFormRoute> { formEntry ->
+                val route = formEntry.toRoute<ExtinguisherFormRoute>()
+                // The screen it was opened from: its ViewModel is refreshed after saving and it shows behind the side panel
+                val previous = remember(formEntry) { navController.previousBackStackEntry }
+                val destination = previous?.destination
+                when {
+                    previous != null && destination?.hasRoute<ExtinguisherRoute>() == true -> {
+                        val detailsId = previous.toRoute<ExtinguisherRoute>().id
+                        val detailsViewModel = koinViewModel<ExtinguisherDetailsViewModel>(viewModelStoreOwner = previous) { parametersOf(detailsId) }
+                        val editing = if (route.extinguisherId != null) detailsViewModel.extinguisher else null
+                        if (route.extinguisherId != null && editing == null) {
+                            LaunchedEffect(Unit) { navController.popBackStack() }
+                        } else {
+                            ExtinguisherFormScreen(
+                                installationId = route.installationId,
+                                editing = editing,
+                                replacesId = route.replacesId,
+                                onClose = { navController.popBackStack() },
+                                onSaved = { detailsViewModel.refresh(quietly = true) },
+                                background = { ExtinguisherDetailsScreen(detailsViewModel, canManageExtinguishers, {}, {}, {}, {}, {}) },
+                            )
+                        }
+                    }
+                    previous != null && destination?.hasRoute<ExtinguishersRoute>() == true -> {
+                        val listViewModel = koinViewModel<ExtinguishersViewModel>(viewModelStoreOwner = previous) { parametersOf(route.installationId) }
+                        ExtinguisherFormScreen(
+                            installationId = route.installationId,
+                            editing = null,
+                            replacesId = null,
+                            onClose = { navController.popBackStack() },
+                            onSaved = { listViewModel.refresh(quietly = true) },
+                            background = { ExtinguishersScreen(listViewModel, canManageExtinguishers, {}, {}, {}) },
+                        )
+                    }
+                    previous != null && destination?.hasRoute<InstallationRoute>() == true -> {
+                        val installationViewModel = koinViewModel<InstallationDetailsViewModel>(viewModelStoreOwner = previous) { parametersOf(route.installationId) }
+                        ExtinguisherFormScreen(
+                            installationId = route.installationId,
+                            editing = null,
+                            replacesId = null,
+                            onClose = { navController.popBackStack() },
+                            onSaved = { installationViewModel.refresh(quietly = true) },
+                            background = { InstallationDetailsScreen(installationViewModel, canManageCustomers, canManageExtinguishers, {}, {}, {}, {}, {}, {}) },
+                        )
+                    }
+                    else -> LaunchedEffect(Unit) { navController.popBackStack() }
                 }
             }
         }
@@ -378,11 +470,13 @@ private fun NavBackStackEntry.isTab() =
 
 /** Forms shown as a side panel on wide screens. */
 private fun NavBackStackEntry.isSidePanel() =
-    destination.hasRoute<UserFormRoute>() || destination.hasRoute<CustomerFormRoute>() || destination.hasRoute<InstallationFormRoute>()
+    destination.hasRoute<UserFormRoute>() || destination.hasRoute<CustomerFormRoute>() || destination.hasRoute<InstallationFormRoute>() ||
+        destination.hasRoute<ExtinguisherFormRoute>()
 
 private fun androidx.navigation.NavDestination.isCustomersSection() =
     hasRoute<CustomersRoute>() || hasRoute<CustomerRoute>() || hasRoute<CustomerFormRoute>() ||
-        hasRoute<InstallationRoute>() || hasRoute<InstallationFormRoute>()
+        hasRoute<InstallationRoute>() || hasRoute<InstallationFormRoute>() ||
+        hasRoute<ExtinguishersRoute>() || hasRoute<ExtinguisherRoute>() || hasRoute<ExtinguisherFormRoute>()
 
 /**
  * Gives [content] its own ViewModel store, cleared when it leaves the screen, so the ViewModels of one part of

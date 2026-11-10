@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.stateIn
 /** Profiles that create and edit customers and installations (REQUIREMENTS sections 3.1, 3.2, 3.4). */
 private val CUSTOMER_MANAGERS = setOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.ADMINISTRATIVE)
 
+private val EXTINGUISHER_MANAGERS = setOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN)
+
 class AppViewModel(
     observeSignedInUseCase: ObserveSignedInUseCase,
     observeSignedInUserUseCase: ObserveSignedInUserUseCase,
@@ -36,6 +38,7 @@ class AppViewModel(
         else -> AppUiState.SignedIn(
             isAdministrator = user?.role == Role.ADMINISTRATOR,
             canManageCustomers = user?.role in CUSTOMER_MANAGERS,
+            canManageExtinguishers = user?.role in EXTINGUISHER_MANAGERS,
         )
     }
 }

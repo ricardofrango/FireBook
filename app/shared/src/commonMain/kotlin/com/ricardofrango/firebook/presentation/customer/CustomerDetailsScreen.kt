@@ -1,5 +1,8 @@
 package com.ricardofrango.firebook.presentation.customer
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -52,7 +54,7 @@ import com.ricardofrango.firebook.presentation.common.RefreshOnReturn
 import com.ricardofrango.firebook.presentation.common.formatDate
 import com.ricardofrango.firebook.presentation.common.monthName
 import com.ricardofrango.firebook.presentation.components.BackLink
-import com.ricardofrango.firebook.presentation.components.BottomActionBar
+import com.ricardofrango.firebook.presentation.components.EditIconButton
 import com.ricardofrango.firebook.presentation.components.DetailRow
 import com.ricardofrango.firebook.presentation.components.DetailRows
 import com.ricardofrango.firebook.presentation.components.DetailSection
@@ -60,7 +62,6 @@ import com.ricardofrango.firebook.presentation.components.DetailsTopBar
 import com.ricardofrango.firebook.presentation.components.LoadErrorState
 import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import com.ricardofrango.firebook.presentation.components.NavigationRow
-import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
 import com.ricardofrango.firebook.presentation.customers.LoadError
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
@@ -129,8 +130,13 @@ fun CustomerDetailsContent(
     val wide = LocalWideLayout.current
     val customer = (uiState as? CustomerDetailsUiState.Content)?.customer
     val back = stringResource(Res.string.action_back)
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (!wide) DetailsTopBar(customer?.name.orEmpty(), back, onBack)
+    // Above the system navigation bar: there is no bottom bar to keep the content clear of it
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.navigationBars)) {
+        if (!wide) {
+            DetailsTopBar(customer?.name.orEmpty(), back, onBack) {
+                if (canEdit && customer != null) EditIconButton(stringResource(Res.string.customer_edit), onEdit)
+            }
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -151,11 +157,6 @@ fun CustomerDetailsContent(
                     modifier = Modifier.padding(top = if (wide) 0.dp else 32.dp),
                 )
                 is CustomerDetailsUiState.Content -> Details(uiState.customer, canEdit, wide, onEdit, onOpenInstallation, onCreateInstallation)
-            }
-        }
-        if (!wide && canEdit && customer != null) {
-            BottomActionBar {
-                PrimaryButton(stringResource(Res.string.customer_edit), onClick = onEdit, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -181,9 +182,7 @@ private fun ColumnScope.Details(
                 Text(customer.name, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.semantics { heading() })
                 StatusLine(customer.status, subtitle, Modifier.padding(top = 6.dp))
             }
-            if (canEdit) {
-                PrimaryButton(stringResource(Res.string.customer_edit), onClick = onEdit, modifier = Modifier.widthIn(min = 200.dp))
-            }
+            if (canEdit) EditIconButton(stringResource(Res.string.customer_edit), onEdit)
         }
         if (customer.status == CustomerStatus.BLOCKED) BlockedCustomerNotice()
         // Two columns, as in the design: address and contacts, then preferences and notes

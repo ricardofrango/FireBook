@@ -12,6 +12,7 @@ data class ServerConfig(
     val database: DatabaseConfig,
     val auth: AuthConfig,
     val corsAllowedOrigins: List<String> = emptyList(),
+    val maintenanceIntervals: MaintenanceIntervals = MaintenanceIntervals(),
 ) {
     companion object {
         /**
@@ -29,6 +30,7 @@ data class ServerConfig(
                 database = DatabaseConfig.from(config),
                 auth = AuthConfig.from(config),
                 corsAllowedOrigins = corsOrigins(config, environment),
+                maintenanceIntervals = MaintenanceIntervals.from(config),
             )
         }
 
@@ -50,6 +52,31 @@ data class ServerConfig(
         }
 
         private val ORIGIN = Regex("^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$")
+    }
+}
+
+/**
+ * How often extinguishers need a hydraulic test and a charge, and how early to warn. Defaults until the configurable
+ * rule sets of REQUIREMENTS section 6.2 exist (decision 13 in section 21); kept out of the code so they can change
+ * without a release.
+ */
+data class MaintenanceIntervals(
+    val hydraulicTestYears: Int = 10,
+    val chargeYears: Int = 5,
+    val dueWarningDays: Int = 90,
+) {
+    companion object {
+        fun from(config: ApplicationConfig): MaintenanceIntervals {
+            fun int(path: String, default: Int): Int {
+                val value = config.propertyOrNull(path)?.getString() ?: return default
+                return value.toIntOrNull()?.takeIf { it > 0 } ?: error("$path must be a positive whole number, was '$value'")
+            }
+            return MaintenanceIntervals(
+                hydraulicTestYears = int("firebook.extinguishers.hydraulicTestYears", 10),
+                chargeYears = int("firebook.extinguishers.chargeYears", 5),
+                dueWarningDays = int("firebook.extinguishers.dueWarningDays", 90),
+            )
+        }
     }
 }
 

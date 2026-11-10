@@ -29,6 +29,12 @@ interface InstallationRepository {
     /** The customer's installations in name order. */
     fun findByCustomer(customerId: UUID): List<Installation>
 
+    /**
+     * Active installations whose name, or whose customer's name or number, contains [query] (ignoring case), in
+     * customer then installation name order, at most [limit].
+     */
+    fun searchActive(query: String, limit: Int): List<Installation>
+
     fun create(installation: Installation)
 
     fun update(installation: Installation)

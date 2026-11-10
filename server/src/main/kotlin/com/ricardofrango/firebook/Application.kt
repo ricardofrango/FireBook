@@ -27,6 +27,7 @@ import com.ricardofrango.firebook.customers.domain.GetCustomerUseCase
 import com.ricardofrango.firebook.customers.domain.GetInstallationUseCase
 import com.ricardofrango.firebook.customers.domain.ListTechniciansUseCase
 import com.ricardofrango.firebook.customers.domain.SearchCustomersUseCase
+import com.ricardofrango.firebook.customers.domain.SearchInstallationsUseCase
 import com.ricardofrango.firebook.customers.domain.UpdateCustomerUseCase
 import com.ricardofrango.firebook.customers.domain.UpdateInstallationUseCase
 import com.ricardofrango.firebook.customers.routes.CustomerUseCases
@@ -35,6 +36,15 @@ import com.ricardofrango.firebook.database.connectExposed
 import com.ricardofrango.firebook.database.createDataSource
 import com.ricardofrango.firebook.database.isReachable
 import com.ricardofrango.firebook.database.migrate
+import com.ricardofrango.firebook.extinguishers.data.PostgresExtinguisherRepository
+import com.ricardofrango.firebook.extinguishers.domain.ChangeExtinguisherStatusUseCase
+import com.ricardofrango.firebook.extinguishers.domain.CreateExtinguisherUseCase
+import com.ricardofrango.firebook.extinguishers.domain.DueDates
+import com.ricardofrango.firebook.extinguishers.domain.GetExtinguisherUseCase
+import com.ricardofrango.firebook.extinguishers.domain.ListExtinguishersUseCase
+import com.ricardofrango.firebook.extinguishers.domain.UpdateExtinguisherUseCase
+import com.ricardofrango.firebook.extinguishers.routes.ExtinguisherUseCases
+import com.ricardofrango.firebook.extinguishers.routes.extinguishersRoutes
 import com.ricardofrango.firebook.logging.RequestLogging
 import com.ricardofrango.firebook.users.domain.CreateUserUseCase
 import com.ricardofrango.firebook.users.domain.ListUsersUseCase
@@ -129,16 +139,32 @@ fun Application.module() {
         )
         val customers = PostgresCustomerRepository(database)
         val installations = PostgresInstallationRepository(database)
+        val getInstallation = GetInstallationUseCase(installations, customers)
         customersRoutes(
             CustomerUseCases(
                 search = SearchCustomersUseCase(customers),
                 get = GetCustomerUseCase(customers, installations),
                 create = CreateCustomerUseCase(customers, clock),
                 update = UpdateCustomerUseCase(customers, clock),
-                getInstallation = GetInstallationUseCase(installations, customers),
+                getInstallation = getInstallation,
                 createInstallation = CreateInstallationUseCase(installations, customers, users, clock),
                 updateInstallation = UpdateInstallationUseCase(installations, users, clock),
                 listTechnicians = ListTechniciansUseCase(users),
+                searchInstallations = SearchInstallationsUseCase(installations, customers),
+            ),
+            users,
+        )
+        val extinguishers = PostgresExtinguisherRepository(database)
+        extinguishersRoutes(
+            ExtinguisherUseCases(
+                list = ListExtinguishersUseCase(extinguishers, getInstallation),
+                get = GetExtinguisherUseCase(extinguishers, getInstallation),
+                create = CreateExtinguisherUseCase(extinguishers, getInstallation, clock),
+                update = UpdateExtinguisherUseCase(extinguishers, clock),
+                changeStatus = ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock),
+                getInstallation = getInstallation,
+                dueDates = DueDates(serverConfig.maintenanceIntervals),
+                clock = clock,
             ),
             users,
         )

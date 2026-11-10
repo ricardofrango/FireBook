@@ -966,6 +966,7 @@ MVP-002, REQUIREMENTS sections 4.2 and 4.3. Server in `server/.../customers` (do
 | `POST /customers` | Administrator, coordinator, administrative | `201` the customer; `400` (see below); `409 customer_number_in_use` |
 | `PUT /customers/{id}` | Administrator, coordinator, administrative | `200` the customer; `400`; `404`; `409 customer_number_in_use` |
 | `POST /customers/{id}/installations` | Administrator, coordinator, administrative | `201` the installation; `400`; `404` |
+| `GET /installations?query=` | All | `200` up to 20 active installations whose name, or customer name or number, contains `query`, with the customer: the destinations of an extinguisher transfer. No `query`: empty list |
 | `GET /installations/{id}` | All | `200` the installation with its customer and usual technician; `404` |
 | `PUT /installations/{id}` | Administrator, coordinator, administrative | `200` the installation; `400`; `404` |
 | `GET /technicians` | All | `200` active coordinators and maintenance technicians, for an installation's usual technician |
@@ -986,12 +987,52 @@ Maintenance technicians only read (REQUIREMENTS section 3.3); writes answer `403
 **Apps** (`app/shared`, packages `customers`, `presentation/customers`, `customer`, `customerform`, `installation`, `installationform`), from the Claude Design screens:
 - "Clientes" is a section of the navigation for every profile. `AppUiState.SignedIn.canManageCustomers` (administrators, coordinators, administrative staff) shows "Novo cliente", "Editar cliente", "Nova instalação", "Editar instalação", and the administrative notes; maintenance technicians see the rest read-only;
 - List: search by name, number, NIF, or city (sent to the server 300ms after typing stops) and a status filter; a table on wide screens;
-- Customer details: billing address, contacts (phone and email open the dialer and the email app), sending preferences, notes, installations, and who created and last changed it. Phones: one column with "Editar cliente" fixed at the bottom; wide screens: two columns with the installations below;
+- Customer details: billing address, contacts (phone and email open the dialer and the email app), sending preferences, notes, installations, and who created and last changed it. Phones: one column; wide screens: two columns with the installations below;
 - Installation details: link to the customer, location with "Abrir no mapa" (Google Maps), access, site contact, maintenance (periodicity, planned month, usual technician), technical notes, and a placeholder for the extinguishers;
 - Forms (`FormSheet`): full screen on phones, a side panel over the page behind on wide screens. The typed values live in the ViewModel. The apps check the same rules as the server (shared `isValidPortugueseTaxNumber` and `isValidPostalCode` in `core`). Coordinates are one field, "41.2352, -8.6204". Making a customer inactive or blocked asks for confirmation. A new customer opens its details after saving;
-- Lists and details reload quietly when shown again (`RefreshOnReturn`), so changes made in a form appear when going back;
+- Edit is a pencil at the top right (`EditIconButton`, Material guidelines): in the toolbar on phones (`DetailsTopBar` actions), at the right of the page header on wide screens. Actions on phones are floating buttons ("Novo cliente", "Novo extintor", "Mais ações"); screens without a tab bar (details, the extinguisher list) pad their whole layout by the system navigation bar inset (`WindowInsets.navigationBars`), so nothing sits under the Android navigation buttons;
+- Lists and details reload quietly when shown again (`RefreshOnReturn`), so changes made in a form or a status dialog appear when going back. It keeps whether the screen was already shown with `rememberSaveable`, because leaving a screen removes it from composition and `remember` would start over;
 - Dates are shown as dd/mm/yyyy in Portuguese time (`formatDate`, without a date library);
 - Differences from the design: "Tipo de cliente" and "Nome comercial" are not in REQUIREMENTS section 4.2 and are left out; "Última/Próxima manutenção" have no data until maintenance visits exist, so the planned month is shown instead; the blocked notice is not in the design yet and follows the tertiary-container style of the blocked chip.
+
+### Extinguisher registry
+MVP-003, REQUIREMENTS section 4.4. Server in `server/.../extinguishers` (domain, data, routes); bodies and the agent, unit, status, and due enums in `core`, `extinguishers/`.
+
+**Tables** (migration `V5__extinguishers.sql`): `extinguishers`, one row per physical extinguisher, never deleted, and `extinguisher_events`, every registry change (removed, reactivated, scrapped, replaced, transferred) with the reason, the installations involved, the other extinguisher of a replacement, and who did it and when. Database indexes enforce the uniqueness rules below, so a race between two saves cannot break them.
+
+**Endpoints**
+
+| Endpoint | Profiles | Result |
+|----------|----------|--------|
+| `GET /installations/{id}/extinguishers?query=&filter=` | All | `200` the extinguishers in the installation in number order ("2" before "10"), then those transferred out of it; `query` matches number, serial number, or brand; `filter` is `all` (default), `active`, or `out_of_service`; `404` |
+| `POST /installations/{id}/extinguishers` | Administrator, coordinator | `201` the extinguisher, active; `400`; `404`; `409` |
+| `GET /extinguishers/{id}` | All | `200` the extinguisher with its installation and customer, replacement links, latest registry change (`lastEvent`), the change that set a removed or scrapped status (`statusEvent`, so the reason stays visible after a later transfer), next due dates, and who created and changed it; `404` |
+| `PUT /extinguishers/{id}` | Administrator, coordinator | `200`; `400`; `404`; `409`. Changes the typed fields only, not the installation, status, or links |
+| `POST /extinguishers/{id}/remove` `{reason?}` | Administrator, coordinator | Active → removed temporarily |
+| `POST /extinguishers/{id}/reactivate` | Administrator, coordinator | Removed → active |
+| `POST /extinguishers/{id}/scrap` `{reason}` | Administrator, coordinator | Active or removed → scrapped, for good; reason required (`400 missing_reason`) |
+| `POST /extinguishers/{id}/replace` `{replacementId}` | Administrator, coordinator | Active or removed → replaced; the replacement must be another active extinguisher of the same installation that does not already replace one (`400 invalid_replacement`). Both are linked ("Substitui" / "Substituído por") |
+| `POST /extinguishers/{id}/transfer` `{installationId}` | Administrator, coordinator | Moves an active or removed extinguisher, with its history and status, to another active installation (`400 invalid_destination`); its number must be free there (`409 extinguisher_number_in_use`) |
+
+Registry changes answer `200` with the changed extinguisher, `404`, or `409 invalid_status_change` when the change does not apply to its status. Other profiles read; writes answer `403 forbidden`.
+
+**Rules**
+- Status: `active`, `removed`, `replaced`, `scrapped`, stored on the extinguisher. `transferred` is not stored: the extinguisher moves and keeps its status, and the installation it left lists it as `transferred`, with the destination, from the transfer event;
+- Identification number: required, at most 20 characters, unique among the installation's active and removed extinguishers, ignoring case (`409 extinguisher_number_in_use`). It is freed when the extinguisher is replaced, scrapped, or transferred, since the new one often takes its place. Serial number: optional, unique across all extinguishers, ignoring case (`409 serial_number_in_use`);
+- Type / agent: `powder_abc`, `powder_bc`, `co2`, `water`, `water_additive`, `foam`, or `other` with a description (`400 missing_agent_description`). Capacity with its unit, `kg` or `l`, or neither; capacity, pressure, tare, nominal charge, and expected weight are positive and within limits (`400 invalid_measure`);
+- Dates are ISO calendar dates, not in the future (`400 invalid_date`, REQUIREMENTS section 13); the last hydraulic test and the last charge cannot be before the manufacturing date (`400 date_before_manufacture`). "Today" is the date in Lisbon;
+- Next due: the hydraulic test counts from the last one, or the manufacturing date; the charge from the last one, or the date it entered service, or the manufacturing date. Intervals come from `application.conf` (`firebook.extinguishers`, defaults: hydraulic test every 10 years, charge every 5 years, warn 90 days ahead; environment variables `EXTINGUISHER_HYDRAULIC_TEST_YEARS`, `EXTINGUISHER_CHARGE_YEARS`, `EXTINGUISHER_DUE_WARNING_DAYS`). Each date comes with `ok`, `due_soon`, `overdue`, or `unknown` (missing dates). These are placeholders until the rule sets of section 6.2 (decision 13);
+- The defaults in decision 23 (who manages, uniqueness, types, transfers) are to confirm with the client.
+
+**Apps** (`app/shared`, packages `extinguishers`, `presentation/extinguishers`, `extinguisher`, `extinguisherform`), from the Claude Design screens:
+- `AppUiState.SignedIn.canManageExtinguishers` (administrators and coordinators) shows "Novo extintor", "Editar extintor", and "Mais ações"; everyone else reads;
+- Installation details: "Extintores (n)" with the first three, "Novo extintor", and a link to the list. The count leaves out extinguishers transferred out. Rows end with ">" as they open the extinguisher;
+- Links between related screens (installation → customer, extinguisher → installation) always open a new screen, so "back" retraces every step;
+- List: search by number, serial number, or brand (sent 300ms after typing stops), a filter (all, active, out of service), and the count; a table on wide screens with the next hydraulic test. Warnings ("Prova hidráulica a vencer", "Carregamento vencido") show for active extinguishers;
+- Details: status with its icon, installation link, reason of removal or scrapping, transfer destination, identification, characteristics, dates with "Em dia", "A vencer em …", or "Vencido", location, replacement links, notes, and placeholders for QR code (MVP-004), photos (MVP-005), and history (maintenance visits). Phones: "Mais ações" is a floating button at the bottom right; wide screens: two columns, with "Mais ações" next to the edit pencil;
+- "Mais ações" (bottom sheet on phones, menu on wide screens) offers what the status allows: active → remove, replace, transfer, scrap; removed → reactivate, transfer, scrap; replaced and scrapped → nothing. Remove asks an optional reason (bottom sheet on phones), scrap a required one, reactivate a confirmation; replace and transfer choose from a searchable list (full screen on phones, a dialog on wide screens). "Criar novo extintor" in replace opens the form, and the new extinguisher replaces the old one once saved (if that step fails, saving again only retries it);
+- Form (`FormSheet`): identification, characteristics ("Outro" asks for a description), dates, location (a new extinguisher starts with the installation's building, block, floor, and zone), and permanent notes. Numbers take a comma or a point; dates are only picked in a calendar that does not offer future days, never typed, and an "×" empties an optional date (`DateField`). The app checks every field like the server and shows all wrong fields at once;
+- Dates without a date library: `CalendarDate` (ISO and dd/mm/aaaa, day in Portugal), which `formatDate` now uses too.
 
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.

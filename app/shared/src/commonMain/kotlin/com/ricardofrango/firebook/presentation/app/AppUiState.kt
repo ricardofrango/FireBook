@@ -11,6 +11,8 @@ sealed interface AppUiState {
      * @property isAdministrator Shows the administrators' menus, such as "Utilizadores". False until the user is loaded.
      * @property canManageCustomers Administrators, coordinators, and administrative staff create and edit customers and
      * installations; maintenance technicians only look them up. False until the user is loaded.
+     * @property canManageExtinguishers Administrators and coordinators register extinguishers and change their status;
+     * everyone else only looks them up (REQUIREMENTS section 21, decision 23, to confirm). False until the user is loaded.
      */
-    data class SignedIn(val isAdministrator: Boolean, val canManageCustomers: Boolean = false) : AppUiState
+    data class SignedIn(val isAdministrator: Boolean, val canManageCustomers: Boolean = false, val canManageExtinguishers: Boolean = false) : AppUiState
 }
