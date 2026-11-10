@@ -184,6 +184,7 @@ See TECHNICAL.md, Extinguisher registry: `GET/POST /installations/{id}/extinguis
 
 ### Affected Use Cases
 - Backend: ListExtinguishersUseCase, GetExtinguisherUseCase, CreateExtinguisherUseCase, UpdateExtinguisherUseCase, ChangeExtinguisherStatusUseCase, SearchInstallationsUseCase
+- Apps: ListExtinguishersUseCase, GetExtinguisherUseCase, SaveExtinguisherUseCase, ChangeExtinguisherStatusUseCase, SearchInstallationsUseCase
 
 ### Storage/Database
 - Backend: `extinguishers`, `extinguisher_events` (migration V5)

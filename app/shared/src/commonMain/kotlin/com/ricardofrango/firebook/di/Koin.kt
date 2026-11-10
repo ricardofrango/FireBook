@@ -24,6 +24,16 @@ import com.ricardofrango.firebook.presentation.customerform.CustomerFormViewMode
 import com.ricardofrango.firebook.presentation.customers.CustomersViewModel
 import com.ricardofrango.firebook.presentation.installation.InstallationDetailsViewModel
 import com.ricardofrango.firebook.presentation.installationform.InstallationFormViewModel
+import com.ricardofrango.firebook.extinguishers.data.ExtinguishersRepositoryImpl
+import com.ricardofrango.firebook.extinguishers.domain.ChangeExtinguisherStatusUseCase
+import com.ricardofrango.firebook.extinguishers.domain.ExtinguishersRepository
+import com.ricardofrango.firebook.extinguishers.domain.GetExtinguisherUseCase
+import com.ricardofrango.firebook.extinguishers.domain.ListExtinguishersUseCase
+import com.ricardofrango.firebook.extinguishers.domain.SaveExtinguisherUseCase
+import com.ricardofrango.firebook.extinguishers.domain.SearchInstallationsUseCase
+import com.ricardofrango.firebook.presentation.extinguisher.ExtinguisherDetailsViewModel
+import com.ricardofrango.firebook.presentation.extinguisherform.ExtinguisherFormViewModel
+import com.ricardofrango.firebook.presentation.extinguishers.ExtinguishersViewModel
 import com.ricardofrango.firebook.network.AppSession
 import com.ricardofrango.firebook.network.createHttpClient
 import com.ricardofrango.firebook.presentation.app.AppViewModel
@@ -51,6 +61,7 @@ private val dataModule = module {
     single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
     single<UsersRepository> { UsersRepositoryImpl(get()) }
     single<CustomersRepository> { CustomersRepositoryImpl(get()) }
+    single<ExtinguishersRepository> { ExtinguishersRepositoryImpl(get()) }
 }
 
 private val useCaseModule = module {
@@ -70,6 +81,11 @@ private val useCaseModule = module {
     factory { GetInstallationUseCase(get()) }
     factory { SaveInstallationUseCase(get()) }
     factory { GetTechniciansUseCase(get()) }
+    factory { ListExtinguishersUseCase(get()) }
+    factory { GetExtinguisherUseCase(get()) }
+    factory { SaveExtinguisherUseCase(get()) }
+    factory { ChangeExtinguisherStatusUseCase(get()) }
+    factory { SearchInstallationsUseCase(get()) }
 }
 
 private val viewModelModule = module {
@@ -82,7 +98,11 @@ private val viewModelModule = module {
     viewModel { CustomersViewModel(get()) }
     viewModel { params -> CustomerDetailsViewModel(params.get(), get()) }
     viewModel { params -> CustomerFormViewModel(params.getOrNull(), get()) }
-    viewModel { params -> InstallationDetailsViewModel(params.get(), get()) }
+    viewModel { params -> InstallationDetailsViewModel(params.get(), get(), get()) }
+    viewModel { params -> ExtinguishersViewModel(params.get(), get(), get()) }
+    viewModel { params -> ExtinguisherDetailsViewModel(params.get(), get(), get(), get(), get()) }
+    // Installation id, the extinguisher being edited (or null), and the one a new extinguisher replaces (or null)
+    viewModel { params -> ExtinguisherFormViewModel(params[0], params[1], params[2], get(), get(), get()) }
     viewModel { params -> InstallationFormViewModel(params.get(), params.get(), params.getOrNull(), get(), get()) }
 }
 

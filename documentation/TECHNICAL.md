@@ -1005,7 +1005,7 @@ MVP-003, REQUIREMENTS section 4.4. Server in `server/.../extinguishers` (domain,
 |----------|----------|--------|
 | `GET /installations/{id}/extinguishers?query=&filter=` | All | `200` the extinguishers in the installation in number order ("2" before "10"), then those transferred out of it; `query` matches number, serial number, or brand; `filter` is `all` (default), `active`, or `out_of_service`; `404` |
 | `POST /installations/{id}/extinguishers` | Administrator, coordinator | `201` the extinguisher, active; `400`; `404`; `409` |
-| `GET /extinguishers/{id}` | All | `200` the extinguisher with its installation and customer, replacement links, latest registry change, next due dates, and who created and changed it; `404` |
+| `GET /extinguishers/{id}` | All | `200` the extinguisher with its installation and customer, replacement links, latest registry change (`lastEvent`), the change that set a removed or scrapped status (`statusEvent`, so the reason stays visible after a later transfer), next due dates, and who created and changed it; `404` |
 | `PUT /extinguishers/{id}` | Administrator, coordinator | `200`; `400`; `404`; `409`. Changes the typed fields only, not the installation, status, or links |
 | `POST /extinguishers/{id}/remove` `{reason?}` | Administrator, coordinator | Active → removed temporarily |
 | `POST /extinguishers/{id}/reactivate` | Administrator, coordinator | Removed → active |
@@ -1023,7 +1023,14 @@ Registry changes answer `200` with the changed extinguisher, `404`, or `409 inva
 - Next due: the hydraulic test counts from the last one, or the manufacturing date; the charge from the last one, or the date it entered service, or the manufacturing date. Intervals come from `application.conf` (`firebook.extinguishers`, defaults: hydraulic test every 10 years, charge every 5 years, warn 90 days ahead; environment variables `EXTINGUISHER_HYDRAULIC_TEST_YEARS`, `EXTINGUISHER_CHARGE_YEARS`, `EXTINGUISHER_DUE_WARNING_DAYS`). Each date comes with `ok`, `due_soon`, `overdue`, or `unknown` (missing dates). These are placeholders until the rule sets of section 6.2 (decision 13);
 - The defaults in decision 23 (who manages, uniqueness, types, transfers) are to confirm with the client.
 
-**Apps**: next, from the Claude Design screens.
+**Apps** (`app/shared`, packages `extinguishers`, `presentation/extinguishers`, `extinguisher`, `extinguisherform`), from the Claude Design screens:
+- `AppUiState.SignedIn.canManageExtinguishers` (administrators and coordinators) shows "Novo extintor", "Editar extintor", and "Mais ações"; everyone else reads;
+- Installation details: "Extintores (n)" with the first three, "Novo extintor", and a link to the list. The count leaves out extinguishers transferred out;
+- List: search by number, serial number, or brand (sent 300ms after typing stops), a filter (all, active, out of service), and the count; a table on wide screens with the next hydraulic test. Warnings ("Prova hidráulica a vencer", "Carregamento vencido") show for active extinguishers;
+- Details: status with its icon, installation link, reason of removal or scrapping, transfer destination, identification, characteristics, dates with "Em dia", "A vencer em …", or "Vencido", location, replacement links, notes, and placeholders for QR code (MVP-004), photos (MVP-005), and history (maintenance visits). Phones: actions fixed at the bottom; wide screens: two columns;
+- "Mais ações" (bottom sheet on phones, menu on wide screens) offers what the status allows: active → remove, replace, transfer, scrap; removed → reactivate, transfer, scrap; replaced and scrapped → nothing. Remove asks an optional reason (bottom sheet on phones), scrap a required one, reactivate a confirmation; replace and transfer choose from a searchable list (full screen on phones, a dialog on wide screens). "Criar novo extintor" in replace opens the form, and the new extinguisher replaces the old one once saved (if that step fails, saving again only retries it);
+- Form (`FormSheet`): identification, characteristics ("Outro" asks for a description), dates, location (a new extinguisher starts with the installation's building, block, floor, and zone), and permanent notes. Numbers take a comma or a point; dates are typed as dd/mm/aaaa or picked in a calendar that does not offer future days (`DateField`). The app checks every field like the server and shows all wrong fields at once;
+- Dates without a date library: `CalendarDate` (ISO and dd/mm/aaaa, day in Portugal), which `formatDate` now uses too.
 
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.

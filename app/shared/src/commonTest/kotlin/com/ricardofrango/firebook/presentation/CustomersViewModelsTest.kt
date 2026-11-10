@@ -3,6 +3,8 @@ package com.ricardofrango.firebook.presentation
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.customers.CustomerStatus
 import com.ricardofrango.firebook.customers.FakeCustomersRepository
+import com.ricardofrango.firebook.extinguishers.FakeExtinguishersRepository
+import com.ricardofrango.firebook.extinguishers.domain.ListExtinguishersUseCase
 import com.ricardofrango.firebook.customers.domain.CustomerPage
 import com.ricardofrango.firebook.customers.domain.GetCustomerUseCase
 import com.ricardofrango.firebook.customers.domain.GetInstallationUseCase
@@ -100,7 +102,7 @@ class CustomersViewModelsTest : ViewModelTest() {
 
     @Test
     fun installationDetails_load() = runTest(dispatcher) {
-        val viewModel = InstallationDetailsViewModel("i1", GetInstallationUseCase(repository))
+        val viewModel = InstallationDetailsViewModel("i1", GetInstallationUseCase(repository), ListExtinguishersUseCase(FakeExtinguishersRepository()))
         testScheduler.advanceUntilIdle()
 
         assertEquals(InstallationDetailsUiState.Content(testInstallation()), viewModel.uiState.value)

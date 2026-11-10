@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +37,9 @@ import com.ricardofrango.firebook.presentation.common.InstallationStatusChip
 import com.ricardofrango.firebook.presentation.common.isEmpty
 import com.ricardofrango.firebook.presentation.common.placeSummary
 import com.ricardofrango.firebook.presentation.common.RefreshOnReturn
+import com.ricardofrango.firebook.presentation.common.ExtinguisherListRow
+import com.ricardofrango.firebook.presentation.common.ExtinguisherTableHeader
+import com.ricardofrango.firebook.presentation.common.ExtinguisherTableRow
 import com.ricardofrango.firebook.presentation.common.label
 import com.ricardofrango.firebook.presentation.common.monthName
 import com.ricardofrango.firebook.presentation.components.BackLink
@@ -62,7 +68,12 @@ import firebook.app.shared.generated.resources.installation_customer
 import firebook.app.shared.generated.resources.installation_edit
 import firebook.app.shared.generated.resources.installation_error_load
 import firebook.app.shared.generated.resources.installation_error_not_found
-import firebook.app.shared.generated.resources.installation_extinguishers_placeholder
+import firebook.app.shared.generated.resources.extinguishers_empty
+import firebook.app.shared.generated.resources.extinguishers_error_load
+import firebook.app.shared.generated.resources.extinguishers_new
+import firebook.app.shared.generated.resources.extinguishers_section_count
+import firebook.app.shared.generated.resources.extinguishers_open_list
+import firebook.app.shared.generated.resources.extinguishers_view_all
 import firebook.app.shared.generated.resources.installation_none
 import firebook.app.shared.generated.resources.installation_open_map
 import firebook.app.shared.generated.resources.installation_periodicity
@@ -79,18 +90,23 @@ import firebook.app.shared.generated.resources.installation_usual_technician
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * An installation: its customer, location, access, site contact, maintenance plan, and notes. [canEdit] shows
- * "Editar instalação". The extinguishers come in a later item.
+ * An installation: its customer, location, access, site contact, maintenance plan, notes, and the first of its
+ * extinguishers. [canEdit] shows "Editar instalação"; [canManageExtinguishers] shows "Novo extintor".
  */
 @Composable
 fun InstallationDetailsScreen(
     viewModel: InstallationDetailsViewModel,
     canEdit: Boolean,
+    canManageExtinguishers: Boolean,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onOpenCustomer: (customerId: String) -> Unit,
+    onOpenExtinguishers: () -> Unit,
+    onOpenExtinguisher: (extinguisherId: String) -> Unit,
+    onCreateExtinguisher: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val extinguishers by viewModel.extinguishers.collectAsStateWithLifecycle()
     RefreshOnReturn { viewModel.refresh(quietly = true) }
     val installation = (uiState as? InstallationDetailsUiState.Content)?.installation
     val wide = LocalWideLayout.current
@@ -127,7 +143,10 @@ fun InstallationDetailsScreen(
                     onRetry = { viewModel.refresh() },
                     modifier = Modifier.padding(top = if (wide) 0.dp else 32.dp),
                 )
-                is InstallationDetailsUiState.Content -> Details(state.installation, canEdit, wide, onEdit, onOpenCustomer)
+                is InstallationDetailsUiState.Content -> {
+                    Details(state.installation, canEdit, wide, onEdit, onOpenCustomer)
+                    ExtinguishersSection(extinguishers, canManageExtinguishers, wide, onOpenExtinguishers, onOpenExtinguisher, onCreateExtinguisher, onRetry = { viewModel.refresh(quietly = true) })
+                }
             }
         }
         if (!wide && canEdit && installation != null) {
@@ -178,13 +197,74 @@ private fun ColumnScope.Details(installation: Installation, canEdit: Boolean, wi
         MaintenanceSection(installation)
         NotesSection(installation)
     }
-    DetailSection(stringResource(Res.string.installation_section_extinguishers), modifier = Modifier.padding(bottom = 16.dp)) {
-        Text(
-            stringResource(Res.string.installation_extinguishers_placeholder),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 16.dp),
-        )
+}
+
+/** "Extintores (12)": the first extinguishers, "Ver todos", and "Novo extintor". */
+@Composable
+private fun ExtinguishersSection(
+    state: InstallationExtinguishers,
+    canCreate: Boolean,
+    wide: Boolean,
+    onOpenAll: () -> Unit,
+    onOpen: (String) -> Unit,
+    onCreate: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val count = (state as? InstallationExtinguishers.Loaded)?.count
+    DetailSection(
+        title = if (count != null) stringResource(Res.string.extinguishers_section_count, count) else stringResource(Res.string.installation_section_extinguishers),
+        modifier = Modifier.padding(bottom = 16.dp),
+        action = if (canCreate) {
+            {
+                TextButton(onClick = onCreate, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(FireBookIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(Res.string.extinguishers_new), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+        } else {
+            null
+        },
+    ) {
+        when (state) {
+            InstallationExtinguishers.Loading -> Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SkeletonBlock(16.dp, Modifier.fillMaxWidth(0.3f))
+                SkeletonBlock(14.dp, Modifier.fillMaxWidth(0.7f))
+            }
+            is InstallationExtinguishers.Error -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(Res.string.extinguishers_error_load),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).padding(vertical = 16.dp),
+                )
+                TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.action_retry), style = MaterialTheme.typography.labelLarge) }
+            }
+            is InstallationExtinguishers.Loaded -> if (state.first.isEmpty()) {
+                Text(
+                    stringResource(Res.string.extinguishers_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            } else {
+                // The rows go edge to edge in the card, like the lists
+                Column(modifier = Modifier.bleedHorizontally(if (wide) 20.dp else 16.dp)) {
+                    if (wide) {
+                        ExtinguisherTableHeader(compact = true)
+                        state.first.forEach { ExtinguisherTableRow(it, compact = true) { onOpen(it.id) } }
+                    } else {
+                        state.first.forEach { ExtinguisherListRow(it, onClick = { onOpen(it.id) }) }
+                    }
+                }
+                TextButton(onClick = onOpenAll, modifier = Modifier.heightIn(min = 48.dp).padding(vertical = 4.dp)) {
+                    Text(
+                        if (state.hasMore) stringResource(Res.string.extinguishers_view_all, state.count) else stringResource(Res.string.extinguishers_open_list),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Icon(FireBookIcons.ChevronRight, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(18.dp))
+                }
+            }
+        }
     }
 }
 
@@ -250,4 +330,11 @@ private fun MaintenanceSection(installation: Installation) {
 private fun NotesSection(installation: Installation) {
     val notes = installation.technicalNotes ?: return
     DetailSection(stringResource(Res.string.installation_section_technical_notes)) { DetailRow(null, notes, divider = false) }
+}
+
+/** Widens the content by [amount] on each side, over its parent's padding (rows that reach the card's edges). */
+private fun Modifier.bleedHorizontally(amount: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
+    val extra = amount.roundToPx() * 2
+    val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra))
+    layout(placeable.width - extra, placeable.height) { placeable.place(-extra / 2, 0) }
 }

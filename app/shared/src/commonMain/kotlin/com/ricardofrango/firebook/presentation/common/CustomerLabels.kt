@@ -44,6 +44,7 @@ import firebook.app.shared.generated.resources.periodicity_quarterly
 import firebook.app.shared.generated.resources.periodicity_semiannual
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import com.ricardofrango.firebook.common.CalendarDate
 import kotlin.time.Instant
 
 fun CustomerStatus.label(): StringResource = when (this) {
@@ -120,51 +121,4 @@ fun InstallationStatusChip(status: InstallationStatus) {
 }
 
 /** "10/11/2026": the date of [instant] in Portugal (mainland), the format the company uses. */
-fun formatDate(instant: Instant): String {
-    // Portugal is UTC+0 in winter and UTC+1 in summer (last Sunday of March to last Sunday of October)
-    val utcDays = (instant.epochSeconds).floorDiv(86_400L)
-    val (year, month, _) = civilFromDays(utcDays)
-    val offsetHours = if (isPortugueseSummerTime(instant.epochSeconds, year)) 1 else 0
-    val (y, m, d) = civilFromDays((instant.epochSeconds + offsetHours * 3_600L).floorDiv(86_400L))
-    check(month in 1..12)
-    return "${d.toString().padStart(2, '0')}/${m.toString().padStart(2, '0')}/$y"
-}
-
-private fun isPortugueseSummerTime(epochSeconds: Long, year: Int): Boolean {
-    val start = lastSundayAtOneUtc(year, 3)
-    val end = lastSundayAtOneUtc(year, 10)
-    return epochSeconds in start until end
-}
-
-/** 01:00 UTC on the last Sunday of [month], when Portugal changes the clock. */
-private fun lastSundayAtOneUtc(year: Int, month: Int): Long {
-    val lastDay = daysFromCivil(year, month + 1, 1) - 1
-    // 1970-01-01 was a Thursday; Sunday is 3 days later
-    val dayOfWeek = (lastDay - 3).mod(7L)
-    return (lastDay - dayOfWeek) * 86_400L + 3_600L
-}
-
-// Howard Hinnant's civil calendar algorithms, for dates without a date library
-private fun civilFromDays(days: Long): Triple<Int, Int, Int> {
-    val z = days + 719_468
-    val era = (z).floorDiv(146_097L)
-    val doe = z - era * 146_097
-    val yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
-    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-    val mp = (5 * doy + 2) / 153
-    val d = (doy - (153 * mp + 2) / 5 + 1).toInt()
-    val m = (if (mp < 10) mp + 3 else mp - 9).toInt()
-    val y = (yoe + era * 400 + if (m <= 2) 1 else 0).toInt()
-    return Triple(y, m, d)
-}
-
-private fun daysFromCivil(year: Int, month: Int, day: Int): Long {
-    val (y, m) = if (month > 12) (year + 1) to (month - 12) else year to month
-    val yy = (if (m <= 2) y - 1 else y).toLong()
-    val era = (yy).floorDiv(400L)
-    val yoe = yy - era * 400
-    val mp = (m + 9) % 12
-    val doy = (153 * mp + 2) / 5 + day - 1
-    val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-    return era * 146_097 + doe - 719_468
-}
+fun formatDate(instant: Instant): String = CalendarDate.inPortugal(instant).format()
