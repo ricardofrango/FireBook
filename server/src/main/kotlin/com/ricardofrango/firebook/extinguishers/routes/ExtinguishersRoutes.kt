@@ -24,8 +24,10 @@ import com.ricardofrango.firebook.extinguishers.domain.ChangeStatusResult
 import com.ricardofrango.firebook.extinguishers.domain.CreateExtinguisherUseCase
 import com.ricardofrango.firebook.extinguishers.domain.Due
 import com.ricardofrango.firebook.extinguishers.domain.DueDates
+import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherDetails
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherError
+import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherEvent
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherFilter
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherInput
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherListItem
@@ -250,18 +252,8 @@ private fun ExtinguisherDetails.toResponse(useCases: ExtinguisherUseCases, users
         status = status.toApi(),
         replaces = replaces?.let { ExtinguisherRefDto(it.id.toString(), it.number) },
         replacedBy = replacedBy?.let { ExtinguisherRefDto(it.id.toString(), it.number) },
-        lastEvent = lastEvent?.let { event ->
-            ExtinguisherEventDto(
-                type = event.type,
-                reason = event.reason,
-                occurredAt = event.occurredAt.toString(),
-                occurredBy = users.ref(event.occurredBy),
-                toInstallation = useCases.installationRef(event.toInstallationId),
-                relatedExtinguisher = event.relatedExtinguisherId?.let { relatedId ->
-                    listOfNotNull(replaces, replacedBy).firstOrNull { it.id == relatedId }?.let { ExtinguisherRefDto(it.id.toString(), it.number) }
-                },
-            )
-        },
+        lastEvent = lastEvent?.toDto(useCases, users, listOfNotNull(replaces, replacedBy)),
+        statusEvent = statusEvent?.toDto(useCases, users, listOfNotNull(replaces, replacedBy)),
         nextHydraulicTest = useCases.dueDates.nextHydraulicTest(this, today).toDto(),
         nextCharge = useCases.dueDates.nextCharge(this, today).toDto(),
         createdAt = audit.createdAt.toString(),
@@ -270,3 +262,12 @@ private fun ExtinguisherDetails.toResponse(useCases: ExtinguisherUseCases, users
         updatedBy = users.ref(audit.updatedBy),
     )
 }
+
+private fun ExtinguisherEvent.toDto(useCases: ExtinguisherUseCases, users: UserRepository, linked: List<Extinguisher>) = ExtinguisherEventDto(
+    type = type,
+    reason = reason,
+    occurredAt = occurredAt.toString(),
+    occurredBy = users.ref(occurredBy),
+    toInstallation = useCases.installationRef(toInstallationId),
+    relatedExtinguisher = relatedExtinguisherId?.let { relatedId -> linked.firstOrNull { it.id == relatedId }?.let { ExtinguisherRefDto(it.id.toString(), it.number) } },
+)

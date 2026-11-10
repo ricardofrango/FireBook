@@ -117,6 +117,8 @@ data class ExtinguisherResponse(
     val replaces: ExtinguisherRefDto?,
     val replacedBy: ExtinguisherRefDto?,
     val lastEvent: ExtinguisherEventDto?,
+    /** Why it is removed or scrapped: the change that set its status, which may be older than [lastEvent]. */
+    val statusEvent: ExtinguisherEventDto? = null,
     val nextHydraulicTest: DueDto,
     val nextCharge: DueDto,
     val createdAt: String,

@@ -43,7 +43,7 @@ class InMemoryExtinguisherRepository : ExtinguisherRepository {
         events += event
     }
 
-    override fun lastEvent(extinguisherId: UUID) = events.lastOrNull { it.extinguisherId == extinguisherId }
+    override fun lastEvent(extinguisherId: UUID, type: ExtinguisherEventType?) = events.lastOrNull { it.extinguisherId == extinguisherId && (type == null || it.type == type) }
 }
 
 fun extinguisherInput(

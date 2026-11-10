@@ -35,6 +35,8 @@ data class ExtinguisherDetails(
     val replaces: Extinguisher?,
     val replacedBy: Extinguisher?,
     val lastEvent: ExtinguisherEvent?,
+    /** Why it is removed or scrapped: the change that set its status, even if a transfer came after it. */
+    val statusEvent: ExtinguisherEvent?,
 )
 
 /**
@@ -71,6 +73,11 @@ class GetExtinguisherUseCase(private val extinguishers: ExtinguisherRepository, 
             replaces = extinguisher.replacesId?.let(extinguishers::findById),
             replacedBy = extinguisher.replacedById?.let(extinguishers::findById),
             lastEvent = extinguishers.lastEvent(id),
+            statusEvent = when (extinguisher.status) {
+                RegistryStatus.REMOVED -> extinguishers.lastEvent(id, ExtinguisherEventType.REMOVED)
+                RegistryStatus.SCRAPPED -> extinguishers.lastEvent(id, ExtinguisherEventType.SCRAPPED)
+                RegistryStatus.ACTIVE, RegistryStatus.REPLACED -> null
+            },
         )
     }
 }

@@ -90,5 +90,6 @@ interface ExtinguisherRepository {
     /** Saves [changed] extinguishers and records [event], in one transaction. */
     fun saveChange(changed: List<Extinguisher>, event: ExtinguisherEvent)
 
-    fun lastEvent(extinguisherId: UUID): ExtinguisherEvent?
+    /** The latest registry change, or the latest of [type] when given. */
+    fun lastEvent(extinguisherId: UUID, type: ExtinguisherEventType? = null): ExtinguisherEvent?
 }

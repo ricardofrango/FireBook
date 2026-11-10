@@ -189,6 +189,7 @@ class ExtinguishersRoutesTest {
         assertEquals("Avaria no manómetro", removed.lastEvent?.reason)
         assertEquals(ExtinguisherEventType.REMOVED, removed.lastEvent?.type)
         assertEquals("Administrator", removed.lastEvent?.occurredBy?.name)
+        assertEquals("Avaria no manómetro", removed.statusEvent?.reason)
         assertEquals(ExtinguisherStatus.ACTIVE, client.action(admin, old.id, "reactivate").body<ExtinguisherResponse>().status)
         assertEquals(ErrorCodes.INVALID_STATUS_CHANGE, client.action(admin, old.id, "reactivate").errorCode())
 
@@ -211,8 +212,15 @@ class ExtinguishersRoutesTest {
         assertEquals(listOf("09"), client.list(admin, bakery, "?filter=active").map { it.number })
         assertEquals(ErrorCodes.INVALID_DESTINATION, client.action(admin, new.id, "transfer", TransferRequest(bakery)).errorCode())
 
+        // A removed extinguisher that is then transferred keeps showing why it was removed
+        client.action(admin, new.id, "remove", StatusReasonRequest("A aguardar peça"))
+        val movedBack = client.action(admin, new.id, "transfer", TransferRequest(warehouse)).body<ExtinguisherResponse>()
+        assertEquals(ExtinguisherEventType.TRANSFERRED, movedBack.lastEvent?.type)
+        assertEquals("A aguardar peça", movedBack.statusEvent?.reason)
+
         val scrapped = client.action(admin, new.id, "scrap", StatusReasonRequest("Corrosão no cilindro")).body<ExtinguisherResponse>()
         assertEquals(ExtinguisherStatus.SCRAPPED, scrapped.status)
+        assertEquals("Corrosão no cilindro", scrapped.statusEvent?.reason)
     }
 
     @Test

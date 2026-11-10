@@ -91,9 +91,11 @@ class PostgresExtinguisherRepository(private val database: Database) : Extinguis
         }
     }
 
-    override fun lastEvent(extinguisherId: UUID): ExtinguisherEvent? = transaction(database) {
+    override fun lastEvent(extinguisherId: UUID, type: ExtinguisherEventType?): ExtinguisherEvent? = transaction(database) {
+        var condition: Op<Boolean> = ExtinguisherEventsTable.extinguisherId eq extinguisherId
+        if (type != null) condition = condition and (ExtinguisherEventsTable.type eq type.id)
         ExtinguisherEventsTable.selectAll()
-            .where { ExtinguisherEventsTable.extinguisherId eq extinguisherId }
+            .where(condition)
             .orderBy(ExtinguisherEventsTable.occurredAt to SortOrder.DESC)
             .limit(1)
             .singleOrNull()
