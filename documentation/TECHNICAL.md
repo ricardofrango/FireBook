@@ -335,7 +335,6 @@ fun MaintenanceScreen(
 - **Encryption:** Platform-native (Keystore Android, Keychain iOS)
 
 **Platform-Specific:**
-- **QR Code:** MLKit (Android), Vision framework (iOS)
 - **Camera:** CameraX (Android), AVFoundation (iOS)
 
 ### Backend
@@ -383,7 +382,6 @@ fun MaintenanceScreen(
 | Feature | Android | iOS | Approach |
 |---------|---------|-----|----------|
 | Camera | CameraX | AVFoundation | Expect/Actual interfaces |
-| QR Scan | MLKit | Vision Framework | Expect/Actual interfaces |
 | Local DB | SQLDelight | SQLDelight | Shared (SQLDelight supports iOS) |
 | Encryption | Keystore | Keychain | Native wrappers behind a common interface (web: see Authentication and sessions) |
 | Notifications | Firebase Cloud Messaging | APNs | Wrapper interface + implementations |
@@ -392,21 +390,22 @@ fun MaintenanceScreen(
 
 ```kotlin
 // In shared code
-expect class PlatformQRScanner {
-    suspend fun scan(): String?
+expect class PlatformCamera {
+    /** Takes a photo and returns it as JPEG bytes, or null if cancelled. */
+    suspend fun takePhoto(): ByteArray?
 }
 
 // androidMain
-actual class PlatformQRScanner {
-    actual suspend fun scan(): String? {
-        // MLKit implementation
+actual class PlatformCamera {
+    actual suspend fun takePhoto(): ByteArray? {
+        // CameraX implementation
     }
 }
 
 // iosMain
-actual class PlatformQRScanner {
-    actual suspend fun scan(): String? {
-        // Vision framework implementation
+actual class PlatformCamera {
+    actual suspend fun takePhoto(): ByteArray? {
+        // AVFoundation implementation
     }
 }
 ```
@@ -1029,7 +1028,7 @@ Registry changes answer `200` with the changed extinguisher, `404`, or `409 inva
 - Installation details: "Extintores (n)" with the first three, "Novo extintor", and a link to the list. The count leaves out extinguishers transferred out. Rows end with ">" as they open the extinguisher;
 - Links between related screens (installation → customer, extinguisher → installation) always open a new screen, so "back" retraces every step;
 - List: search by number, serial number, or brand (sent 300ms after typing stops), a filter (all, active, out of service), and the count; a table on wide screens with the next hydraulic test. Warnings ("Prova hidráulica a vencer", "Carregamento vencido") show for active extinguishers;
-- Details: status with its icon, installation link, reason of removal or scrapping, transfer destination, identification, characteristics, dates with "Em dia", "A vencer em …", or "Vencido", location, replacement links, notes, and placeholders for QR code (MVP-004), photos (MVP-005), and history (maintenance visits). Phones: "Mais ações" is a floating button at the bottom right; wide screens: two columns, with "Mais ações" next to the edit pencil;
+- Details: status with its icon, installation link, reason of removal or scrapping, transfer destination, identification, characteristics, dates with "Em dia", "A vencer em …", or "Vencido", location, replacement links, notes, and placeholders for photos (MVP-005) and history (maintenance visits). Phones: "Mais ações" is a floating button at the bottom right; wide screens: two columns, with "Mais ações" next to the edit pencil;
 - "Mais ações" (bottom sheet on phones, menu on wide screens) offers what the status allows: active → remove, replace, transfer, scrap; removed → reactivate, transfer, scrap; replaced and scrapped → nothing. Remove asks an optional reason (bottom sheet on phones), scrap a required one, reactivate a confirmation; replace and transfer choose from a searchable list (full screen on phones, a dialog on wide screens). "Criar novo extintor" in replace opens the form, and the new extinguisher replaces the old one once saved (if that step fails, saving again only retries it);
 - Form (`FormSheet`): identification, characteristics ("Outro" asks for a description), dates, location (a new extinguisher starts with the installation's building, block, floor, and zone), and permanent notes. Numbers take a comma or a point; dates are only picked in a calendar that does not offer future days, never typed, and an "×" empties an optional date (`DateField`). The app checks every field like the server and shows all wrong fields at once;
 - Dates without a date library: `CalendarDate` (ISO and dd/mm/aaaa, day in Portugal), which `formatDate` now uses too.
