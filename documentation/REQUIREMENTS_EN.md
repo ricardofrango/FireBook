@@ -800,7 +800,7 @@ The MVP will be accepted when it is possible to:
 21. Consents and sending preferences. Decided: consent to use personal data only within the application and to receive reports by email, signed by the customer on site, separately from the report (section 23.5); plus a reminder email one month before the scheduled maintenance (section 23.6);
 22. Whether foreign tax numbers must be accepted. Decided: for now only Portuguese tax numbers (NIF), checked with their check digit; foreign numbers may be added later;
 23. Extinguisher registry rules (section 4.4). Defaults in use, to confirm: only the Administrator and the Coordinator Technician register and change extinguishers, other profiles read; the visible identification number is unique among an installation's extinguishers in service and the serial number unique across all; the types are a fixed list (ABC powder, BC powder, CO₂, water, water with additive, foam, other with a description); an extinguisher can be transferred to any active installation; whether technicians may register an extinguisher on site is still open;
-24. QR codes. Decided: the application does not use QR codes. Equipment is identified by the customer number and the extinguisher's visible number (sections 4.4 and 7.2).
+24. QR codes. Decided for now: the application does not use QR codes. Equipment is identified by the customer number and the extinguisher's visible number (sections 4.4 and 7.2). QR codes may be adopted later, so the QR items are kept, marked as not used, instead of removed.
 
 ## 22. Reference document
 

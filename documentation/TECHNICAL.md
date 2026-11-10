@@ -336,6 +336,7 @@ fun MaintenanceScreen(
 
 **Platform-Specific:**
 - **Camera:** CameraX (Android), AVFoundation (iOS)
+- **QR Code (not used for now, decision 24; if adopted later):** MLKit (Android), Vision framework (iOS)
 
 ### Backend
 
@@ -382,6 +383,7 @@ fun MaintenanceScreen(
 | Feature | Android | iOS | Approach |
 |---------|---------|-----|----------|
 | Camera | CameraX | AVFoundation | Expect/Actual interfaces |
+| QR Scan (not used for now, decision 24) | MLKit | Vision Framework | Expect/Actual interfaces |
 | Local DB | SQLDelight | SQLDelight | Shared (SQLDelight supports iOS) |
 | Encryption | Keystore | Keychain | Native wrappers behind a common interface (web: see Authentication and sessions) |
 | Notifications | Firebase Cloud Messaging | APNs | Wrapper interface + implementations |
