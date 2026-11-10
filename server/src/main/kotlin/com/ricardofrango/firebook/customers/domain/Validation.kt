@@ -2,6 +2,8 @@ package com.ricardofrango.firebook.customers.domain
 
 import com.ricardofrango.firebook.auth.domain.isValidEmail
 import com.ricardofrango.firebook.auth.domain.normalizeEmail
+import com.ricardofrango.firebook.customers.isValidPortugueseTaxNumber
+import com.ricardofrango.firebook.customers.isValidPostalCode
 
 /** Why a customer or installation form was refused. Each value maps to an API error code. */
 enum class InputError {
@@ -45,23 +47,8 @@ internal fun String?.cleanEmail(): String? {
 /** Address with trimmed parts; the postal code must be Portuguese ("0000-000"). */
 internal fun Address.cleaned(): Address {
     val postalCode = postalCode.clean()
-    if (postalCode != null && !POSTAL_CODE.matches(postalCode)) throw InvalidInput(InputError.INVALID_POSTAL_CODE)
+    if (postalCode != null && !isValidPostalCode(postalCode)) throw InvalidInput(InputError.INVALID_POSTAL_CODE)
     return Address(street.clean(), postalCode, city.clean(), municipality.clean(), district.clean())
-}
-
-private val POSTAL_CODE = Regex("^\\d{4}-\\d{3}$")
-
-/**
- * Portuguese tax number (NIF): nine digits whose last one is the check digit (weights 9 to 2, modulo 11).
- * Spaces are ignored. Foreign tax numbers are not accepted yet (to confirm with the client).
- */
-fun isValidPortugueseTaxNumber(value: String): Boolean {
-    val digits = value.filterNot { it.isWhitespace() }
-    if (digits.length != 9 || !digits.all { it.isDigit() }) return false
-    val sum = (0 until 8).sumOf { index -> (digits[index] - '0') * (9 - index) }
-    val remainder = sum % 11
-    val check = if (remainder < 2) 0 else 11 - remainder
-    return digits[8] - '0' == check
 }
 
 /** Tax number without spaces, null when blank. */

@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.stateIn
  * Follows the session so the app shows login when there is none, the change password screen while the user
  * has a temporary password, and the signed-in screens otherwise.
  */
+/** Profiles that create and edit customers and installations (REQUIREMENTS sections 3.1, 3.2, 3.4). */
+private val CUSTOMER_MANAGERS = setOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.ADMINISTRATIVE)
+
 class AppViewModel(
     observeSignedInUseCase: ObserveSignedInUseCase,
     observeSignedInUserUseCase: ObserveSignedInUserUseCase,
@@ -30,6 +33,9 @@ class AppViewModel(
         !signedIn -> AppUiState.SignedOut
         user?.mustChangePassword == true -> AppUiState.PasswordChangeRequired
         // After a restart the user is loaded by the home screen; until then no administrator menus
-        else -> AppUiState.SignedIn(isAdministrator = user?.role == Role.ADMINISTRATOR)
+        else -> AppUiState.SignedIn(
+            isAdministrator = user?.role == Role.ADMINISTRATOR,
+            canManageCustomers = user?.role in CUSTOMER_MANAGERS,
+        )
     }
 }

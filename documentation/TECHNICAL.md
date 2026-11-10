@@ -981,7 +981,15 @@ Maintenance technicians only read (REQUIREMENTS section 3.3); writes answer `403
 - Installations: coordinates both or neither, in range (`400 invalid_coordinates`); planned month 1 to 12 (`400 invalid_month`); periodicity `annual` (default), `semiannual`, `quarterly`, or `monthly`; the usual technician must be an active coordinator or maintenance technician (`400 invalid_technician`), except that an installation keeps its current one after that user is deactivated;
 - Search treats `%`, `_`, and quotes as plain text; values are always bound parameters.
 
-**Apps**: built from the Claude Design screens ("Clientes", customer and installation details and forms) in the apps part of MVP-002.
+**Apps** (`app/shared`, packages `customers`, `presentation/customers`, `customer`, `customerform`, `installation`, `installationform`), from the Claude Design screens:
+- "Clientes" is a section of the navigation for every profile. `AppUiState.SignedIn.canManageCustomers` (administrators, coordinators, administrative staff) shows "Novo cliente", "Editar cliente", "Nova instalação", "Editar instalação", and the administrative notes; maintenance technicians see the rest read-only;
+- List: search by name, number, NIF, or city (sent to the server 300ms after typing stops) and a status filter; a table on wide screens;
+- Customer details: billing address, contacts (phone and email open the dialer and the email app), sending preferences, notes, installations, and who created and last changed it. Phones: one column with "Editar cliente" fixed at the bottom; wide screens: two columns with the installations below;
+- Installation details: link to the customer, location with "Abrir no mapa" (Google Maps), access, site contact, maintenance (periodicity, planned month, usual technician), technical notes, and a placeholder for the extinguishers;
+- Forms (`FormSheet`): full screen on phones, a side panel over the page behind on wide screens. The typed values live in the ViewModel. The apps check the same rules as the server (shared `isValidPortugueseTaxNumber` and `isValidPostalCode` in `core`). Coordinates are one field, "41.2352, -8.6204". Making a customer inactive or blocked asks for confirmation. A new customer opens its details after saving;
+- Lists and details reload quietly when shown again (`RefreshOnReturn`), so changes made in a form appear when going back;
+- Dates are shown as dd/mm/yyyy in Portuguese time (`formatDate`, without a date library);
+- Differences from the design: "Tipo de cliente" and "Nome comercial" are not in REQUIREMENTS section 4.2 and are left out; the customer number is typed (decision 19); "Última/Próxima manutenção" have no data until maintenance visits exist, so the planned month is shown instead.
 
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.

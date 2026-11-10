@@ -131,6 +131,36 @@ See TECHNICAL.md, User management: `GET /users`, `POST /users`, `PUT /users/{id}
 
 ---
 
+## Customer and Installation Registration Flow
+
+### Overview
+The office registers customers and their installations before maintenance can be planned (REQUIREMENTS sections 4.2 and 4.3). Technicians look them up.
+
+### Process Steps
+1. An administrator, coordinator, or administrative user opens "Clientes" and creates a customer: number, name, NIF, billing address, contacts, status, sending preferences, notes
+2. The app checks the form (required fields, NIF check digit, postal code, emails) and the server checks it again; a number already in use is refused
+3. The customer's details open; from there the office adds installations: location, access, site contact, periodicity, planned month, usual technician
+4. Later edits replace the record and record who changed it and when; making a customer inactive or blocked is confirmed first
+5. Maintenance technicians search customers and open their installations, without editing
+
+### Business Rules
+- Customers and installations are never deleted; they become inactive (or blocked, for customers)
+- The customer number is unique regardless of case (to confirm: typed or generated, decision 19)
+- A blocked customer cannot have new maintenance scheduled (decision 20; enforced when scheduling exists)
+- The usual technician must be an active coordinator or maintenance technician
+
+### API
+See TECHNICAL.md, Customers and installations: `GET/POST /customers`, `GET/PUT /customers/{id}`, `POST /customers/{id}/installations`, `GET/PUT /installations/{id}`, `GET /technicians`.
+
+### Affected Use Cases
+- Backend: SearchCustomersUseCase, GetCustomerUseCase, CreateCustomerUseCase, UpdateCustomerUseCase, GetInstallationUseCase, CreateInstallationUseCase, UpdateInstallationUseCase, ListTechniciansUseCase
+- Apps: SearchCustomersUseCase, GetCustomerUseCase, SaveCustomerUseCase, GetInstallationUseCase, SaveInstallationUseCase, GetTechniciansUseCase
+
+### Storage/Database
+- Backend: `customers`, `customer_contacts`, `installations` (migration V4)
+
+---
+
 ## Maintenance Visit Creation Flow
 
 ### Overview

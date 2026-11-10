@@ -33,6 +33,18 @@ object FireBookIcons {
         stroke = "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M17.5 14.5c2 .7 3.2 2.5 3.5 5.5",
     )
 
+    /** A building, for "Clientes". */
+    val Building: ImageVector = icon("Building", stroke = "M4 21V4h10v17M14 9h6v12M2 21h20M7 8h1M10 8h1M7 12h1M10 12h1")
+
+    val Edit: ImageVector = icon("Edit", stroke = "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4")
+
+    val ChevronRight: ImageVector = icon("ChevronRight", stroke = "M9 6l6 6-6 6")
+
+    /** Padlock, for blocked customers. */
+    val Lock: ImageVector = icon("Lock", stroke = "M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM8 11V7a4 4 0 0 1 8 0v4")
+
+    val Delete: ImageVector = icon("Delete", stroke = "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3")
+
     val Search: ImageVector = icon("Search", stroke = "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4.5-4.5")
 
     val Add: ImageVector = icon("Add", stroke = "M12 5v14M5 12h14")

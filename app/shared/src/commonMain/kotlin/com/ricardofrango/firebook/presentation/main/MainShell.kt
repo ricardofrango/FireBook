@@ -32,14 +32,16 @@ import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import com.ricardofrango.firebook.presentation.components.WideLayoutMinWidth
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
+import firebook.app.shared.generated.resources.nav_customers
 import firebook.app.shared.generated.resources.nav_home
 import firebook.app.shared.generated.resources.nav_users
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The sections of the signed-in app. "Utilizadores" is for administrators only. */
+/** The sections of the signed-in app. "Clientes" is for every profile; "Utilizadores" for administrators only. */
 enum class MainTab(val label: StringResource, val icon: ImageVector) {
     HOME(Res.string.nav_home, FireBookIcons.Home),
+    CUSTOMERS(Res.string.nav_customers, FireBookIcons.Building),
     USERS(Res.string.nav_users, FireBookIcons.Users),
 }
 

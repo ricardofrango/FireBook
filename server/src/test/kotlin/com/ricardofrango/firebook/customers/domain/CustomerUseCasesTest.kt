@@ -2,6 +2,7 @@ package com.ricardofrango.firebook.customers.domain
 
 import com.ricardofrango.firebook.auth.domain.MutableClock
 import com.ricardofrango.firebook.customers.CustomerStatus
+import com.ricardofrango.firebook.customers.isValidPortugueseTaxNumber
 import java.time.Duration
 import java.util.UUID
 import kotlin.test.*

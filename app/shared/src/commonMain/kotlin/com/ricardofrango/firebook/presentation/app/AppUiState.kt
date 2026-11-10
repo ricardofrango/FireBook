@@ -7,6 +7,10 @@ sealed interface AppUiState {
     /** Signed in with a temporary password: only the change password screen is shown until it is replaced. */
     data object PasswordChangeRequired : AppUiState
 
-    /** @property isAdministrator Shows the administrators' menus, such as "Utilizadores". False until the user is loaded. */
-    data class SignedIn(val isAdministrator: Boolean) : AppUiState
+    /**
+     * @property isAdministrator Shows the administrators' menus, such as "Utilizadores". False until the user is loaded.
+     * @property canManageCustomers Administrators, coordinators, and administrative staff create and edit customers and
+     * installations; maintenance technicians only look them up. False until the user is loaded.
+     */
+    data class SignedIn(val isAdministrator: Boolean, val canManageCustomers: Boolean = false) : AppUiState
 }
