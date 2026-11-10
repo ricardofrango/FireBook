@@ -27,7 +27,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ricardofrango.firebook.customers.domain.Installation
 import com.ricardofrango.firebook.customers.domain.formatCoordinates
+import com.ricardofrango.firebook.customers.CustomerStatus
+import com.ricardofrango.firebook.presentation.common.AddressBlock
+import com.ricardofrango.firebook.presentation.common.BlockedCustomerNotice
 import com.ricardofrango.firebook.presentation.common.InstallationStatusChip
+import com.ricardofrango.firebook.presentation.common.isEmpty
+import com.ricardofrango.firebook.presentation.common.placeSummary
 import com.ricardofrango.firebook.presentation.common.RefreshOnReturn
 import com.ricardofrango.firebook.presentation.common.label
 import com.ricardofrango.firebook.presentation.common.monthName
@@ -42,7 +47,6 @@ import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import com.ricardofrango.firebook.presentation.components.NavigationRow
 import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
-import com.ricardofrango.firebook.presentation.customer.lines
 import com.ricardofrango.firebook.presentation.customers.LoadError
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
@@ -53,7 +57,6 @@ import firebook.app.shared.generated.resources.customer_form_phone
 import firebook.app.shared.generated.resources.error_no_connection
 import firebook.app.shared.generated.resources.error_unexpected
 import firebook.app.shared.generated.resources.installation_access_instructions
-import firebook.app.shared.generated.resources.installation_address
 import firebook.app.shared.generated.resources.installation_coordinates
 import firebook.app.shared.generated.resources.installation_customer
 import firebook.app.shared.generated.resources.installation_edit
@@ -135,7 +138,8 @@ fun InstallationDetailsScreen(
 
 @Composable
 private fun ColumnScope.Details(installation: Installation, canEdit: Boolean, wide: Boolean, onEdit: () -> Unit, onOpenCustomer: (String) -> Unit) {
-    val place = listOfNotNull(installation.building, installation.block, installation.floor, installation.zone).joinToString(" · ")
+    val place = placeSummary(installation.building, installation.block, installation.floor, installation.zone)
+    val blocked = installation.customerStatus == CustomerStatus.BLOCKED
     val statusLine: @Composable (Modifier) -> Unit = { modifier ->
         Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             InstallationStatusChip(installation.status)
@@ -150,6 +154,7 @@ private fun ColumnScope.Details(installation: Installation, canEdit: Boolean, wi
             }
             if (canEdit) PrimaryButton(stringResource(Res.string.installation_edit), onClick = onEdit, modifier = Modifier.widthIn(min = 200.dp))
         }
+        if (blocked) BlockedCustomerNotice()
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 LocationSection(installation, place)
@@ -163,6 +168,7 @@ private fun ColumnScope.Details(installation: Installation, canEdit: Boolean, wi
         }
     } else {
         statusLine(Modifier)
+        if (blocked) BlockedCustomerNotice()
         DetailSection(stringResource(Res.string.installation_customer)) {
             NavigationRow(installation.customerName, emptyList(), onClick = { onOpenCustomer(installation.customerId) }, divider = false)
         }
@@ -186,9 +192,12 @@ private fun ColumnScope.Details(installation: Installation, canEdit: Boolean, wi
 private fun LocationSection(installation: Installation, place: String) {
     val uriHandler = LocalUriHandler.current
     DetailSection(stringResource(Res.string.installation_section_location)) {
-        val address = installation.address.lines().joinToString("\n")
+        val hasAddress = !installation.address.isEmpty()
         val hasCoordinates = installation.latitude != null && installation.longitude != null
-        if (address.isNotBlank()) DetailRow(stringResource(Res.string.installation_address), address, divider = place.isNotBlank() || hasCoordinates)
+        if (hasAddress) {
+            AddressBlock(installation.address)
+            if (place.isNotBlank() || hasCoordinates) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
         if (place.isNotBlank()) DetailRow(stringResource(Res.string.installation_place), place, divider = hasCoordinates)
         if (installation.latitude != null && installation.longitude != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -201,7 +210,7 @@ private fun LocationSection(installation: Installation, place: String) {
                 ) { Text(stringResource(Res.string.installation_open_map), style = MaterialTheme.typography.labelLarge) }
             }
         }
-        if (address.isBlank() && place.isBlank() && !hasCoordinates) DetailRow(null, "—", divider = false)
+        if (!hasAddress && place.isBlank() && !hasCoordinates) DetailRow(null, "—", divider = false)
     }
 }
 

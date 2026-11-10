@@ -27,7 +27,7 @@ fun testCustomer(id: String = "c1", name: String = "Armazéns Silva", status: Cu
 )
 
 fun testInstallation(id: String = "i1", technician: UserRef? = null) = Installation(
-    id = id, customerId = "c1", customerName = "Armazéns Silva", name = "Armazém A", address = Address("Rua 2"),
+    id = id, customerId = "c1", customerName = "Armazéns Silva", customerStatus = CustomerStatus.ACTIVE, name = "Armazém A", address = Address("Rua 2"),
     building = "A", block = null, floor = "0", zone = null, latitude = 41.1, longitude = -8.6, accessInstructions = null,
     siteContactName = null, siteContactPhone = null, periodicity = MaintenancePeriodicity.ANNUAL, plannedMonth = 3,
     usualTechnician = technician, status = InstallationStatus.ACTIVE, technicalNotes = null, audit = testAudit,

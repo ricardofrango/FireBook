@@ -187,13 +187,16 @@ private fun CustomerResponse.toDomain() = Customer(
     reportEmailConsent = reportEmailConsent,
     dataProcessingConsent = dataProcessingConsent,
     audit = AuditInfo(Instant.parse(createdAt), createdBy.toDomain(), Instant.parse(updatedAt), updatedBy.toDomain()),
-    installations = installations.map { InstallationSummary(it.id, it.name, it.address.toDomain(), it.periodicity, it.plannedMonth, it.status) },
+    installations = installations.map {
+        InstallationSummary(it.id, it.name, it.address.toDomain(), it.periodicity, it.plannedMonth, it.status, it.building, it.block, it.floor, it.zone)
+    },
 )
 
 private fun InstallationResponse.toDomain() = Installation(
     id = id,
     customerId = customer.id,
     customerName = customer.name,
+    customerStatus = customer.status,
     name = name,
     address = address.toDomain(),
     building = building,

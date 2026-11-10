@@ -72,6 +72,18 @@
     <string name="customer_status_inactive">Inativo</string>
     <string name="customer_status_blocked">Bloqueado</string>
 
+    <string name="customer_blocked_title">Cliente bloqueado</string>
+    <string name="customer_blocked_message">Existe uma fatura em atraso. Informe o cliente de que a manutenção só pode ser feita depois de a fatura ser paga.</string>
+    <string name="customer_main_contact_label">Contacto principal · %1$s</string>
+    <string name="customer_additional_contact_label">Contacto adicional · %1$s</string>
+    <string name="customer_main_contact">Contacto principal</string>
+    <string name="customer_additional_contact">Contacto adicional</string>
+    <string name="address_municipality_district">Concelho: %1$s · Distrito: %2$s</string>
+    <string name="address_municipality">Concelho: %1$s</string>
+    <string name="address_district">Distrito: %1$s</string>
+    <string name="customer_form_contact_number">Contacto %1$d</string>
+    <string name="customer_form_contact_name_hint">Nome do contacto</string>
+    <string name="customer_form_contact_role_hint">Função na empresa</string>
     <string name="customer_section_identification">Identificação</string>
     <string name="customer_section_billing_address">Morada de faturação</string>
     <string name="customer_section_contacts">Contactos</string>
@@ -128,7 +140,7 @@
     <string name="customer_form_error_too_long">Um dos campos é demasiado longo.</string>
     <string name="customer_form_error_save">Não foi possível guardar. Verifique a ligação e tente novamente.</string>
     <string name="customer_form_confirm_block_title">Bloquear %1$s?</string>
-    <string name="customer_form_confirm_block">Deixa de ser possível agendar novas manutenções para este cliente.</string>
+    <string name="customer_form_confirm_block">As manutenções continuam agendadas, mas os técnicos vão ver que existe uma fatura em atraso e que a manutenção só pode ser feita depois de a fatura ser paga.</string>
     <string name="customer_form_confirm_block_action">Bloquear</string>
     <string name="customer_form_confirm_inactive_title">Desativar %1$s?</string>
     <string name="customer_form_confirm_inactive">O cliente deixa de aparecer como ativo. Os dados e o histórico são mantidos.</string>

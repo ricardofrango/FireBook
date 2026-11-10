@@ -36,6 +36,10 @@ object FireBookIcons {
     /** A building, for "Clientes". */
     val Building: ImageVector = icon("Building", stroke = "M4 21V4h10v17M14 9h6v12M2 21h20M7 8h1M10 8h1M7 12h1M10 12h1")
 
+    val Phone: ImageVector = icon("Phone", stroke = "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z")
+
+    val Mail: ImageVector = icon("Mail", stroke = "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 7l9 6 9-6")
+
     val Edit: ImageVector = icon("Edit", stroke = "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4")
 
     val ChevronRight: ImageVector = icon("ChevronRight", stroke = "M9 6l6 6-6 6")

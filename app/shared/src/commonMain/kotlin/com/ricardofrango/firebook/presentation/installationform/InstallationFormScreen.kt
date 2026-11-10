@@ -30,6 +30,7 @@ import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.presentation.components.SecondaryButton
 import com.ricardofrango.firebook.presentation.components.rememberFormSheetController
 import com.ricardofrango.firebook.presentation.customerform.Field
+import com.ricardofrango.firebook.presentation.customerform.Footer
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_cancel
@@ -115,17 +116,10 @@ fun InstallationFormScreen(
         closeEnabled = !saving,
         onClosed = onClose,
         background = background,
-        footer = { Footer(saving, onCancel = sheet::close, onSave = viewModel::save) },
+        footer = { Footer(saving, failedToConnect = error == SaveError.NO_CONNECTION, onCancel = sheet::close, onSave = viewModel::save) },
     ) {
         Fields(customerName, draft, technicians, error, enabled = !saving, update = viewModel::update)
     }
-}
-
-@Composable
-private fun RowScope.Footer(saving: Boolean, onCancel: () -> Unit, onSave: () -> Unit) {
-    val buttonModifier = if (LocalWideLayout.current) Modifier.widthIn(min = 160.dp) else Modifier.weight(1f)
-    SecondaryButton(stringResource(Res.string.action_cancel), onClick = onCancel, enabled = !saving, modifier = buttonModifier)
-    PrimaryButton(stringResource(Res.string.customer_form_save), onClick = onSave, loading = saving, loadingDescription = stringResource(Res.string.loading), modifier = buttonModifier)
 }
 
 @Composable

@@ -50,6 +50,11 @@ import com.ricardofrango.firebook.presentation.components.rememberFormSheetContr
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_cancel
+import firebook.app.shared.generated.resources.action_retry
+import firebook.app.shared.generated.resources.customer_form_contact_name_hint
+import firebook.app.shared.generated.resources.customer_form_contact_number
+import firebook.app.shared.generated.resources.customer_form_contact_role_hint
+import firebook.app.shared.generated.resources.customer_form_saving
 import firebook.app.shared.generated.resources.action_close
 import firebook.app.shared.generated.resources.customer_data_consent
 import firebook.app.shared.generated.resources.customer_form_add_contact
@@ -134,6 +139,7 @@ fun CustomerFormScreen(editing: Customer?, onClose: () -> Unit, onSaved: (Custom
         footer = {
             Footer(
                 saving = saving,
+                failedToConnect = error == SaveError.NO_CONNECTION,
                 onCancel = sheet::close,
                 onSave = { if (viewModel.needsStatusConfirmation) confirmStatus = true else viewModel.save() },
             )
@@ -160,12 +166,18 @@ fun CustomerFormScreen(editing: Customer?, onClose: () -> Unit, onSaved: (Custom
 }
 
 @Composable
-private fun RowScope.Footer(saving: Boolean, onCancel: () -> Unit, onSave: () -> Unit) {
+internal fun RowScope.Footer(saving: Boolean, failedToConnect: Boolean, onCancel: () -> Unit, onSave: () -> Unit) {
     val wide = LocalWideLayout.current
     val buttonModifier = if (wide) Modifier.widthIn(min = 160.dp) else Modifier.weight(1f)
     SecondaryButton(stringResource(Res.string.action_cancel), onClick = onCancel, enabled = !saving, modifier = buttonModifier)
     PrimaryButton(
-        text = stringResource(Res.string.customer_form_save),
+        text = stringResource(
+            when {
+                saving -> Res.string.customer_form_saving
+                failedToConnect -> Res.string.action_retry
+                else -> Res.string.customer_form_save
+            },
+        ),
         onClick = onSave,
         loading = saving,
         loadingDescription = stringResource(Res.string.loading),
@@ -277,27 +289,40 @@ private fun ContactCard(index: Int, contact: Contact, enabled: Boolean, error: S
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Field(
-                contact.name.orEmpty(), { v -> change { it.copy(name = v) } }, stringResource(Res.string.customer_form_contact_name), enabled,
-                modifier = Modifier.weight(1f),
-                error = if (error == SaveError.MISSING_CONTACT_NAME && contact.name.isNullOrBlank()) stringResource(Res.string.customer_form_error_contact_name) else null,
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(Res.string.customer_form_contact_number, index + 1),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
-            IconButton(onClick = { viewModel.removeContact(index) }, enabled = enabled, modifier = Modifier.padding(top = 4.dp)) {
+            IconButton(onClick = { viewModel.removeContact(index) }, enabled = enabled) {
                 Icon(FireBookIcons.Delete, contentDescription = stringResource(Res.string.customer_form_remove_contact), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Field(contact.role.orEmpty(), { v -> change { it.copy(role = v) } }, stringResource(Res.string.customer_form_contact_role), enabled)
-        FieldPair(
-            first = { m -> Field(contact.phone.orEmpty(), { v -> change { it.copy(phone = v) } }, stringResource(Res.string.customer_form_phone), enabled, modifier = m, keyboardType = KeyboardType.Phone) },
-            second = { m ->
-                Field(
-                    contact.email.orEmpty(), { v -> change { it.copy(email = v) } }, stringResource(Res.string.customer_form_email), enabled, modifier = m,
-                    keyboardType = KeyboardType.Email,
-                    error = if (error == SaveError.INVALID_EMAIL && !contact.email.isNullOrBlank()) stringResource(Res.string.login_error_invalid_email) else null,
-                )
-            },
+        Field(
+            contact.name.orEmpty(), { v -> change { it.copy(name = v) } }, stringResource(Res.string.customer_form_contact_name), enabled,
+            placeholder = stringResource(Res.string.customer_form_contact_name_hint),
+            error = if (error == SaveError.MISSING_CONTACT_NAME && contact.name.isNullOrBlank()) stringResource(Res.string.customer_form_error_contact_name) else null,
         )
+        Field(contact.role.orEmpty(), { v -> change { it.copy(role = v) } }, stringResource(Res.string.customer_form_contact_role), enabled, placeholder = stringResource(Res.string.customer_form_contact_role_hint))
+        val phoneField: @Composable (Modifier) -> Unit = { m ->
+            Field(contact.phone.orEmpty(), { v -> change { it.copy(phone = v) } }, stringResource(Res.string.customer_form_phone), enabled, modifier = m, keyboardType = KeyboardType.Phone)
+        }
+        val emailField: @Composable (Modifier) -> Unit = { m ->
+            Field(
+                contact.email.orEmpty(), { v -> change { it.copy(email = v) } }, stringResource(Res.string.customer_form_email), enabled, modifier = m,
+                keyboardType = KeyboardType.Email,
+                error = if (error == SaveError.INVALID_EMAIL && !contact.email.isNullOrBlank()) stringResource(Res.string.login_error_invalid_email) else null,
+            )
+        }
+        // Side by side only in the wide side panel; on phones a phone number would be cut off
+        if (LocalWideLayout.current) {
+            FieldPair(first = phoneField, second = emailField)
+        } else {
+            phoneField(Modifier.fillMaxWidth())
+            emailField(Modifier.fillMaxWidth())
+        }
     }
 }
 

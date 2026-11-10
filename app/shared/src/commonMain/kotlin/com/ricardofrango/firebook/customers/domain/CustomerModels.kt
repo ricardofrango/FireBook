@@ -41,6 +41,10 @@ data class InstallationSummary(
     val periodicity: MaintenancePeriodicity,
     val plannedMonth: Int?,
     val status: InstallationStatus,
+    val building: String? = null,
+    val block: String? = null,
+    val floor: String? = null,
+    val zone: String? = null,
 )
 
 data class Customer(
@@ -63,6 +67,8 @@ data class Installation(
     val id: String,
     val customerId: String,
     val customerName: String,
+    /** A blocked customer has an unpaid invoice: maintenance waits until it is paid. */
+    val customerStatus: CustomerStatus,
     val name: String,
     val address: Address,
     val building: String?,

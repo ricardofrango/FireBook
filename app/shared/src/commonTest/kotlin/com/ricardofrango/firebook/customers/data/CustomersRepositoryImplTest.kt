@@ -149,7 +149,7 @@ class CustomersRepositoryImplTest {
     @Test
     fun saveInstallation_sendsCoordinates() = runTest {
         val response = InstallationResponse(
-            id = "i1", customer = CustomerRefDto("c1", "1042", "Silva"), name = "A", address = AddressDto(),
+            id = "i1", customer = CustomerRefDto("c1", "1042", "Silva", CustomerStatus.BLOCKED), name = "A", address = AddressDto(),
             building = null, block = null, floor = null, zone = null, latitude = 41.1, longitude = -8.6, accessInstructions = null,
             siteContactName = null, siteContactPhone = null, periodicity = MaintenancePeriodicity.ANNUAL, plannedMonth = 3,
             usualTechnician = UserRefDto("t1", "Bruno"), status = InstallationStatus.ACTIVE, technicalNotes = null,
@@ -162,6 +162,7 @@ class CustomersRepositoryImplTest {
         ).value
 
         assertEquals("Silva", saved.customerName)
+        assertEquals(CustomerStatus.BLOCKED, saved.customerStatus)
         assertEquals("/customers/c1/installations", requests.single().url.encodedPath)
         val body = ApiJson.decodeFromString<InstallationRequest>(requests.single().body.toByteArray().decodeToString())
         assertEquals("A", body.name)

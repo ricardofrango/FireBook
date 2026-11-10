@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -23,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -39,7 +41,12 @@ import com.ricardofrango.firebook.customers.domain.Contact
 import com.ricardofrango.firebook.customers.domain.Customer
 import com.ricardofrango.firebook.customers.domain.InstallationSummary
 import com.ricardofrango.firebook.customers.domain.UserRef
+import com.ricardofrango.firebook.presentation.common.AddressBlock
+import com.ricardofrango.firebook.presentation.common.BlockedCustomerNotice
+import com.ricardofrango.firebook.presentation.common.ContactBlock
 import com.ricardofrango.firebook.presentation.common.CustomerStatusChip
+import com.ricardofrango.firebook.presentation.common.isEmpty
+import com.ricardofrango.firebook.presentation.common.placeSummary
 import com.ricardofrango.firebook.presentation.common.InstallationStatusChip
 import com.ricardofrango.firebook.presentation.common.RefreshOnReturn
 import com.ricardofrango.firebook.presentation.common.formatDate
@@ -61,19 +68,20 @@ import com.ricardofrango.firebook.presentation.theme.FireBookTheme
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_back
 import firebook.app.shared.generated.resources.action_retry
+import firebook.app.shared.generated.resources.customer_additional_contact
+import firebook.app.shared.generated.resources.customer_additional_contact_label
 import firebook.app.shared.generated.resources.customer_audit
-import firebook.app.shared.generated.resources.customer_data_consent_short
+import firebook.app.shared.generated.resources.customer_data_consent
+import firebook.app.shared.generated.resources.customer_main_contact
+import firebook.app.shared.generated.resources.customer_main_contact_label
+import firebook.app.shared.generated.resources.customer_report_email
 import firebook.app.shared.generated.resources.customer_edit
 import firebook.app.shared.generated.resources.customer_error_load
 import firebook.app.shared.generated.resources.customer_error_not_found
-import firebook.app.shared.generated.resources.customer_form_contact_name
-import firebook.app.shared.generated.resources.customer_form_email
-import firebook.app.shared.generated.resources.customer_form_phone
 import firebook.app.shared.generated.resources.customer_no_installations
 import firebook.app.shared.generated.resources.customer_no_installations_hint
 import firebook.app.shared.generated.resources.customer_number
 import firebook.app.shared.generated.resources.customer_number_tax
-import firebook.app.shared.generated.resources.customer_report_email_short
 import firebook.app.shared.generated.resources.customer_section_admin_notes
 import firebook.app.shared.generated.resources.customer_section_billing_address
 import firebook.app.shared.generated.resources.customer_section_contacts
@@ -177,23 +185,27 @@ private fun ColumnScope.Details(
                 PrimaryButton(stringResource(Res.string.customer_edit), onClick = onEdit, modifier = Modifier.widthIn(min = 200.dp))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                AddressSection(customer.billingAddress)
-                PreferencesSection(customer)
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                ContactsSection(customer)
+        if (customer.status == CustomerStatus.BLOCKED) BlockedCustomerNotice()
+        // Two columns, as in the design: address and contacts, then preferences and notes
+        val sections: List<@Composable (Modifier) -> Unit> = listOfNotNull(
+            if (customer.billingAddress.isEmpty()) null else { m -> AddressSection(customer.billingAddress, m) },
+            if (customer.hasContacts()) { m -> ContactsSection(customer, m) } else null,
+            { m -> PreferencesSection(customer, m) },
+            if (canEdit && !customer.adminNotes.isNullOrBlank()) { m -> NotesSection(customer.adminNotes, m) } else null,
+        )
+        sections.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+                row.forEach { section -> section(Modifier.weight(1f).fillMaxHeight()) }
+                if (row.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             }
         }
     } else {
         StatusLine(customer.status, subtitle)
-        AddressSection(customer.billingAddress)
-        ContactsSection(customer)
+        if (customer.status == CustomerStatus.BLOCKED) BlockedCustomerNotice()
+        if (!customer.billingAddress.isEmpty()) AddressSection(customer.billingAddress)
+        if (customer.hasContacts()) ContactsSection(customer)
         PreferencesSection(customer)
-    }
-    if (canEdit && !customer.adminNotes.isNullOrBlank()) {
-        DetailSection(stringResource(Res.string.customer_section_admin_notes)) { DetailRow(null, customer.adminNotes, divider = false) }
+        if (canEdit && !customer.adminNotes.isNullOrBlank()) NotesSection(customer.adminNotes)
     }
     InstallationsSection(customer.installations, canEdit, onOpenInstallation, onCreateInstallation)
     Text(
@@ -218,52 +230,50 @@ private fun StatusLine(status: CustomerStatus, text: String, modifier: Modifier 
     }
 }
 
-/** Street, then "postal code city", then "municipality · district". */
+/** Street, then "postal code city", then "municipality · district", as plain lines. */
 internal fun Address.lines(): List<String> = listOfNotNull(
     street,
     listOfNotNull(postalCode, city).joinToString(" ").takeIf { it.isNotBlank() },
     listOfNotNull(municipality, district).joinToString(" · ").takeIf { it.isNotBlank() },
 )
 
+private fun Customer.hasContacts() = (listOf(mainContact) + additionalContacts).any { c -> listOf(c.name, c.phone, c.email).any { !it.isNullOrBlank() } }
+
 @Composable
-private fun AddressSection(address: Address) {
-    val lines = address.lines()
-    if (lines.isEmpty()) return
-    DetailSection(stringResource(Res.string.customer_section_billing_address)) { DetailRow(null, lines.joinToString("\n"), divider = false) }
+private fun AddressSection(address: Address, modifier: Modifier = Modifier) {
+    DetailSection(stringResource(Res.string.customer_section_billing_address), modifier) { AddressBlock(address) }
 }
 
 @Composable
-private fun ContactsSection(customer: Customer) {
-    val uriHandler = LocalUriHandler.current
+private fun ContactsSection(customer: Customer, modifier: Modifier = Modifier) {
     val contacts = listOf(customer.mainContact) + customer.additionalContacts
-    val rows = contacts.filter { c -> listOf(c.name, c.phone, c.email).any { !it.isNullOrBlank() } }
-    if (rows.isEmpty()) return
-    val nameLabel = stringResource(Res.string.customer_form_contact_name)
-    val phoneLabel = stringResource(Res.string.customer_form_phone)
-    val emailLabel = stringResource(Res.string.customer_form_email)
-    DetailSection(stringResource(Res.string.customer_section_contacts)) {
-        rows.forEachIndexed { index, contact ->
-            val last = index == rows.lastIndex
-            val title = listOfNotNull(contact.name, contact.role).joinToString(" · ").takeIf { it.isNotBlank() }
-            if (title != null) DetailRow(nameLabel, title, divider = contact.phone.isNullOrBlank() && contact.email.isNullOrBlank() && !last)
-            contact.phone?.takeIf { it.isNotBlank() }?.let { phone ->
-                DetailRow(phoneLabel, phone, divider = !contact.email.isNullOrBlank() || !last) { uriHandler.openUri("tel:" + phone.filterNot { it.isWhitespace() }) }
-            }
-            contact.email?.takeIf { it.isNotBlank() }?.let { email -> DetailRow(emailLabel, email, divider = !last) { uriHandler.openUri("mailto:$email") } }
+    DetailSection(stringResource(Res.string.customer_section_contacts), modifier) {
+        contacts.forEachIndexed { index, contact ->
+            if (listOf(contact.name, contact.phone, contact.email).all { it.isNullOrBlank() }) return@forEachIndexed
+            val main = index == 0
+            val label = contact.name?.let {
+                stringResource(if (main) Res.string.customer_main_contact_label else Res.string.customer_additional_contact_label, it)
+            } ?: stringResource(if (main) Res.string.customer_main_contact else Res.string.customer_additional_contact)
+            ContactBlock(label, contact.role, contact.phone, contact.email, divider = index < contacts.lastIndex)
         }
     }
 }
 
 @Composable
-private fun PreferencesSection(customer: Customer) {
+private fun PreferencesSection(customer: Customer, modifier: Modifier = Modifier) {
     val yes = stringResource(Res.string.yes)
     val no = stringResource(Res.string.no)
-    DetailSection(stringResource(Res.string.customer_section_preferences)) {
+    DetailSection(stringResource(Res.string.customer_section_preferences), modifier) {
         DetailRows(
-            stringResource(Res.string.customer_report_email_short) to (if (customer.reportEmailConsent) yes else no),
-            stringResource(Res.string.customer_data_consent_short) to (if (customer.dataProcessingConsent) yes else no),
+            stringResource(Res.string.customer_report_email) to (if (customer.reportEmailConsent) yes else no),
+            stringResource(Res.string.customer_data_consent) to (if (customer.dataProcessingConsent) yes else no),
         )
     }
+}
+
+@Composable
+private fun NotesSection(notes: String, modifier: Modifier = Modifier) {
+    DetailSection(stringResource(Res.string.customer_section_admin_notes), modifier) { DetailRow(null, notes, divider = false) }
 }
 
 @Composable
@@ -296,9 +306,14 @@ private fun InstallationsSection(
             installations.forEachIndexed { index, installation ->
                 val month = installation.plannedMonth?.let { stringResource(Res.string.installation_planned_in, stringResource(monthName(it))) }
                     ?: stringResource(Res.string.installation_month_undefined)
+                val place = placeSummary(installation.building, installation.block, installation.floor, installation.zone)
                 NavigationRow(
                     title = installation.name,
-                    lines = listOfNotNull(installation.address.lines().firstOrNull(), month),
+                    lines = if (LocalWideLayout.current) {
+                        listOf(listOf(place, month).filter { it.isNotBlank() }.joinToString(" · "))
+                    } else {
+                        listOf(place, month)
+                    },
                     onClick = { onOpen(installation) },
                     divider = index < installations.lastIndex,
                     trailing = if (installation.status == InstallationStatus.INACTIVE) {
