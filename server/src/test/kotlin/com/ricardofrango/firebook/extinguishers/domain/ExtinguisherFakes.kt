@@ -12,6 +12,7 @@ class InMemoryExtinguisherRepository : ExtinguisherRepository {
     val events = mutableListOf<ExtinguisherEvent>()
 
     override fun findById(id: UUID) = extinguishers[id]
+    override fun findActive() = extinguishers.values.filter { it.status == RegistryStatus.ACTIVE }
     override fun findByInstallation(installationId: UUID) =
         extinguishers.values.filter { it.installationId == installationId }.sortedBy { it.number.toIntOrNull() ?: Int.MAX_VALUE }
 

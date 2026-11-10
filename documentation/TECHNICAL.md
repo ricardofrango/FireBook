@@ -1035,6 +1035,29 @@ Registry changes answer `200` with the changed extinguisher, `404`, or `409 inva
 - Form (`FormSheet`): identification, characteristics ("Outro" asks for a description), dates, location (a new extinguisher starts with the installation's building, block, floor, and zone), and permanent notes. Numbers take a comma or a point; dates are only picked in a calendar that does not offer future days, never typed, and an "×" empties an optional date (`DateField`). The app checks every field like the server and shows all wrong fields at once;
 - Dates without a date library: `CalendarDate` (ISO and dd/mm/aaaa, day in Portugal), which `formatDate` now uses too.
 
+### Maintenance planning
+MVP-006, REQUIREMENTS sections 5.1 to 5.3 and 12.2. Server in `server/.../planning` (domain, data, routes); bodies and the status, alert, and view enums in `core`, `planning/`.
+
+**Data**: migration `V6__installation_last_maintenance.sql` adds `installations.last_maintenance_on`, typed by the office (`lastMaintenanceOn` in the installation request; not in the future, `400 invalid_date`) until maintenance visits are recorded in the application. Installation responses also carry `nextMaintenance` (`month` "2027-09" or null, and `status`).
+
+**Rules** (`MaintenanceSchedule`; decision 25, to confirm):
+- The plan of an installation is its planned month, then every periodicity (annual 12 months, semiannual 6, quarterly 3, monthly 1);
+- With a last maintenance and a planned month, the next is the first month of the plan at least half a period after the last one, so a maintenance done a little early or late does not move the plan (annual in September, done in August or November 2026 → September 2027). With a last maintenance and no planned month: its month plus the periodicity. With only a planned month: the first month of the plan from the current month. With neither: unscheduled;
+- Status: `due` (this month), `overdue` (its month has passed), `scheduled`, or `unscheduled`. An overdue installation is listed only as overdue, not in later months;
+- Alerts: `before` with the nearest configured number of days before the first day of the due month (`firebook.planning.alertDaysBefore`, default "60,30", environment variable `PLANNING_ALERT_DAYS_BEFORE`), `month` from that day, `deadline` on its last day, `overdue` after it;
+- Planned: active installations of customers that are not inactive; blocked customers stay planned, with their status in each entry. Dates are in Lisbon.
+
+**Endpoints** (every profile)
+
+| Endpoint | Result |
+|----------|--------|
+| `GET /planning?view=month\|overdue\|unscheduled&year=&month=&query=&city=&municipality=&technician=` | `200` the installations due in the month (default the current one; every periodicity after the next one too), those overdue (oldest first), or those unscheduled, each with customer, address, usual technician, last and next maintenance, alert, and active extinguishers. `query` matches customer name or number and installation name; `city` and `municipality` match exactly, ignoring case; `technician` is a user ID or `none`. `400 invalid_request` for an unknown view, month, year, or technician |
+| `GET /planning/summary?technician=` | `200` the current month's counts (due, overdue, unscheduled, extinguishers with a hydraulic test or charge due soon or overdue) and the installations with an alert, most urgent first |
+
+Not yet: exports (PDF, CSV, Excel), priority and equipment type filters, and the statuses that need maintenance visits.
+
+**Apps**: next, from the Claude Design screens.
+
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.
 

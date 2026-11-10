@@ -93,40 +93,43 @@ class PostgresInstallationRepository(private val database: Database) : Installat
         statement[usualTechnicianId] = installation.usualTechnicianId
         statement[status] = installation.status.id
         statement[technicalNotes] = installation.technicalNotes
+        statement[lastMaintenanceOn] = installation.lastMaintenanceOn
         statement[updatedAt] = installation.audit.updatedAt.toUtc()
         statement[updatedBy] = installation.audit.updatedBy
     }
-
-    private fun ResultRow.toInstallation() = Installation(
-        id = this[InstallationsTable.id],
-        customerId = this[InstallationsTable.customerId],
-        name = this[InstallationsTable.name],
-        address = Address(
-            street = this[InstallationsTable.address],
-            postalCode = this[InstallationsTable.postalCode],
-            city = this[InstallationsTable.city],
-            municipality = this[InstallationsTable.municipality],
-            district = this[InstallationsTable.district],
-        ),
-        building = this[InstallationsTable.building],
-        block = this[InstallationsTable.block],
-        floor = this[InstallationsTable.floor],
-        zone = this[InstallationsTable.zone],
-        latitude = this[InstallationsTable.latitude],
-        longitude = this[InstallationsTable.longitude],
-        accessInstructions = this[InstallationsTable.accessInstructions],
-        siteContactName = this[InstallationsTable.siteContactName],
-        siteContactPhone = this[InstallationsTable.siteContactPhone],
-        periodicity = MaintenancePeriodicity.fromId(this[InstallationsTable.periodicity]),
-        plannedMonth = this[InstallationsTable.plannedMonth],
-        usualTechnicianId = this[InstallationsTable.usualTechnicianId],
-        status = InstallationStatus.fromId(this[InstallationsTable.status]),
-        technicalNotes = this[InstallationsTable.technicalNotes],
-        audit = AuditInfo(
-            createdAt = this[InstallationsTable.createdAt].toInstant(),
-            createdBy = this[InstallationsTable.createdBy],
-            updatedAt = this[InstallationsTable.updatedAt].toInstant(),
-            updatedBy = this[InstallationsTable.updatedBy],
-        ),
-    )
 }
+
+/** An installation from a row of [InstallationsTable] (alone or joined). */
+internal fun ResultRow.toInstallation() = Installation(
+    id = this[InstallationsTable.id],
+    customerId = this[InstallationsTable.customerId],
+    name = this[InstallationsTable.name],
+    address = Address(
+        street = this[InstallationsTable.address],
+        postalCode = this[InstallationsTable.postalCode],
+        city = this[InstallationsTable.city],
+        municipality = this[InstallationsTable.municipality],
+        district = this[InstallationsTable.district],
+    ),
+    building = this[InstallationsTable.building],
+    block = this[InstallationsTable.block],
+    floor = this[InstallationsTable.floor],
+    zone = this[InstallationsTable.zone],
+    latitude = this[InstallationsTable.latitude],
+    longitude = this[InstallationsTable.longitude],
+    accessInstructions = this[InstallationsTable.accessInstructions],
+    siteContactName = this[InstallationsTable.siteContactName],
+    siteContactPhone = this[InstallationsTable.siteContactPhone],
+    periodicity = MaintenancePeriodicity.fromId(this[InstallationsTable.periodicity]),
+    plannedMonth = this[InstallationsTable.plannedMonth],
+    usualTechnicianId = this[InstallationsTable.usualTechnicianId],
+    status = InstallationStatus.fromId(this[InstallationsTable.status]),
+    technicalNotes = this[InstallationsTable.technicalNotes],
+    lastMaintenanceOn = this[InstallationsTable.lastMaintenanceOn],
+    audit = AuditInfo(
+        createdAt = this[InstallationsTable.createdAt].toInstant(),
+        createdBy = this[InstallationsTable.createdBy],
+        updatedAt = this[InstallationsTable.updatedAt].toInstant(),
+        updatedBy = this[InstallationsTable.updatedBy],
+    ),
+)

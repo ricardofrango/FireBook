@@ -32,6 +32,10 @@ class PostgresExtinguisherRepository(private val database: Database) : Extinguis
         ExtinguishersTable.selectAll().where { ExtinguishersTable.id eq id }.singleOrNull()?.toExtinguisher()
     }
 
+    override fun findActive(): List<Extinguisher> = transaction(database) {
+        ExtinguishersTable.selectAll().where { ExtinguishersTable.registryStatus eq RegistryStatus.ACTIVE.id }.map { it.toExtinguisher() }
+    }
+
     override fun findByInstallation(installationId: UUID): List<Extinguisher> = transaction(database) {
         ExtinguishersTable.selectAll()
             .where { ExtinguishersTable.installationId eq installationId }
