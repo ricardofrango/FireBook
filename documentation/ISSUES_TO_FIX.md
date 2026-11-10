@@ -17,6 +17,7 @@ This document tracks bugs, improvements, technical debt, and planned features fo
 - **In Progress** - Currently being worked on
 - **In Review** - PR open, awaiting review
 - **Completed** - Done and merged
+- **On hold** - Not wanted for now, kept in case it is decided later
 
 ---
 
@@ -108,7 +109,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ## 🔴 Critical Issues
 
 ### [CRITICAL-001] QR Code Scanner Crashes on Low Light
-**Status**: Cancelled (2026-11-10): the application does not use QR codes (REQUIREMENTS section 21, decision 24)
+**Status**: On hold (2026-11-10): the application does not use QR codes for now (REQUIREMENTS section 21, decision 24)
 **Priority**: 🔴 Critical
 **Description**: Camera scanner crashes or freezes when light conditions are poor (<50 lux)
 **Impact**: Cannot scan equipment in basements or poorly lit areas
@@ -454,7 +455,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ---
 
 ### [FEAT-002] Equipment Barcode Printing
-**Status**: Cancelled (2026-11-10): the application does not use QR codes or barcodes (REQUIREMENTS section 21, decision 24)
+**Status**: On hold (2026-11-10): the application does not use QR codes or barcodes for now (REQUIREMENTS section 21, decision 24)
 **Priority**: 🟢 Low
 **Description**: Generate printable barcodes for equipment for bulk creation
 **Impact**: Faster setup for new locations with multiple equipment

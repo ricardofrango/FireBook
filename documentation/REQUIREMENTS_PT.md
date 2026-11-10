@@ -800,7 +800,7 @@ O MVP será aceite quando for possível:
 21. Consentimentos e preferências de envio. Decidido: consentimento para utilizar os dados pessoais apenas na aplicação e para receber relatórios por email, assinado pelo cliente no local, separadamente do relatório; e um email de lembrete um mês antes da manutenção agendada;
 22. Se devem ser aceites números de contribuinte estrangeiros. Decidido: para já, apenas NIF português, validado pelo dígito de controlo; números estrangeiros poderão ser acrescentados mais tarde;
 23. Regras do cadastro de extintores (secção 4.4). Valores em uso, a confirmar: apenas o Administrador e o Técnico Coordenador registam e alteram extintores, os restantes perfis consultam; o número de identificação visível é único entre os extintores em serviço de uma instalação e o número de série é único em todos; os tipos são uma lista fixa (pó ABC, pó BC, CO₂, água, água com aditivo, espuma, outro com descrição); um extintor pode ser transferido para qualquer instalação ativa; continua em aberto se os técnicos podem registar extintores no local;
-24. Códigos QR. Decidido: a aplicação não usa códigos QR. Os equipamentos são identificados pelo número de cliente e pelo número visível do extintor (secções 4.4 e 7.2).
+24. Códigos QR. Decidido para já: a aplicação não usa códigos QR. Os equipamentos são identificados pelo número de cliente e pelo número visível do extintor (secções 4.4 e 7.2). Os códigos QR poderão ser adotados mais tarde, por isso os pontos sobre QR são mantidos, assinalados como não usados, em vez de removidos.
 
 ## 22. Documento de referência
 
