@@ -14,10 +14,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -55,7 +61,7 @@ import com.ricardofrango.firebook.presentation.common.formatDecimal
 import com.ricardofrango.firebook.presentation.common.placeSummary
 import com.ricardofrango.firebook.presentation.common.typeLine
 import com.ricardofrango.firebook.presentation.components.BackLink
-import com.ricardofrango.firebook.presentation.components.BottomActionBar
+import com.ricardofrango.firebook.presentation.components.EditIconButton
 import com.ricardofrango.firebook.presentation.components.DetailRow
 import com.ricardofrango.firebook.presentation.components.DetailRows
 import com.ricardofrango.firebook.presentation.components.DetailSection
@@ -63,7 +69,6 @@ import com.ricardofrango.firebook.presentation.components.DetailsTopBar
 import com.ricardofrango.firebook.presentation.components.LoadErrorState
 import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import com.ricardofrango.firebook.presentation.components.NavigationRow
-import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.presentation.components.SecondaryButton
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
 import com.ricardofrango.firebook.presentation.customers.LoadError
@@ -176,79 +181,91 @@ fun ExtinguisherDetailsScreen(
     val wide = LocalWideLayout.current
     var showActions by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (!wide) DetailsTopBar(extinguisher?.let { stringResource(Res.string.extinguisher_title, it.number) }.orEmpty(), stringResource(Res.string.action_back), onBack)
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (wide) 48.dp else 20.dp, vertical = if (wide) 32.dp else 4.dp),
-            verticalArrangement = Arrangement.spacedBy(if (wide) 20.dp else 16.dp),
-        ) {
-            if (wide) BackLink(extinguisher?.installation?.name.orEmpty(), onBack)
-            when (val state = uiState) {
-                ExtinguisherDetailsUiState.Loading -> repeat(3) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        SkeletonBlock(14.dp, Modifier.fillMaxWidth(0.3f))
-                        SkeletonBlock(18.dp, Modifier.fillMaxWidth(0.8f))
-                    }
+    val showFab = !wide && extinguisher != null && actions.isNotEmpty()
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (!wide) {
+                DetailsTopBar(extinguisher?.let { stringResource(Res.string.extinguisher_title, it.number) }.orEmpty(), stringResource(Res.string.action_back), onBack) {
+                    if (canEdit && extinguisher != null) EditIconButton(stringResource(Res.string.extinguisher_edit), onEdit)
                 }
-                is ExtinguisherDetailsUiState.Error -> LoadErrorState(
-                    icon = if (state.error == LoadError.NO_CONNECTION) FireBookIcons.Offline else FireBookIcons.Error,
-                    title = stringResource(if (state.error == LoadError.NOT_FOUND) Res.string.extinguisher_error_not_found else Res.string.extinguisher_error_load),
-                    message = stringResource(if (state.error == LoadError.NO_CONNECTION) Res.string.error_no_connection else Res.string.error_unexpected),
-                    retryText = if (state.error == LoadError.NOT_FOUND) null else stringResource(Res.string.action_retry),
-                    onRetry = { viewModel.refresh() },
-                    modifier = Modifier.padding(top = if (wide) 0.dp else 32.dp),
-                )
-                is ExtinguisherDetailsUiState.Content -> Details(
-                    extinguisher = state.extinguisher,
-                    wide = wide,
-                    headerActions = {
-                        if (canEdit) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                if (actions.isNotEmpty()) {
-                                    Box {
-                                        SecondaryButton(stringResource(Res.string.extinguisher_more_actions), onClick = { showActions = true }, modifier = Modifier.widthIn(min = 160.dp))
-                                        DropdownMenu(expanded = showActions && wide, onDismissRequest = { showActions = false }, containerColor = MaterialTheme.colorScheme.surface) {
-                                            actions.forEach { action ->
-                                                DropdownMenuItem(
-                                                    text = { Text(stringResource(action.label), style = MaterialTheme.typography.bodyLarge) },
-                                                    leadingIcon = { ActionIcon(action) },
-                                                    onClick = {
-                                                        showActions = false
-                                                        onAction(action)
-                                                    },
-                                                    modifier = Modifier.heightIn(min = 48.dp),
-                                                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = if (wide) 48.dp else 20.dp, vertical = if (wide) 32.dp else 4.dp),
+                verticalArrangement = Arrangement.spacedBy(if (wide) 20.dp else 16.dp),
+            ) {
+                if (wide) BackLink(extinguisher?.installation?.name.orEmpty(), onBack)
+                when (val state = uiState) {
+                    ExtinguisherDetailsUiState.Loading -> repeat(3) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SkeletonBlock(14.dp, Modifier.fillMaxWidth(0.3f))
+                            SkeletonBlock(18.dp, Modifier.fillMaxWidth(0.8f))
+                        }
+                    }
+                    is ExtinguisherDetailsUiState.Error -> LoadErrorState(
+                        icon = if (state.error == LoadError.NO_CONNECTION) FireBookIcons.Offline else FireBookIcons.Error,
+                        title = stringResource(if (state.error == LoadError.NOT_FOUND) Res.string.extinguisher_error_not_found else Res.string.extinguisher_error_load),
+                        message = stringResource(if (state.error == LoadError.NO_CONNECTION) Res.string.error_no_connection else Res.string.error_unexpected),
+                        retryText = if (state.error == LoadError.NOT_FOUND) null else stringResource(Res.string.action_retry),
+                        onRetry = { viewModel.refresh() },
+                        modifier = Modifier.padding(top = if (wide) 0.dp else 32.dp),
+                    )
+                    is ExtinguisherDetailsUiState.Content -> Details(
+                        extinguisher = state.extinguisher,
+                        wide = wide,
+                        headerActions = {
+                            if (canEdit) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (actions.isNotEmpty()) {
+                                        Box {
+                                            SecondaryButton(stringResource(Res.string.extinguisher_more_actions), onClick = { showActions = true }, modifier = Modifier.widthIn(min = 160.dp))
+                                            DropdownMenu(expanded = showActions && wide, onDismissRequest = { showActions = false }, containerColor = MaterialTheme.colorScheme.surface) {
+                                                actions.forEach { action ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(action.label), style = MaterialTheme.typography.bodyLarge) },
+                                                        leadingIcon = { ActionIcon(action) },
+                                                        onClick = {
+                                                            showActions = false
+                                                            onAction(action)
+                                                        },
+                                                        modifier = Modifier.heightIn(min = 48.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
+                                    EditIconButton(stringResource(Res.string.extinguisher_edit), onEdit)
                                 }
-                                PrimaryButton(stringResource(Res.string.extinguisher_edit), onClick = onEdit, modifier = Modifier.widthIn(min = 200.dp))
                             }
-                        }
-                    },
-                    onOpenInstallation = onOpenInstallation,
-                    onOpenExtinguisher = onOpenExtinguisher,
-                )
+                        },
+                        onOpenInstallation = onOpenInstallation,
+                        onOpenExtinguisher = onOpenExtinguisher,
+                    )
+                }
+                // Keeps the last details clear of the "Mais ações" button
+                if (showFab) Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars).height(72.dp))
             }
         }
-        if (!wide && canEdit && extinguisher != null) {
-            BottomActionBar {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PrimaryButton(stringResource(Res.string.extinguisher_edit), onClick = onEdit, modifier = Modifier.weight(1f))
-                    if (actions.isNotEmpty()) SecondaryButton(stringResource(Res.string.extinguisher_more_actions), onClick = { showActions = true }, modifier = Modifier.weight(1f))
-                }
-            }
+        if (showFab) {
+            ExtendedFloatingActionButton(
+                onClick = { showActions = true },
+                icon = { Icon(FireBookIcons.More, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                text = { Text(stringResource(Res.string.extinguisher_more_actions), style = MaterialTheme.typography.titleMedium) },
+                shape = MaterialTheme.shapes.large,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars).padding(20.dp),
+            )
         }
     }
 
