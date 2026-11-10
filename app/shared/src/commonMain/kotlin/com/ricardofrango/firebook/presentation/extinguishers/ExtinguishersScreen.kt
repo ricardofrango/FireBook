@@ -150,7 +150,8 @@ fun ExtinguishersContent(
             Body(uiState, filter, canEdit, onRetry, onClearFilter, onOpen, onCreate, wide = true)
         }
     } else {
-        Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // Above the system navigation bar: this screen has no tab bar to keep it clear
+        Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.navigationBars)) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(FireBookIcons.Back, contentDescription = stringResource(Res.string.action_back)) }
@@ -187,8 +188,7 @@ fun ExtinguishersContent(
                     shape = MaterialTheme.shapes.large,
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    // Above the system navigation bar: this screen has no tab bar to keep it clear
-                    modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars).padding(20.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
                 )
             }
         }
@@ -284,7 +284,7 @@ private fun ColumnScope.Body(
                 LazyColumn { items(uiState.extinguishers, key = { it.id }) { ExtinguisherTableRow(it, compact = false) { onOpen(it) } } }
             }
             // Space below the card, not inside it, keeps the last row clear of the "Novo extintor" button
-            else -> Card(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = if (canEdit) 88.dp else 16.dp)) {
+            else -> Card(Modifier.padding(bottom = if (canEdit) 88.dp else 16.dp)) {
                 LazyColumn {
                     items(uiState.extinguishers, key = { it.id }) { ExtinguisherListRow(it, onClick = { onOpen(it) }, divider = it != uiState.extinguishers.last()) }
                 }

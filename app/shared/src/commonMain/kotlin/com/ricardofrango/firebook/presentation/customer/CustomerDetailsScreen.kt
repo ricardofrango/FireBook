@@ -1,5 +1,8 @@
 package com.ricardofrango.firebook.presentation.customer
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -127,7 +130,8 @@ fun CustomerDetailsContent(
     val wide = LocalWideLayout.current
     val customer = (uiState as? CustomerDetailsUiState.Content)?.customer
     val back = stringResource(Res.string.action_back)
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // Above the system navigation bar: there is no bottom bar to keep the content clear of it
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.navigationBars)) {
         if (!wide) {
             DetailsTopBar(customer?.name.orEmpty(), back, onBack) {
                 if (canEdit && customer != null) EditIconButton(stringResource(Res.string.customer_edit), onEdit)

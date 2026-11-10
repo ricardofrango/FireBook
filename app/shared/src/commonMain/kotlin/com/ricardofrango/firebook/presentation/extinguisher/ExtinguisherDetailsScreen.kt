@@ -182,7 +182,8 @@ fun ExtinguisherDetailsScreen(
     var showActions by remember { mutableStateOf(false) }
 
     val showFab = !wide && extinguisher != null && actions.isNotEmpty()
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // Above the system navigation bar, the floating button included: there is no bottom bar to keep them clear of it
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.navigationBars)) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (!wide) {
                 DetailsTopBar(extinguisher?.let { stringResource(Res.string.extinguisher_title, it.number) }.orEmpty(), stringResource(Res.string.action_back), onBack) {
@@ -253,7 +254,7 @@ fun ExtinguisherDetailsScreen(
                     )
                 }
                 // Keeps the last details clear of the "Mais ações" button
-                if (showFab) Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars).height(72.dp))
+                if (showFab) Spacer(Modifier.height(72.dp))
             }
         }
         if (showFab) {
@@ -264,7 +265,7 @@ fun ExtinguisherDetailsScreen(
                 shape = MaterialTheme.shapes.large,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars).padding(20.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
             )
         }
     }
