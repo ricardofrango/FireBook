@@ -111,7 +111,7 @@ O sistema deve impedir ou sujeitar a autorização administrativa a emissão de 
 ### 4.2 Cliente
 
 - Identificador interno imutável;
-- Número de cliente;
+- Número de cliente: o número já atribuído pelo ERP da empresa, introduzido pelos serviços; único;
 - Nome ou denominação social;
 - NIF/NIPC;
 - Morada de faturação;
@@ -119,9 +119,9 @@ O sistema deve impedir ou sujeitar a autorização administrativa a emissão de 
 - Contacto principal;
 - Telefone e email;
 - Contactos adicionais;
-- Estado: ativo, inativo ou bloqueado;
+- Estado: ativo, inativo ou bloqueado. Um cliente fica bloqueado quando, por exemplo, tem uma fatura de um serviço anterior por pagar. A manutenção do cliente mantém-se no agendamento e visível para o técnico, mas a aplicação indica claramente que o cliente está bloqueado: o técnico informa o cliente de que existe um pagamento em atraso e de que a manutenção não pode ser feita até a fatura ser paga;
 - Observações administrativas;
-- Consentimentos e preferências de envio;
+- Consentimentos: utilização dos dados pessoais do cliente exclusivamente na aplicação e receção dos relatórios de manutenção por email. O cliente dá-os assinando um formulário de consentimento no local;
 - Data de criação e última alteração.
 
 ### 4.3 Instalação
@@ -787,7 +787,7 @@ O MVP será aceite quando for possível:
 7. Se ORIGINAL e CÓPIA devem integrar um único PDF ou ficheiros separados;
 8. Plataformas obrigatórias do backoffice: web, desktop ou ambas;
 9. Fornecedor de email e notificações;
-10. ERP a integrar e campos de correspondência;
+10. ERP a integrar e campos de correspondência. Decidido: não há importação inicial; clientes e instalações são introduzidos manualmente no arranque. Uma integração futura com o ERP da empresa (número de cliente, nome, NIF, morada e outros dados) tem de ser possível, e a arquitetura deve facilitá-la (o ERP e os campos ainda estão por definir);
 11. Regras finais das checklists por tipo/capacidade de extintor;
 12. Catálogo de critérios de rejeição validado com base na edição aplicável da NP 4413;
 13. Regras exatas que determinam carregamento, prova hidráulica e previsão de extintor novo;
@@ -795,7 +795,11 @@ O MVP será aceite quando for possível:
 15. Eventos que geram notificações push;
 16. Canal de recuperação da palavra-passe (email ou SMS), dependendo do ponto 9;
 17. Eventos e indicadores de analytics a medir na aplicação (Firebase Analytics);
-18. Se os utilizadores podem criar a sua própria conta no ecrã de início de sessão (o design mostra um botão "Criar conta") e, nesse caso, se um administrador tem de a aprovar e que perfil recebe; ou se apenas os administradores criam contas (secção 3.1).
+18. Se os utilizadores podem criar a sua própria conta no ecrã de início de sessão (o design mostra um botão "Criar conta") e, nesse caso, se um administrador tem de a aprovar e que perfil recebe; ou se apenas os administradores criam contas (secção 3.1);
+19. Número de cliente. Decidido: é gerado pelo ERP da empresa e introduzido manualmente na aplicação;
+20. O que significa um cliente "bloqueado". Decidido: por exemplo, uma fatura por pagar; a manutenção mantém-se agendada e visível, a aplicação assinala o cliente, e a manutenção não é feita até a fatura ser paga;
+21. Consentimentos e preferências de envio. Decidido: consentimento para utilizar os dados pessoais apenas na aplicação e para receber relatórios por email, assinado pelo cliente no local, separadamente do relatório; e um email de lembrete um mês antes da manutenção agendada;
+22. Se devem ser aceites números de contribuinte estrangeiros. Decidido: para já, apenas NIF português, validado pelo dígito de controlo; números estrangeiros poderão ser acrescentados mais tarde.
 
 ## 22. Documento de referência
 

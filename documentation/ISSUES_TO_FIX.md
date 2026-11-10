@@ -83,6 +83,13 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Done when**: An administrator can manage users from the apps on all three platforms, a new user can log in with the temporary password and must replace it, and use cases, routes, and ViewModels have tests.
 **Notes**: Server: `GET/POST /users`, `PUT /users/{id}`, `POST /users/{id}/reset-password`, `POST /auth/change-password`, migration V3. Apps: the screens from the Claude Design canvas on Android, iOS, and the web (see TECHNICAL.md, User management). The voluntary password change is a button on the home page until there is an account screen. Until FOUND-005, an administrator's password reset is how a user who forgot their password gets back in. Whatever decision 18 says about self sign-up, administrators keep this way to create accounts.
 
+### [MVP-002] Customers and installations
+**Status**: Completed (2026-11-10, [#11](https://github.com/ricardofrango/FireBook/pull/11))
+**Depends on**: MVP-001
+**Scope**: Second item of REQUIREMENTS section 20, Phase 1 (the extinguisher registry follows as its own item). Customers with billing address, contacts, status, and consents; their installations with location, access, maintenance month, and usual technician (sections 4.2 and 4.3). Administrators, coordinators, and administrative staff create and edit; maintenance technicians only view. Apps: "Clientes" in the navigation, customer list with search and status filter, customer details with installations, installation details, and the forms, on Android, iOS, and the web. Built online first; offline access comes with the offline sync item.
+**Done when**: The office can register and edit customers and installations on all three platforms, technicians can look them up, and use cases, repositories, routes, and ViewModels have tests.
+**Notes**: The client decided 19 to 21 (customer number from the ERP, blocked meaning outstanding payment, consents signed on site) and part of 10 (no initial import; future ERP integration in FEAT-006); signatures and the reminder email are FEAT-004 and FEAT-005. Decision 22: only Portuguese NIF for now. The design's "Tipo de cliente" and "Nome comercial" are not in the requirements and were left out; "Última/Próxima manutenção" come with maintenance visits. See TECHNICAL.md, Customers and installations.
+
 ### [FOUND-009] Save login in the password manager
 **Status**: Planned
 **Depends on**: FOUND-003; the stg and prod web domains (for linking the apps to the website)
@@ -399,6 +406,23 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ---
 
 ## 📌 Features Planned
+
+### [FEAT-004] Consent form and report signatures
+**Status**: Planned
+**Depends on**: maintenance report finalisation (REQUIREMENTS section 7.7; Phase 1 "Signatures")
+**Scope**: During report finalisation on the technician's device, the customer reviews and signs the consent form, then reviews and signs the report, in one step or two consecutive steps, without leaving the workflow (REQUIREMENTS section 23.5). Consent records and report signatures are stored separately. The signed consent sets the customer's consent values (today typed by the office in the customer form).
+**Done when**: A technician can collect both signatures on site in one flow, and both records can be consulted later.
+
+### [FEAT-005] Maintenance reminder email
+**Status**: Planned
+**Depends on**: email provider (REQUIREMENTS section 21, item 9), maintenance schedule, customer consent to receive emails
+**Scope**: One month before an installation's scheduled maintenance, send the customer an email reminder (REQUIREMENTS section 23.6).
+**Done when**: Customers with consent receive the reminder one month ahead, once per scheduled maintenance.
+
+### [FEAT-006] ERP integration
+**Status**: Planned (future; which ERP and the field mapping are open, REQUIREMENTS section 21 item 10)
+**Scope**: Transfer customer data (number, name, tax number, address, other details) from the company's ERP automatically. The customer number, already the ERP's, is the matching key (see TECHNICAL.md, Customers and installations).
+**Done when**: Customers created or changed in the ERP appear in the application without typing them again.
 
 ### [FEAT-001] Offline Report Generation
 **Status**: Planned

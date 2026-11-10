@@ -11,6 +11,19 @@ import com.ricardofrango.firebook.auth.domain.LogoutUseCase
 import com.ricardofrango.firebook.auth.domain.ObserveSignedInUseCase
 import com.ricardofrango.firebook.auth.domain.ObserveSignedInUserUseCase
 import com.ricardofrango.firebook.config.AppConfig
+import com.ricardofrango.firebook.customers.data.CustomersRepositoryImpl
+import com.ricardofrango.firebook.customers.domain.CustomersRepository
+import com.ricardofrango.firebook.customers.domain.GetCustomerUseCase
+import com.ricardofrango.firebook.customers.domain.GetInstallationUseCase
+import com.ricardofrango.firebook.customers.domain.GetTechniciansUseCase
+import com.ricardofrango.firebook.customers.domain.SaveCustomerUseCase
+import com.ricardofrango.firebook.customers.domain.SaveInstallationUseCase
+import com.ricardofrango.firebook.customers.domain.SearchCustomersUseCase
+import com.ricardofrango.firebook.presentation.customer.CustomerDetailsViewModel
+import com.ricardofrango.firebook.presentation.customerform.CustomerFormViewModel
+import com.ricardofrango.firebook.presentation.customers.CustomersViewModel
+import com.ricardofrango.firebook.presentation.installation.InstallationDetailsViewModel
+import com.ricardofrango.firebook.presentation.installationform.InstallationFormViewModel
 import com.ricardofrango.firebook.network.AppSession
 import com.ricardofrango.firebook.network.createHttpClient
 import com.ricardofrango.firebook.presentation.app.AppViewModel
@@ -37,6 +50,7 @@ private val dataModule = module {
     single { createHttpClient(get(), get(), get()) }
     single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
     single<UsersRepository> { UsersRepositoryImpl(get()) }
+    single<CustomersRepository> { CustomersRepositoryImpl(get()) }
 }
 
 private val useCaseModule = module {
@@ -50,6 +64,12 @@ private val useCaseModule = module {
     factory { CreateUserUseCase(get()) }
     factory { UpdateUserUseCase(get()) }
     factory { ResetUserPasswordUseCase(get()) }
+    factory { SearchCustomersUseCase(get()) }
+    factory { GetCustomerUseCase(get()) }
+    factory { SaveCustomerUseCase(get()) }
+    factory { GetInstallationUseCase(get()) }
+    factory { SaveInstallationUseCase(get()) }
+    factory { GetTechniciansUseCase(get()) }
 }
 
 private val viewModelModule = module {
@@ -59,6 +79,11 @@ private val viewModelModule = module {
     viewModel { UsersViewModel(get(), get()) }
     viewModel { params -> UserFormViewModel(params.getOrNull(), get(), get(), get(), get()) }
     viewModel { ChangePasswordViewModel(get(), get()) }
+    viewModel { CustomersViewModel(get()) }
+    viewModel { params -> CustomerDetailsViewModel(params.get(), get()) }
+    viewModel { params -> CustomerFormViewModel(params.getOrNull(), get()) }
+    viewModel { params -> InstallationDetailsViewModel(params.get(), get()) }
+    viewModel { params -> InstallationFormViewModel(params.get(), params.get(), params.getOrNull(), get(), get()) }
 }
 
 /**

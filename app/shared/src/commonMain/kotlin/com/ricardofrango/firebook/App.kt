@@ -60,6 +60,17 @@ import com.ricardofrango.firebook.presentation.login.LoginScreen
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.login_create_account
 import firebook.app.shared.generated.resources.login_forgot_password
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.ricardofrango.firebook.presentation.customer.CustomerDetailsScreen
+import com.ricardofrango.firebook.presentation.customer.CustomerDetailsViewModel
+import com.ricardofrango.firebook.presentation.customerform.CustomerFormScreen
+import com.ricardofrango.firebook.presentation.customers.CustomersScreen
+import com.ricardofrango.firebook.presentation.customers.CustomersViewModel
+import com.ricardofrango.firebook.presentation.installation.InstallationDetailsScreen
+import com.ricardofrango.firebook.presentation.installation.InstallationDetailsViewModel
+import com.ricardofrango.firebook.presentation.installationform.InstallationFormScreen
+import org.koin.core.parameter.parametersOf
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -87,6 +98,23 @@ private data class UserFormRoute(val userId: String? = null)
 
 @Serializable
 private data object ChangePasswordRoute
+
+@Serializable
+private data object CustomersRoute
+
+@Serializable
+private data class CustomerRoute(val id: String)
+
+/** New customer when [customerId] is null (opened from the list); otherwise edits it (opened from its details). */
+@Serializable
+private data class CustomerFormRoute(val customerId: String? = null)
+
+@Serializable
+private data class InstallationRoute(val id: String)
+
+/** New installation for [customerId] when [installationId] is null (opened from the customer); otherwise edits it. */
+@Serializable
+private data class InstallationFormRoute(val customerId: String, val installationId: String? = null)
 
 /**
  * Root of the app on Android, iOS, and the web. Platform entry points call [initKoin] first.
@@ -116,7 +144,9 @@ fun App() {
                         AppUiState.PasswordChangeRequired -> key(state) { WithOwnViewModels { ChangePasswordScreen(forced = true) } }
                         // Not keyed on the state: learning that the user is an administrator only adds a menu
                         is AppUiState.SignedIn -> key(AppUiState.SignedIn::class) {
-                            WithOwnViewModels { SignedInNavigation(isAdministrator = state.isAdministrator) }
+                            WithOwnViewModels {
+                                SignedInNavigation(isAdministrator = state.isAdministrator, canManageCustomers = state.canManageCustomers)
+                            }
                         }
                     }
                 }
@@ -152,21 +182,23 @@ private fun SignedOutNavigation() {
     }
 }
 
-/** The signed-in app: home, and "Utilizadores" for administrators, inside the navigation shell. */
+/** The signed-in app: home, "Clientes", and "Utilizadores" for administrators, inside the navigation shell. */
 @Composable
-private fun SignedInNavigation(isAdministrator: Boolean) {
+private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boolean) {
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
     val selectedTab = when {
         destination?.hasRoute<UsersRoute>() == true || destination?.hasRoute<UserFormRoute>() == true -> MainTab.USERS
+        destination?.isCustomersSection() == true -> MainTab.CUSTOMERS
         destination?.hasRoute<HomeRoute>() == true -> MainTab.HOME
         else -> null
     }
-    val tabs = if (isAdministrator) listOf(MainTab.HOME, MainTab.USERS) else listOf(MainTab.HOME)
+    val tabs = if (isAdministrator) MainTab.entries.toList() else listOf(MainTab.HOME, MainTab.CUSTOMERS)
     val onSelect: (MainTab) -> Unit = { tab ->
         val route: Any = when (tab) {
             MainTab.HOME -> HomeRoute
+            MainTab.CUSTOMERS -> CustomersRoute
             MainTab.USERS -> UsersRoute
         }
         navController.navigate(route) {
@@ -182,8 +214,8 @@ private fun SignedInNavigation(isAdministrator: Boolean) {
             NavTransitions { from, to ->
                 // Switching sections in the navigation bar or rail does not slide
                 (from.isTab() && to.isTab()) ||
-                    // On wide screens the user form is a side panel that slides in by itself over the list
-                    (wide && (from.destination.hasRoute<UserFormRoute>() || to.destination.hasRoute<UserFormRoute>()))
+                    // On wide screens the forms are side panels that slide in by themselves over the page behind
+                    (wide && (from.isSidePanel() || to.isSidePanel()))
             }
         }
         NavHost(
@@ -228,11 +260,129 @@ private fun SignedInNavigation(isAdministrator: Boolean) {
                 }
             }
             composable<ChangePasswordRoute> { ChangePasswordScreen(forced = false, onBack = { navController.popBackStack() }) }
+            composable<CustomersRoute> {
+                TabScreen(MainTab.CUSTOMERS, tabs, onSelect) {
+                    CustomersScreen(
+                        viewModel = koinViewModel(),
+                        canEdit = canManageCustomers,
+                        onOpen = { navController.navigate(CustomerRoute(it.id)) },
+                        onCreate = { navController.navigate(CustomerFormRoute()) },
+                    )
+                }
+            }
+            composable<CustomerRoute> { customerEntry ->
+                val id = customerEntry.toRoute<CustomerRoute>().id
+                CustomerDetailsScreen(
+                    viewModel = koinViewModel { parametersOf(id) },
+                    canEdit = canManageCustomers,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(CustomerFormRoute(id)) },
+                    onOpenInstallation = { navController.navigate(InstallationRoute(it.id)) },
+                    onCreateInstallation = { navController.navigate(InstallationFormRoute(id)) },
+                )
+            }
+            composable<CustomerFormRoute> { formEntry ->
+                val customerId = formEntry.toRoute<CustomerFormRoute>().customerId
+                if (customerId == null) {
+                    // From the list: shown behind the side panel; a new customer then opens its details
+                    val listEntry = remember(formEntry) { navController.getBackStackEntry<CustomersRoute>() }
+                    val listViewModel = koinViewModel<CustomersViewModel>(viewModelStoreOwner = listEntry)
+                    var created by remember { mutableStateOf<String?>(null) }
+                    CustomerFormScreen(
+                        editing = null,
+                        onClose = {
+                            val newId = created
+                            if (newId == null) {
+                                navController.popBackStack()
+                            } else {
+                                navController.navigate(CustomerRoute(newId)) { popUpTo<CustomerFormRoute> { inclusive = true } }
+                            }
+                        },
+                        onSaved = { created = it.id },
+                        background = { CustomersScreen(listViewModel, canManageCustomers, onOpen = {}, onCreate = {}) },
+                    )
+                } else {
+                    val detailsEntry = remember(formEntry) { navController.getBackStackEntry<CustomerRoute>() }
+                    val detailsViewModel = koinViewModel<CustomerDetailsViewModel>(viewModelStoreOwner = detailsEntry) { parametersOf(customerId) }
+                    val editing = detailsViewModel.customer
+                    if (editing == null) {
+                        LaunchedEffect(Unit) { navController.popBackStack() }
+                    } else {
+                        CustomerFormScreen(
+                            editing = editing,
+                            onClose = { navController.popBackStack() },
+                            onSaved = { detailsViewModel.refresh(quietly = true) },
+                            background = { CustomerDetailsScreen(detailsViewModel, canManageCustomers, {}, {}, {}, {}) },
+                        )
+                    }
+                }
+            }
+            composable<InstallationRoute> { installationEntry ->
+                val id = installationEntry.toRoute<InstallationRoute>().id
+                val viewModel = koinViewModel<InstallationDetailsViewModel> { parametersOf(id) }
+                InstallationDetailsScreen(
+                    viewModel = viewModel,
+                    canEdit = canManageCustomers,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { viewModel.installation?.let { navController.navigate(InstallationFormRoute(it.customerId, id)) } },
+                    onOpenCustomer = { customerId ->
+                        // Back to the customer when coming from it, rather than opening it twice
+                        val previous = navController.previousBackStackEntry
+                        if (previous?.destination?.hasRoute<CustomerRoute>() == true && previous.toRoute<CustomerRoute>().id == customerId) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate(CustomerRoute(customerId))
+                        }
+                    },
+                )
+            }
+            composable<InstallationFormRoute> { formEntry ->
+                val route = formEntry.toRoute<InstallationFormRoute>()
+                if (route.installationId == null) {
+                    val customerEntry = remember(formEntry) { navController.getBackStackEntry<CustomerRoute>() }
+                    val customerViewModel = koinViewModel<CustomerDetailsViewModel>(viewModelStoreOwner = customerEntry) { parametersOf(route.customerId) }
+                    InstallationFormScreen(
+                        customerId = route.customerId,
+                        customerName = customerViewModel.customer?.name.orEmpty(),
+                        editing = null,
+                        onClose = { navController.popBackStack() },
+                        onSaved = { customerViewModel.refresh(quietly = true) },
+                        background = { CustomerDetailsScreen(customerViewModel, canManageCustomers, {}, {}, {}, {}) },
+                    )
+                } else {
+                    val installationEntry = remember(formEntry) { navController.getBackStackEntry<InstallationRoute>() }
+                    val installationViewModel = koinViewModel<InstallationDetailsViewModel>(viewModelStoreOwner = installationEntry) {
+                        parametersOf(route.installationId)
+                    }
+                    val editing = installationViewModel.installation
+                    if (editing == null) {
+                        LaunchedEffect(Unit) { navController.popBackStack() }
+                    } else {
+                        InstallationFormScreen(
+                            customerId = route.customerId,
+                            customerName = editing.customerName,
+                            editing = editing,
+                            onClose = { navController.popBackStack() },
+                            onSaved = { installationViewModel.refresh(quietly = true) },
+                            background = { InstallationDetailsScreen(installationViewModel, canManageCustomers, {}, {}, {}) },
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
-private fun NavBackStackEntry.isTab() = destination.hasRoute<HomeRoute>() || destination.hasRoute<UsersRoute>()
+private fun NavBackStackEntry.isTab() =
+    destination.hasRoute<HomeRoute>() || destination.hasRoute<CustomersRoute>() || destination.hasRoute<UsersRoute>()
+
+/** Forms shown as a side panel on wide screens. */
+private fun NavBackStackEntry.isSidePanel() =
+    destination.hasRoute<UserFormRoute>() || destination.hasRoute<CustomerFormRoute>() || destination.hasRoute<InstallationFormRoute>()
+
+private fun androidx.navigation.NavDestination.isCustomersSection() =
+    hasRoute<CustomersRoute>() || hasRoute<CustomerRoute>() || hasRoute<CustomerFormRoute>() ||
+        hasRoute<InstallationRoute>() || hasRoute<InstallationFormRoute>()
 
 /**
  * Gives [content] its own ViewModel store, cleared when it leaves the screen, so the ViewModels of one part of

@@ -952,6 +952,47 @@ MVP-001, REQUIREMENTS sections 3.1 and 23.1. Server in `server/.../users` (use c
 - Change password: forced after a login with a temporary password (brand panel on wide screens, only "Terminar sessão"); voluntary from the "Alterar palavra-passe" button on the home page, because there is no account screen yet (the design reaches it from the account area);
 - The server stays the authority: the apps check the same rules first (required fields, email format, 12 characters, confirmation) so errors show without a round trip.
 
+### Customers and installations
+MVP-002, REQUIREMENTS sections 4.2 and 4.3. Server in `server/.../customers` (domain, data, routes); bodies and the status and periodicity enums in `core`, `customers/`.
+
+**Tables** (migration `V4__customers_and_installations.sql`): `customers`, `customer_contacts` (additional contacts, in order, replaced as a whole on each edit), and `installations`. Nothing is ever deleted: customers become inactive or blocked, installations inactive. Every row records who created and last changed it (`created_by`, `updated_by`).
+
+**Endpoints**
+
+| Endpoint | Profiles | Result |
+|----------|----------|--------|
+| `GET /customers?query=&status=&limit=&offset=` | All | `200` a page in name order (`limit` default 50, at most 200) with the total; `query` matches name, number, tax number, or billing city, ignoring case |
+| `GET /customers/{id}` | All | `200` the customer with additional contacts and installations; `404 not_found` |
+| `POST /customers` | Administrator, coordinator, administrative | `201` the customer; `400` (see below); `409 customer_number_in_use` |
+| `PUT /customers/{id}` | Administrator, coordinator, administrative | `200` the customer; `400`; `404`; `409 customer_number_in_use` |
+| `POST /customers/{id}/installations` | Administrator, coordinator, administrative | `201` the installation; `400`; `404` |
+| `GET /installations/{id}` | All | `200` the installation with its customer and usual technician; `404` |
+| `PUT /installations/{id}` | Administrator, coordinator, administrative | `200` the installation; `400`; `404` |
+| `GET /technicians` | All | `200` active coordinators and maintenance technicians, for an installation's usual technician |
+
+Maintenance technicians only read (REQUIREMENTS section 3.3); writes answer `403 forbidden`.
+
+**Rules**
+- Text is trimmed and blank optional fields are stored as empty. Name and number are required; most fields allow 200 characters, notes and access instructions 4000 (`400 text_too_long`);
+- The customer number is typed by the office and unique regardless of case (decision 19 in REQUIREMENTS section 21);
+- Tax number (NIF): optional; when given, nine digits with a valid check digit (`400 invalid_tax_number`). Only Portuguese numbers for now (decision 22). Foreign numbers, if needed later, would be accepted with a country prefix and a basic format check, keeping the NIF check for Portuguese ones;
+- Postal codes are Portuguese, `0000-000` (`400 invalid_postal_code`); emails are lowercased and checked like user emails (`400 invalid_email`); each additional contact needs a name (`400 invalid_contact`);
+- Customer status: `active`, `inactive`, or `blocked`. Blocked means an outstanding payment (decision 20): maintenance stays scheduled and visible, the apps show a notice on the customer and on each of its installations (`BlockedCustomerNotice`; installation responses carry the customer's status), and the technician tells the customer the maintenance waits for the payment;
+- Consents: report by email and data processing (decision 21). The office records them in the customer form for now. Once signatures exist (FEAT-004), the consent the customer signs on site is stored as its own record, separate from the report signature, and becomes the source of these values;
+- ERP: the customer number is the ERP's number (decision 19) and the key a future ERP integration (FEAT-006) matches on. The integration will be a separate adapter that calls the same use cases (`CreateCustomerUseCase`, `UpdateCustomerUseCase`) or a batch endpoint, so the domain and the apps do not depend on the ERP's format;
+- Installations: coordinates both or neither, in range (`400 invalid_coordinates`); planned month 1 to 12 (`400 invalid_month`); periodicity `annual` (default), `semiannual`, `quarterly`, or `monthly`; the usual technician must be an active coordinator or maintenance technician (`400 invalid_technician`), except that an installation keeps its current one after that user is deactivated;
+- Search treats `%`, `_`, and quotes as plain text; values are always bound parameters.
+
+**Apps** (`app/shared`, packages `customers`, `presentation/customers`, `customer`, `customerform`, `installation`, `installationform`), from the Claude Design screens:
+- "Clientes" is a section of the navigation for every profile. `AppUiState.SignedIn.canManageCustomers` (administrators, coordinators, administrative staff) shows "Novo cliente", "Editar cliente", "Nova instalação", "Editar instalação", and the administrative notes; maintenance technicians see the rest read-only;
+- List: search by name, number, NIF, or city (sent to the server 300ms after typing stops) and a status filter; a table on wide screens;
+- Customer details: billing address, contacts (phone and email open the dialer and the email app), sending preferences, notes, installations, and who created and last changed it. Phones: one column with "Editar cliente" fixed at the bottom; wide screens: two columns with the installations below;
+- Installation details: link to the customer, location with "Abrir no mapa" (Google Maps), access, site contact, maintenance (periodicity, planned month, usual technician), technical notes, and a placeholder for the extinguishers;
+- Forms (`FormSheet`): full screen on phones, a side panel over the page behind on wide screens. The typed values live in the ViewModel. The apps check the same rules as the server (shared `isValidPortugueseTaxNumber` and `isValidPostalCode` in `core`). Coordinates are one field, "41.2352, -8.6204". Making a customer inactive or blocked asks for confirmation. A new customer opens its details after saving;
+- Lists and details reload quietly when shown again (`RefreshOnReturn`), so changes made in a form appear when going back;
+- Dates are shown as dd/mm/yyyy in Portuguese time (`formatDate`, without a date library);
+- Differences from the design: "Tipo de cliente" and "Nome comercial" are not in REQUIREMENTS section 4.2 and are left out; "Última/Próxima manutenção" have no data until maintenance visits exist, so the planned month is shown instead; the blocked notice is not in the design yet and follows the tertiary-container style of the blocked chip.
+
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.
 

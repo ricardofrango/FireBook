@@ -1,0 +1,253 @@
+package com.ricardofrango.firebook.presentation.installation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ricardofrango.firebook.customers.domain.Installation
+import com.ricardofrango.firebook.customers.domain.formatCoordinates
+import com.ricardofrango.firebook.customers.CustomerStatus
+import com.ricardofrango.firebook.presentation.common.AddressBlock
+import com.ricardofrango.firebook.presentation.common.BlockedCustomerNotice
+import com.ricardofrango.firebook.presentation.common.InstallationStatusChip
+import com.ricardofrango.firebook.presentation.common.isEmpty
+import com.ricardofrango.firebook.presentation.common.placeSummary
+import com.ricardofrango.firebook.presentation.common.RefreshOnReturn
+import com.ricardofrango.firebook.presentation.common.label
+import com.ricardofrango.firebook.presentation.common.monthName
+import com.ricardofrango.firebook.presentation.components.BackLink
+import com.ricardofrango.firebook.presentation.components.BottomActionBar
+import com.ricardofrango.firebook.presentation.components.DetailRow
+import com.ricardofrango.firebook.presentation.components.DetailRows
+import com.ricardofrango.firebook.presentation.components.DetailSection
+import com.ricardofrango.firebook.presentation.components.DetailsTopBar
+import com.ricardofrango.firebook.presentation.components.LoadErrorState
+import com.ricardofrango.firebook.presentation.components.LocalWideLayout
+import com.ricardofrango.firebook.presentation.components.NavigationRow
+import com.ricardofrango.firebook.presentation.components.PrimaryButton
+import com.ricardofrango.firebook.presentation.components.SkeletonBlock
+import com.ricardofrango.firebook.presentation.customers.LoadError
+import com.ricardofrango.firebook.presentation.theme.FireBookIcons
+import firebook.app.shared.generated.resources.Res
+import firebook.app.shared.generated.resources.action_back
+import firebook.app.shared.generated.resources.action_retry
+import firebook.app.shared.generated.resources.customer_form_contact_name
+import firebook.app.shared.generated.resources.customer_form_phone
+import firebook.app.shared.generated.resources.error_no_connection
+import firebook.app.shared.generated.resources.error_unexpected
+import firebook.app.shared.generated.resources.installation_access_instructions
+import firebook.app.shared.generated.resources.installation_coordinates
+import firebook.app.shared.generated.resources.installation_customer
+import firebook.app.shared.generated.resources.installation_edit
+import firebook.app.shared.generated.resources.installation_error_load
+import firebook.app.shared.generated.resources.installation_error_not_found
+import firebook.app.shared.generated.resources.installation_extinguishers_placeholder
+import firebook.app.shared.generated.resources.installation_none
+import firebook.app.shared.generated.resources.installation_open_map
+import firebook.app.shared.generated.resources.installation_periodicity
+import firebook.app.shared.generated.resources.installation_place
+import firebook.app.shared.generated.resources.installation_planned_month
+import firebook.app.shared.generated.resources.installation_section_access
+import firebook.app.shared.generated.resources.installation_section_extinguishers
+import firebook.app.shared.generated.resources.installation_section_location
+import firebook.app.shared.generated.resources.installation_section_maintenance
+import firebook.app.shared.generated.resources.installation_section_site_contact
+import firebook.app.shared.generated.resources.installation_section_technical_notes
+import firebook.app.shared.generated.resources.installation_undefined
+import firebook.app.shared.generated.resources.installation_usual_technician
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * An installation: its customer, location, access, site contact, maintenance plan, and notes. [canEdit] shows
+ * "Editar instalação". The extinguishers come in a later item.
+ */
+@Composable
+fun InstallationDetailsScreen(
+    viewModel: InstallationDetailsViewModel,
+    canEdit: Boolean,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+    onOpenCustomer: (customerId: String) -> Unit,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    RefreshOnReturn { viewModel.refresh(quietly = true) }
+    val installation = (uiState as? InstallationDetailsUiState.Content)?.installation
+    val wide = LocalWideLayout.current
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (!wide) DetailsTopBar(installation?.name.orEmpty(), stringResource(Res.string.action_back), onBack)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (wide) 48.dp else 20.dp, vertical = if (wide) 32.dp else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            if (wide) BackLink(installation?.customerName.orEmpty(), onBack)
+            when (val state = uiState) {
+                InstallationDetailsUiState.Loading -> repeat(3) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SkeletonBlock(14.dp, Modifier.fillMaxWidth(0.3f))
+                        SkeletonBlock(18.dp, Modifier.fillMaxWidth(0.8f))
+                    }
+                }
+                is InstallationDetailsUiState.Error -> LoadErrorState(
+                    icon = if (state.error == LoadError.NO_CONNECTION) FireBookIcons.Offline else FireBookIcons.Error,
+                    title = stringResource(if (state.error == LoadError.NOT_FOUND) Res.string.installation_error_not_found else Res.string.installation_error_load),
+                    message = stringResource(if (state.error == LoadError.NO_CONNECTION) Res.string.error_no_connection else Res.string.error_unexpected),
+                    retryText = if (state.error == LoadError.NOT_FOUND) null else stringResource(Res.string.action_retry),
+                    onRetry = { viewModel.refresh() },
+                    modifier = Modifier.padding(top = if (wide) 0.dp else 32.dp),
+                )
+                is InstallationDetailsUiState.Content -> Details(state.installation, canEdit, wide, onEdit, onOpenCustomer)
+            }
+        }
+        if (!wide && canEdit && installation != null) {
+            BottomActionBar { PrimaryButton(stringResource(Res.string.installation_edit), onClick = onEdit, modifier = Modifier.fillMaxWidth()) }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Details(installation: Installation, canEdit: Boolean, wide: Boolean, onEdit: () -> Unit, onOpenCustomer: (String) -> Unit) {
+    val place = placeSummary(installation.building, installation.block, installation.floor, installation.zone)
+    val blocked = installation.customerStatus == CustomerStatus.BLOCKED
+    val statusLine: @Composable (Modifier) -> Unit = { modifier ->
+        Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            InstallationStatusChip(installation.status)
+            if (place.isNotBlank()) Text(place, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (wide) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(installation.name, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.semantics { heading() })
+                statusLine(Modifier.padding(top = 6.dp))
+            }
+            if (canEdit) PrimaryButton(stringResource(Res.string.installation_edit), onClick = onEdit, modifier = Modifier.widthIn(min = 200.dp))
+        }
+        if (blocked) BlockedCustomerNotice()
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                LocationSection(installation, place)
+                AccessSection(installation)
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                SiteContactSection(installation)
+                MaintenanceSection(installation)
+                NotesSection(installation)
+            }
+        }
+    } else {
+        statusLine(Modifier)
+        if (blocked) BlockedCustomerNotice()
+        DetailSection(stringResource(Res.string.installation_customer)) {
+            NavigationRow(installation.customerName, emptyList(), onClick = { onOpenCustomer(installation.customerId) }, divider = false)
+        }
+        LocationSection(installation, place)
+        AccessSection(installation)
+        SiteContactSection(installation)
+        MaintenanceSection(installation)
+        NotesSection(installation)
+    }
+    DetailSection(stringResource(Res.string.installation_section_extinguishers), modifier = Modifier.padding(bottom = 16.dp)) {
+        Text(
+            stringResource(Res.string.installation_extinguishers_placeholder),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun LocationSection(installation: Installation, place: String) {
+    val uriHandler = LocalUriHandler.current
+    DetailSection(stringResource(Res.string.installation_section_location)) {
+        val hasAddress = !installation.address.isEmpty()
+        val hasCoordinates = installation.latitude != null && installation.longitude != null
+        if (hasAddress) {
+            AddressBlock(installation.address)
+            if (place.isNotBlank() || hasCoordinates) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        if (place.isNotBlank()) DetailRow(stringResource(Res.string.installation_place), place, divider = hasCoordinates)
+        if (installation.latitude != null && installation.longitude != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    DetailRow(stringResource(Res.string.installation_coordinates), formatCoordinates(installation.latitude, installation.longitude), divider = false)
+                }
+                TextButton(
+                    onClick = { uriHandler.openUri("https://www.google.com/maps/search/?api=1&query=${installation.latitude},${installation.longitude}") },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(stringResource(Res.string.installation_open_map), style = MaterialTheme.typography.labelLarge) }
+            }
+        }
+        if (!hasAddress && place.isBlank() && !hasCoordinates) DetailRow(null, "—", divider = false)
+    }
+}
+
+@Composable
+private fun AccessSection(installation: Installation) {
+    val instructions = installation.accessInstructions ?: return
+    DetailSection(stringResource(Res.string.installation_section_access)) {
+        DetailRow(stringResource(Res.string.installation_access_instructions), instructions, divider = false)
+    }
+}
+
+@Composable
+private fun SiteContactSection(installation: Installation) {
+    if (installation.siteContactName == null && installation.siteContactPhone == null) return
+    val uriHandler = LocalUriHandler.current
+    DetailSection(stringResource(Res.string.installation_section_site_contact)) {
+        installation.siteContactName?.let { DetailRow(stringResource(Res.string.customer_form_contact_name), it, divider = installation.siteContactPhone != null) }
+        installation.siteContactPhone?.let { phone ->
+            DetailRow(stringResource(Res.string.customer_form_phone), phone, divider = false) { uriHandler.openUri("tel:" + phone.filterNot { it.isWhitespace() }) }
+        }
+    }
+}
+
+@Composable
+private fun MaintenanceSection(installation: Installation) {
+    DetailSection(stringResource(Res.string.installation_section_maintenance)) {
+        DetailRows(
+            stringResource(Res.string.installation_periodicity) to stringResource(installation.periodicity.label()),
+            stringResource(Res.string.installation_planned_month) to (installation.plannedMonth?.let { stringResource(monthName(it)).replaceFirstChar { c -> c.uppercase() } }
+                ?: stringResource(Res.string.installation_undefined)),
+            stringResource(Res.string.installation_usual_technician) to (installation.usualTechnician?.name ?: stringResource(Res.string.installation_none)),
+        )
+    }
+}
+
+@Composable
+private fun NotesSection(installation: Installation) {
+    val notes = installation.technicalNotes ?: return
+    DetailSection(stringResource(Res.string.installation_section_technical_notes)) { DetailRow(null, notes, divider = false) }
+}

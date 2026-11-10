@@ -56,6 +56,8 @@ fun FireBookTextField(
     leading: @Composable (() -> Unit)? = null,
     placeholder: String? = null,
     minHeight: androidx.compose.ui.unit.Dp = 64.dp,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
 ) {
     val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
@@ -71,7 +73,8 @@ fun FireBookTextField(
             value = value,
             onValueChange = onValueChange,
             enabled = enabled,
-            singleLine = true,
+            singleLine = singleLine,
+            minLines = minLines,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
             cursorBrush = SolidColor(colors.primary),
             visualTransformation = visualTransformation,
