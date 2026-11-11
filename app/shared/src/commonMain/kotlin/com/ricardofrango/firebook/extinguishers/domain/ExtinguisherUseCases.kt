@@ -3,6 +3,9 @@ package com.ricardofrango.firebook.extinguishers.domain
 import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
+import com.ricardofrango.firebook.extinguishers.ImageType
+import com.ricardofrango.firebook.extinguishers.PhotoKind
+import com.ricardofrango.firebook.extinguishers.PhotoRules
 
 /** An installation's extinguishers whose number, serial number, or brand contains [query], with [filter]. */
 class ListExtinguishersUseCase(private val repository: ExtinguishersRepository) {
@@ -105,3 +108,20 @@ fun parseDecimal(text: String): Double? {
 }
 
 private val DECIMAL = Regex("^\\d{1,6}(\\.\\d{1,2})?$")
+
+class GetPhotoUseCase(private val repository: ExtinguishersRepository) {
+    suspend operator fun invoke(extinguisherId: String, kind: PhotoKind): LoadResult<ByteArray> = repository.photo(extinguisherId, kind)
+}
+
+/** Adds or replaces a photo. Checks the type and size like the server, so a wrong file is not sent at all. */
+class UploadPhotoUseCase(private val repository: ExtinguishersRepository) {
+    suspend operator fun invoke(extinguisherId: String, kind: PhotoKind, image: ByteArray, onProgress: (Float) -> Unit = {}): PhotoChangeResult {
+        if (image.size > PhotoRules.MAX_BYTES) return PhotoChangeResult.Failed(PhotoError.TOO_LARGE)
+        if (ImageType.of(image) == null) return PhotoChangeResult.Failed(PhotoError.UNSUPPORTED_TYPE)
+        return repository.uploadPhoto(extinguisherId, kind, image, onProgress)
+    }
+}
+
+class DeletePhotoUseCase(private val repository: ExtinguishersRepository) {
+    suspend operator fun invoke(extinguisherId: String, kind: PhotoKind): PhotoChangeResult = repository.deletePhoto(extinguisherId, kind)
+}

@@ -20,7 +20,12 @@ import com.ricardofrango.firebook.extinguishers.api.ReplaceRequest
 import com.ricardofrango.firebook.extinguishers.api.StatusReasonRequest
 import com.ricardofrango.firebook.extinguishers.api.TransferRequest
 import com.ricardofrango.firebook.extinguishers.domain.Due
+import com.ricardofrango.firebook.extinguishers.ImageType
+import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
+import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherPhoto
+import com.ricardofrango.firebook.extinguishers.domain.PhotoChangeResult
+import com.ricardofrango.firebook.extinguishers.domain.PhotoError
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherEvent
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherField
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherFilter
@@ -39,6 +44,8 @@ import com.ricardofrango.firebook.network.bodyOrNull
 import com.ricardofrango.firebook.network.sendOrNull
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.plugins.onUpload
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -102,6 +109,43 @@ class ExtinguishersRepositoryImpl(private val client: HttpClient) : Extinguisher
         load<List<InstallationOptionResponse>, List<InstallationOption>>({ client.get("installations") { parameter("query", query) } }) { list ->
             list.map { InstallationOption(it.id, it.name, it.customerName, Address(it.address.street, it.address.postalCode, it.address.city, it.address.municipality, it.address.district)) }
         }
+
+    override suspend fun photo(extinguisherId: String, kind: PhotoKind): LoadResult<ByteArray> {
+        val response = sendOrNull { client.get("extinguishers/$extinguisherId/photos/${kind.id}") } ?: return LoadResult.NoConnection
+        return when (response.status) {
+            // Reading the image can still fail with the connection (see sendOrNull)
+            HttpStatusCode.OK -> response.bodyOrNull<ByteArray>()?.let { LoadResult.Loaded(it) } ?: LoadResult.NoConnection
+            HttpStatusCode.NotFound -> LoadResult.NotFound
+            else -> LoadResult.UnexpectedError
+        }
+    }
+
+    override suspend fun uploadPhoto(extinguisherId: String, kind: PhotoKind, image: ByteArray, onProgress: (Float) -> Unit) = photoChange {
+        client.put("extinguishers/$extinguisherId/photos/${kind.id}") {
+            contentType(ImageType.of(image)?.let { ContentType.parse(it.contentType) } ?: ContentType.Application.OctetStream)
+            setBody(image)
+            onUpload { sent, total -> if (total != null && total > 0) onProgress((sent.toFloat() / total).coerceIn(0f, 1f)) }
+        }
+    }
+
+    override suspend fun deletePhoto(extinguisherId: String, kind: PhotoKind) = photoChange { client.delete("extinguishers/$extinguisherId/photos/${kind.id}") }
+
+    private suspend fun photoChange(request: suspend () -> HttpResponse): PhotoChangeResult {
+        val response = sendOrNull(request) ?: return PhotoChangeResult.Failed(PhotoError.NO_CONNECTION)
+        if (response.status == HttpStatusCode.OK) {
+            return response.bodyOrNull<ExtinguisherResponse>()?.let { PhotoChangeResult.Changed(it.toDomain()) }
+                ?: PhotoChangeResult.Failed(PhotoError.UNEXPECTED)
+        }
+        val error = when (response.bodyOrNull<ErrorResponse>()?.code) {
+            ErrorCodes.UNSUPPORTED_FILE_TYPE -> PhotoError.UNSUPPORTED_TYPE
+            ErrorCodes.FILE_TOO_LARGE -> PhotoError.TOO_LARGE
+            // The server's file storage was unreachable: to the user, the same as a lost connection, try again
+            ErrorCodes.STORAGE_UNAVAILABLE -> PhotoError.NO_CONNECTION
+            ErrorCodes.NOT_FOUND -> PhotoError.NOT_FOUND
+            else -> PhotoError.UNEXPECTED
+        }
+        return PhotoChangeResult.Failed(error)
+    }
 
     private suspend fun change(request: suspend () -> HttpResponse): StatusChangeResult {
         val response = sendOrNull(request) ?: return StatusChangeResult.Failed(StatusChangeError.NO_CONNECTION)
@@ -201,4 +245,5 @@ private fun ExtinguisherResponse.toDomain() = Extinguisher(
     nextHydraulicTest = nextHydraulicTest.toDomain(),
     nextCharge = nextCharge.toDomain(),
     audit = AuditInfo(Instant.parse(createdAt), createdBy.toDomain(), Instant.parse(updatedAt), updatedBy.toDomain()),
+    photos = photos.map { ExtinguisherPhoto(it.kind, it.id, Instant.parse(it.uploadedAt), it.uploadedBy.toDomain()) },
 )

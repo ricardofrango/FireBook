@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook.extinguishers.domain
 
+import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.customers.domain.Address
 import com.ricardofrango.firebook.customers.domain.AuditInfo
@@ -86,7 +87,31 @@ data class Extinguisher(
     val nextHydraulicTest: Due,
     val nextCharge: Due,
     val audit: AuditInfo,
+    /** The current photos, at most one of each kind. */
+    val photos: List<ExtinguisherPhoto> = emptyList(),
 )
+
+/** A current photo of an extinguisher. [id] changes when it is replaced. */
+data class ExtinguisherPhoto(val kind: PhotoKind, val id: String, val uploadedAt: Instant, val uploadedBy: UserRef)
+
+/** Why a photo could not be added, replaced, or deleted. */
+enum class PhotoError {
+    /** Not a JPEG, PNG, or WebP image. */
+    UNSUPPORTED_TYPE,
+
+    /** Larger than 10 MB. */
+    TOO_LARGE,
+
+    /** No connection, or the server's file storage was unavailable: try again. */
+    NO_CONNECTION,
+    NOT_FOUND,
+    UNEXPECTED,
+}
+
+sealed interface PhotoChangeResult {
+    data class Changed(val extinguisher: Extinguisher) : PhotoChangeResult
+    data class Failed(val error: PhotoError) : PhotoChangeResult
+}
 
 /** An active installation found when choosing where to transfer an extinguisher. */
 data class InstallationOption(val id: String, val name: String, val customerName: String, val address: Address)

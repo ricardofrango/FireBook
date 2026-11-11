@@ -1,5 +1,8 @@
 package com.ricardofrango.firebook.presentation.extinguisher
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.ricardofrango.firebook.photos.rememberPhotoPicker
+import com.ricardofrango.firebook.extinguishers.PhotoKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -103,7 +106,6 @@ import firebook.app.shared.generated.resources.extinguisher_more_actions
 import firebook.app.shared.generated.resources.extinguisher_no_reason
 import firebook.app.shared.generated.resources.extinguisher_nominal_charge
 import firebook.app.shared.generated.resources.extinguisher_number_label
-import firebook.app.shared.generated.resources.extinguisher_photos_later
 import firebook.app.shared.generated.resources.extinguisher_pressure
 import firebook.app.shared.generated.resources.extinguisher_reason
 import firebook.app.shared.generated.resources.extinguisher_registered_by
@@ -120,7 +122,6 @@ import firebook.app.shared.generated.resources.extinguisher_section_history
 import firebook.app.shared.generated.resources.extinguisher_section_identification
 import firebook.app.shared.generated.resources.extinguisher_section_location
 import firebook.app.shared.generated.resources.extinguisher_section_notes
-import firebook.app.shared.generated.resources.extinguisher_section_photos
 import firebook.app.shared.generated.resources.extinguisher_section_replacement
 import firebook.app.shared.generated.resources.extinguisher_section_transfer
 import firebook.app.shared.generated.resources.extinguisher_serial_number
@@ -147,9 +148,9 @@ internal enum class StatusAction(val label: StringResource, val icon: ImageVecto
 }
 
 /**
- * An extinguisher: identification, characteristics, dates with when they are next due, location, replacement,
- * notes, and its latest registry change. [canEdit] shows "Editar extintor" and "Mais ações" (administrators and
- * coordinators).
+ * An extinguisher: its photos, identification, characteristics, dates with when they are next due, location,
+ * replacement, notes, and its latest registry change. [canEdit] shows "Editar extintor", "Mais ações", and adding,
+ * replacing, and deleting photos (administrators and coordinators).
  */
 @Composable
 fun ExtinguisherDetailsScreen(
@@ -163,7 +164,25 @@ fun ExtinguisherDetailsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val dialog by viewModel.dialog.collectAsStateWithLifecycle()
+    val photos by viewModel.photos.collectAsStateWithLifecycle()
+    val viewer by viewModel.viewer.collectAsStateWithLifecycle()
     RefreshOnReturn { viewModel.refresh(quietly = true) }
+    // The slot a photo is being picked for; kept if Android stops the app while the camera is open
+    var pickingFor by rememberSaveable { mutableStateOf<PhotoKind?>(null) }
+    var addSheetFor by remember { mutableStateOf<PhotoKind?>(null) }
+    val picker = rememberPhotoPicker { image ->
+        val kind = pickingFor ?: return@rememberPhotoPicker
+        pickingFor = null
+        if (image == null) viewModel.onPhotoUnreadable(kind) else viewModel.uploadPhoto(kind, image)
+    }
+    val addPhoto: (PhotoKind) -> Unit = { kind ->
+        if (picker.canTakePhoto) {
+            addSheetFor = kind
+        } else {
+            pickingFor = kind
+            picker.choosePhoto()
+        }
+    }
     val extinguisher = (uiState as? ExtinguisherDetailsUiState.Content)?.extinguisher
     val actions = extinguisher?.status?.actions().orEmpty().takeIf { canEdit }.orEmpty()
     val onAction: (StatusAction) -> Unit = { action ->
@@ -246,6 +265,9 @@ fun ExtinguisherDetailsScreen(
                                 }
                             }
                         },
+                        photos = {
+                            PhotosSection(photos, canEdit, onAdd = addPhoto, onOpen = viewModel::openPhoto, onRetry = viewModel::retryPhoto)
+                        },
                         onOpenInstallation = onOpenInstallation,
                         onOpenExtinguisher = onOpenExtinguisher,
                     )
@@ -270,6 +292,40 @@ fun ExtinguisherDetailsScreen(
     if (!wide && showActions && extinguisher != null) ActionsSheet(extinguisher, actions, onDismiss = { showActions = false }) { action ->
         showActions = false
         onAction(action)
+    }
+    addSheetFor?.let { kind ->
+        AddPhotoSheet(
+            kind = kind,
+            onTakePhoto = {
+                addSheetFor = null
+                pickingFor = kind
+                picker.takePhoto()
+            },
+            onChoosePhoto = {
+                addSheetFor = null
+                pickingFor = kind
+                picker.choosePhoto()
+            },
+            onDismiss = { addSheetFor = null },
+        )
+    }
+    val openPhoto = viewer
+    val shownPhoto = openPhoto?.let { photos[it.kind] as? PhotoSlot.Shown }
+    if (openPhoto != null && shownPhoto != null && extinguisher != null) {
+        PhotoViewerDialog(
+            viewer = openPhoto,
+            slot = shownPhoto,
+            extinguisherNumber = extinguisher.number,
+            canEdit = canEdit,
+            onClose = viewModel::closePhoto,
+            onReplace = {
+                viewModel.closePhoto()
+                addPhoto(openPhoto.kind)
+            },
+            onAskDelete = viewModel::askDeletePhoto,
+            onCancelDelete = viewModel::cancelDeletePhoto,
+            onDelete = viewModel::deletePhoto,
+        )
     }
     val open = dialog
     if (open != null && extinguisher != null) {
@@ -331,6 +387,7 @@ private fun ColumnScope.Details(
     extinguisher: Extinguisher,
     wide: Boolean,
     headerActions: @Composable () -> Unit,
+    photos: @Composable () -> Unit,
     onOpenInstallation: (String) -> Unit,
     onOpenExtinguisher: (String) -> Unit,
 ) {
@@ -358,6 +415,7 @@ private fun ColumnScope.Details(
             headerActions()
         }
         StatusSection(extinguisher, onOpenInstallation)
+        photos()
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 IdentificationSection(extinguisher)
@@ -377,6 +435,7 @@ private fun ColumnScope.Details(
             NavigationRow(extinguisher.installation.name, listOf(extinguisher.installation.customerName), onClick = { onOpenInstallation(extinguisher.installation.id) }, divider = false)
         }
         StatusSection(extinguisher, onOpenInstallation)
+        photos()
         IdentificationSection(extinguisher)
         CharacteristicsSection(extinguisher, compact = false)
         DatesSection(extinguisher, compact = false)
@@ -528,10 +587,9 @@ private fun NotesSection(extinguisher: Extinguisher) {
     DetailSection(stringResource(Res.string.extinguisher_section_notes)) { DetailRow(null, notes, divider = false) }
 }
 
-/** Photos (MVP-005) and history (maintenance visits): placeholders for later items. */
+/** History (maintenance visits): a placeholder for a later item. */
 @Composable
 private fun LaterSections() {
-    DetailSection(stringResource(Res.string.extinguisher_section_photos)) { Placeholder(stringResource(Res.string.extinguisher_photos_later)) }
     DetailSection(stringResource(Res.string.extinguisher_section_history)) { Placeholder(stringResource(Res.string.extinguisher_history_placeholder)) }
 }
 

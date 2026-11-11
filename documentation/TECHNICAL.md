@@ -1082,6 +1082,14 @@ The bucket stays private: images go through the server, to signed-in users only.
 - `PUT /extinguishers/{id}/photos/{kind}` with the image as the body, and `DELETE`: administrators and coordinators; both return the extinguisher. The type comes from the image's first bytes, not the request: JPEG, PNG, or WebP (`415 unsupported_file_type`), up to 10 MB (`413 file_too_large`, checked while reading). A storage failure is `503 storage_unavailable`; if saving the row fails after the upload, the image is removed again;
 - Extinguisher responses list the current `photos` (kind, ID, type, size, when and by whom).
 
+**Apps** (`app/shared`, `presentation/extinguisher/Photos.kt` and `photos/`), from the Claude Design screens:
+- "Fotografias" in the extinguisher details: the two slots side by side (at most 720 dp wide on wide screens), each with its thumbnail, date, and author; "Adicionar foto" for administrators and coordinators, "Sem foto" for everyone else; upload progress; errors with "Tentar novamente" (connection) or "Escolher outra foto" (wrong type or size); a thumbnail that did not load, with "Tentar novamente";
+- The viewer: full screen on phones, a large dialog on wide screens, always dark, with "Substituir" and "Eliminar" (which asks first: "Fica guardada no histórico.");
+- `ExtinguisherDetailsViewModel` keeps a `PhotoSlot` per kind and the open `PhotoViewer`. Images are downloaded with the signed-in client (`GetPhotoUseCase`) and decoded with Compose's `decodeToImageBitmap`, without an image library; an upload shows the bytes it sent instead of downloading them again;
+- `rememberPhotoPicker` (expect/actual): Android uses the system photo picker and the camera app (a FileProvider, `<applicationId>.photos`, in the Android app's manifest); iOS uses `UIImagePickerController` (`NSCameraUsageDescription` in `Info.plist`); the web uses a file input. Android and iOS send a JPEG (quality 85) of at most 2048 pixels with the rotation applied, which also converts HEIC; the web sends the file as it is.
+
+**CORS** allows `GET`, `POST`, `PUT`, and `DELETE`. On the web Ktor reports a failed fetch as a `kotlin.Error`, so `sendOrNull` and `bodyOrNull` catch every `Throwable` (except cancellation) and report it as no connection.
+
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.
 

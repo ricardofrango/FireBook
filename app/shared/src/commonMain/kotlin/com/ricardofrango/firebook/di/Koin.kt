@@ -26,6 +26,9 @@ import com.ricardofrango.firebook.presentation.installation.InstallationDetailsV
 import com.ricardofrango.firebook.presentation.installationform.InstallationFormViewModel
 import com.ricardofrango.firebook.extinguishers.data.ExtinguishersRepositoryImpl
 import com.ricardofrango.firebook.extinguishers.domain.ChangeExtinguisherStatusUseCase
+import com.ricardofrango.firebook.extinguishers.domain.DeletePhotoUseCase
+import com.ricardofrango.firebook.extinguishers.domain.GetPhotoUseCase
+import com.ricardofrango.firebook.extinguishers.domain.UploadPhotoUseCase
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguishersRepository
 import com.ricardofrango.firebook.extinguishers.domain.GetExtinguisherUseCase
 import com.ricardofrango.firebook.extinguishers.domain.ListExtinguishersUseCase
@@ -94,6 +97,9 @@ private val useCaseModule = module {
     factory { GetExtinguisherUseCase(get()) }
     factory { SaveExtinguisherUseCase(get()) }
     factory { ChangeExtinguisherStatusUseCase(get()) }
+    factory { GetPhotoUseCase(get()) }
+    factory { UploadPhotoUseCase(get()) }
+    factory { DeletePhotoUseCase(get()) }
     factory { SearchInstallationsUseCase(get()) }
     factory { GetPlanningUseCase(get()) }
     factory { GetPlanningSummaryUseCase(get()) }
@@ -116,7 +122,7 @@ private val viewModelModule = module {
     viewModel { params -> CustomerFormViewModel(params.getOrNull(), get()) }
     viewModel { params -> InstallationDetailsViewModel(params.get(), get(), get()) }
     viewModel { params -> ExtinguishersViewModel(params.get(), get(), get()) }
-    viewModel { params -> ExtinguisherDetailsViewModel(params.get(), get(), get(), get(), get()) }
+    viewModel { params -> ExtinguisherDetailsViewModel(params.get(), get(), get(), get(), get(), get(), get(), get()) }
     // Installation id, the extinguisher being edited (or null), and the one a new extinguisher replaces (or null)
     viewModel { params -> ExtinguisherFormViewModel(params[0], params[1], params[2], get(), get(), get()) }
     viewModel { params -> InstallationFormViewModel(params.get(), params.get(), params.getOrNull(), get(), get()) }

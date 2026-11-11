@@ -328,7 +328,6 @@
     <string name="extinguisher_last_hydraulic_test">Última prova hidráulica</string>
     <string name="extinguisher_last_charge">Último carregamento</string>
     <string name="extinguisher_location_detail">Localização detalhada</string>
-    <string name="extinguisher_photos_later">Foto do equipamento e foto do local — numa fase seguinte.</string>
     <string name="extinguisher_history_placeholder">As manutenções deste extintor vão aparecer aqui.</string>
     <string name="extinguisher_replaces">Substitui o extintor Nº %1$s</string>
     <string name="extinguisher_replaced_by">Substituído pelo extintor Nº %1$s</string>
@@ -496,4 +495,31 @@
     <string name="due_extinguishers_empty">Nenhum extintor a vencer.</string>
     <string name="due_extinguishers_empty_overdue">Nenhum extintor vencido.</string>
     <string name="due_extinguishers_empty_hint">Não há provas hidráulicas ou carregamentos a vencer nas instalações ativas.</string>
+
+    <!-- Extinguisher photos -->
+    <string name="photo_kind_equipment">Equipamento</string>
+    <string name="photo_kind_location">Local</string>
+    <string name="photo_add">Adicionar foto</string>
+    <string name="photo_none">Sem foto</string>
+    <string name="photo_meta">%1$s · %2$s</string>
+    <string name="photo_hint">JPEG, PNG ou WebP · até 10 MB</string>
+    <string name="photo_open">Abrir foto: %1$s</string>
+    <string name="photo_sheet_title">Adicionar foto — %1$s</string>
+    <string name="photo_take">Tirar foto</string>
+    <string name="photo_choose_gallery">Escolher da galeria</string>
+    <string name="photo_uploading">A enviar…</string>
+    <string name="photo_error_type">Formato não suportado. Use JPEG, PNG ou WebP.</string>
+    <string name="photo_error_size">A foto tem mais de 10 MB.</string>
+    <string name="photo_error_connection">Não foi possível enviar. Verifique a ligação e tente novamente.</string>
+    <string name="photo_error_unexpected">Não foi possível enviar a foto. Tente novamente.</string>
+    <string name="photo_choose_other">Escolher outra foto</string>
+    <string name="photo_load_error">Não foi possível carregar a foto.</string>
+    <string name="photo_title_equipment">Foto do equipamento · Extintor Nº %1$s</string>
+    <string name="photo_title_location">Foto do local · Extintor Nº %1$s</string>
+    <string name="photo_replace">Substituir</string>
+    <string name="photo_delete">Eliminar</string>
+    <string name="photo_delete_question_equipment">Eliminar a foto do equipamento?</string>
+    <string name="photo_delete_question_location">Eliminar a foto do local?</string>
+    <string name="photo_delete_kept">Fica guardada no histórico.</string>
+    <string name="photo_delete_error">Não foi possível eliminar a foto. Verifique a ligação e tente novamente.</string>
 </resources>
