@@ -6,6 +6,7 @@ import com.ricardofrango.firebook.extinguishers.DueStatus
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
 import com.ricardofrango.firebook.extinguishers.ExtinguisherEventType
 import com.ricardofrango.firebook.extinguishers.ExtinguisherStatus
+import com.ricardofrango.firebook.extinguishers.PhotoKind
 import kotlinx.serialization.Serializable
 
 // Request and response bodies of the extinguisher endpoints, shared by the server and the apps.
@@ -125,6 +126,19 @@ data class ExtinguisherResponse(
     val createdBy: UserRefDto,
     val updatedAt: String,
     val updatedBy: UserRefDto,
+    /** The current photos; their images are at `GET /extinguishers/{id}/photos/{kind}`. */
+    val photos: List<PhotoDto> = emptyList(),
+)
+
+/** A current photo of an extinguisher. [id] changes when it is replaced, so it can key a cached image. */
+@Serializable
+data class PhotoDto(
+    val kind: PhotoKind,
+    val id: String,
+    val contentType: String,
+    val sizeBytes: Long,
+    val uploadedAt: String,
+    val uploadedBy: UserRefDto,
 )
 
 /** Body of `POST /extinguishers/{id}/remove` and `/scrap` (where [reason] is required). */

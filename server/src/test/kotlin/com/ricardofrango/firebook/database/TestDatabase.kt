@@ -42,6 +42,8 @@ object TestDatabase {
         "firebook.database.user" to database.user,
         "firebook.database.password" to database.password,
         "firebook.auth.jwtSecret" to "test-secret-with-at-least-32-characters",
+        "firebook.storage.type" to "local",
+        "firebook.storage.local.dir" to kotlin.io.path.createTempDirectory("firebook-storage").toString(),
         *extra,
     )
 }

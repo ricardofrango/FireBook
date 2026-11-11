@@ -75,3 +75,14 @@ enum class ExtinguisherEventType(val id: String) {
         fun fromId(id: String): ExtinguisherEventType = entries.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Unknown event '$id'")
     }
 }
+
+/** Which photo of an extinguisher (REQUIREMENTS section 4.4): of the equipment, or of where it is. */
+@Serializable
+enum class PhotoKind(val id: String) {
+    @SerialName("equipment") EQUIPMENT("equipment"),
+    @SerialName("location") LOCATION("location");
+
+    companion object {
+        fun fromId(id: String): PhotoKind? = entries.firstOrNull { it.id == id }
+    }
+}

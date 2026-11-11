@@ -164,7 +164,7 @@ Each extinguisher must maintain permanent identity and own history.
 - Associated customer and installation;
 - Building, block, floor, and zone;
 - Service entry date;
-- Equipment photograph and location photograph;
+- Equipment photograph and location photograph (JPEG, PNG, or WebP, up to 10 MB; administrators and coordinators add and replace them, and replaced or deleted photos stay in the history);
 - Registry status: active, temporarily removed, replaced, scrapped, or transferred;
 - Equipment that replaces or was replaced by;
 - Permanent observations;

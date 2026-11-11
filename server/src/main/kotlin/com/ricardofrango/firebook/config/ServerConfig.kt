@@ -14,6 +14,7 @@ data class ServerConfig(
     val corsAllowedOrigins: List<String> = emptyList(),
     val maintenanceIntervals: MaintenanceIntervals = MaintenanceIntervals(),
     val planning: PlanningConfig = PlanningConfig(),
+    val storage: StorageConfig,
 ) {
     companion object {
         /**
@@ -33,6 +34,7 @@ data class ServerConfig(
                 corsAllowedOrigins = corsOrigins(config, environment),
                 maintenanceIntervals = MaintenanceIntervals.from(config),
                 planning = PlanningConfig.from(config),
+                storage = StorageConfig.from(config, environment),
             )
         }
 
@@ -94,6 +96,50 @@ data class PlanningConfig(val alertDaysBefore: List<Int> = listOf(60, 30)) {
                 day.toIntOrNull()?.takeIf { it > 0 } ?: error("firebook.planning.alertDaysBefore must be positive whole numbers, was '$value'")
             }
             return PlanningConfig(days.distinct().sortedDescending())
+        }
+    }
+}
+
+/** Where uploaded photos and files are stored. */
+sealed interface StorageConfig {
+    /** A folder; for local runs only. */
+    data class Local(val dir: String) : StorageConfig
+
+    /** An S3-compatible bucket, such as a Railway bucket. */
+    data class S3(
+        val endpoint: String,
+        val region: String,
+        val bucket: String,
+        val accessKeyId: String,
+        val secretAccessKey: String,
+        val pathStyle: Boolean,
+    ) : StorageConfig {
+        override fun toString() = "S3(endpoint=$endpoint, region=$region, bucket=$bucket, pathStyle=$pathStyle)"
+    }
+
+    companion object {
+        /**
+         * @throws IllegalStateException if a setting is missing, or [environment] is not dev and the storage is local
+         * (files would be lost when the server is redeployed).
+         */
+        fun from(config: ApplicationConfig, environment: Environment): StorageConfig {
+            fun value(path: String, variable: String): String =
+                config.propertyOrNull(path)?.getString()?.takeIf { it.isNotBlank() } ?: error("$variable is not set")
+            return when (val type = config.propertyOrNull("firebook.storage.type")?.getString() ?: "s3") {
+                "local" -> {
+                    check(environment == Environment.DEV) { "STORAGE_TYPE local is only for dev; ${environment.id} needs an S3-compatible bucket" }
+                    Local(value("firebook.storage.local.dir", "STORAGE_LOCAL_DIR"))
+                }
+                "s3" -> S3(
+                    endpoint = value("firebook.storage.s3.endpoint", "STORAGE_S3_ENDPOINT"),
+                    region = config.propertyOrNull("firebook.storage.s3.region")?.getString() ?: "auto",
+                    bucket = value("firebook.storage.s3.bucket", "STORAGE_S3_BUCKET"),
+                    accessKeyId = value("firebook.storage.s3.accessKeyId", "STORAGE_S3_ACCESS_KEY_ID"),
+                    secretAccessKey = value("firebook.storage.s3.secretAccessKey", "STORAGE_S3_SECRET_ACCESS_KEY"),
+                    pathStyle = config.propertyOrNull("firebook.storage.s3.pathStyle")?.getString()?.toBooleanStrictOrNull() ?: true,
+                )
+                else -> error("STORAGE_TYPE must be local or s3, was '$type'")
+            }
         }
     }
 }

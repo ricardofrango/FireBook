@@ -28,6 +28,9 @@ tasks.named<JavaExec>("run") {
         "BOOTSTRAP_ADMIN_PASSWORD" to "firebook-dev-admin",
         // The web app dev server (see app/webApp/build.gradle.kts)
         "CORS_ALLOWED_ORIGINS" to "http://localhost:8081",
+        // Uploaded photos go to a folder of the project, ignored by git. Stg and prod use an S3-compatible bucket.
+        "STORAGE_TYPE" to "local",
+        "STORAGE_LOCAL_DIR" to rootProject.layout.projectDirectory.dir("local-storage").asFile.absolutePath,
     )
     localDefaults.forEach { (name, default) ->
         environment(name, providers.environmentVariable(name).getOrElse(default))
@@ -53,6 +56,12 @@ dependencies {
     implementation(libs.exposed.javaTime)
     implementation(libs.flyway.core)
     runtimeOnly(libs.flyway.postgresql)
+    implementation(libs.awssdk.s3) {
+        // The lighter URL connection client below instead of Netty and Apache
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+    }
+    implementation(libs.awssdk.urlConnectionClient)
     testImplementation(libs.ktor.serverTestHost)
     testImplementation(libs.ktor.clientContentNegotiation)
     testImplementation(libs.kotlin.testJunit)

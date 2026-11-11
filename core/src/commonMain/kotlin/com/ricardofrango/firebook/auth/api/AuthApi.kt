@@ -124,4 +124,14 @@ object ErrorCodes {
     const val INVALID_STATUS_CHANGE = "invalid_status_change"
     const val INVALID_REPLACEMENT = "invalid_replacement"
     const val INVALID_DESTINATION = "invalid_destination"
+
+    // Photos and files
+    /** Larger than allowed (10 MB for photos). */
+    const val FILE_TOO_LARGE = "file_too_large"
+
+    /** Not a JPEG, PNG, or WebP image. */
+    const val UNSUPPORTED_FILE_TYPE = "unsupported_file_type"
+
+    /** The file storage could not be reached; try again. */
+    const val STORAGE_UNAVAILABLE = "storage_unavailable"
 }

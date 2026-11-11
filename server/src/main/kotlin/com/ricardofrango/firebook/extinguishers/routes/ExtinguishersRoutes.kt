@@ -9,7 +9,17 @@ import com.ricardofrango.firebook.auth.routes.withRoles
 import com.ricardofrango.firebook.customers.api.UserRefDto
 import com.ricardofrango.firebook.customers.domain.GetInstallationUseCase
 import com.ricardofrango.firebook.customers.domain.InstallationDetails
+import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.extinguishers.api.DueDto
+import com.ricardofrango.firebook.extinguishers.api.PhotoDto
+import com.ricardofrango.firebook.extinguishers.domain.DeletePhotoUseCase
+import com.ricardofrango.firebook.extinguishers.domain.GetPhotoUseCase
+import com.ricardofrango.firebook.extinguishers.domain.PhotoRepository
+import com.ricardofrango.firebook.extinguishers.domain.PhotoResult
+import com.ricardofrango.firebook.extinguishers.domain.UploadPhotoUseCase
+import com.ricardofrango.firebook.storage.StorageException
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherEventDto
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRefDto
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
@@ -64,6 +74,10 @@ class ExtinguisherUseCases(
     val getInstallation: GetInstallationUseCase,
     val dueDates: DueDates,
     val clock: Clock,
+    val photos: PhotoRepository,
+    val uploadPhoto: UploadPhotoUseCase,
+    val getPhoto: GetPhotoUseCase,
+    val deletePhoto: DeletePhotoUseCase,
 )
 
 /**
@@ -72,7 +86,9 @@ class ExtinguisherUseCases(
  * - `POST /installations/{id}/extinguishers`: register one;
  * - `GET /extinguishers/{id}`, `PUT /extinguishers/{id}`: see and edit one;
  * - `POST /extinguishers/{id}/remove`, `/reactivate`, `/scrap`, `/replace`, `/transfer`: registry changes, each
- *   returning the changed extinguisher.
+ *   returning the changed extinguisher;
+ * - `GET /extinguishers/{id}/photos/{kind}`: the image of the `equipment` or `location` photo;
+ * - `PUT /extinguishers/{id}/photos/{kind}` (the image as the body), `DELETE`: add, replace, or delete it.
  */
 fun Route.extinguishersRoutes(useCases: ExtinguisherUseCases, users: UserRepository) {
     authenticate {
@@ -94,6 +110,20 @@ fun Route.extinguishersRoutes(useCases: ExtinguisherUseCases, users: UserReposit
                 val id = call.idParameter() ?: return@get call.respondNotFound()
                 call.respondExtinguisher(id, useCases, users, HttpStatusCode.OK)
             }
+            get("/extinguishers/{id}/photos/{kind}") {
+                val id = call.idParameter() ?: return@get call.respondNotFound()
+                val kind = call.parameters["kind"]?.let(PhotoKind::fromId) ?: return@get call.respondNotFound()
+                val found = try {
+                    withContext(Dispatchers.IO) { useCases.getPhoto(id, kind) }
+                } catch (e: StorageException) {
+                    return@get call.respondStorageUnavailable()
+                } ?: return@get call.respondNotFound()
+                val (photo, file) = found
+                // A photo never changes (replacing it creates another), so it can be cached by the signed-in user
+                call.response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
+                call.response.header(HttpHeaders.ETag, "\"${photo.id}\"")
+                call.respondBytes(file.bytes, ContentType.parse(photo.contentType))
+            }
         }
 
         withRoles(*WRITE_ROLES) {
@@ -108,6 +138,27 @@ fun Route.extinguishersRoutes(useCases: ExtinguisherUseCases, users: UserReposit
                 val request = call.receive<ExtinguisherRequest>()
                 val result = withContext(Dispatchers.IO) { useCases.update(call.actorId(), id, request.toInput()) }
                 call.respondSaved(result, useCases, users, HttpStatusCode.OK)
+            }
+            put("/extinguishers/{id}/photos/{kind}") {
+                val id = call.idParameter() ?: return@put call.respondNotFound()
+                val kind = call.parameters["kind"]?.let(PhotoKind::fromId) ?: return@put call.respondNotFound()
+                val bytes = call.receiveAtMost(UploadPhotoUseCase.MAX_BYTES) ?: return@put call.respondTooLarge()
+                when (withContext(Dispatchers.IO) { useCases.uploadPhoto(call.actorId(), id, kind, bytes) }) {
+                    is PhotoResult.Saved -> call.respondExtinguisher(id, useCases, users, HttpStatusCode.OK)
+                    PhotoResult.NotFound -> call.respondNotFound()
+                    PhotoResult.TooLarge -> call.respondTooLarge()
+                    PhotoResult.UnsupportedType -> call.respond(
+                        HttpStatusCode.UnsupportedMediaType,
+                        ErrorResponse(ErrorCodes.UNSUPPORTED_FILE_TYPE, "Send a JPEG, PNG, or WebP image"),
+                    )
+                    PhotoResult.StorageUnavailable -> call.respondStorageUnavailable()
+                }
+            }
+            delete("/extinguishers/{id}/photos/{kind}") {
+                val id = call.idParameter() ?: return@delete call.respondNotFound()
+                val kind = call.parameters["kind"]?.let(PhotoKind::fromId) ?: return@delete call.respondNotFound()
+                val removed = withContext(Dispatchers.IO) { useCases.deletePhoto(call.actorId(), id, kind) }
+                if (removed) call.respondExtinguisher(id, useCases, users, HttpStatusCode.OK) else call.respondNotFound()
             }
             post("/extinguishers/{id}/remove") {
                 val id = call.idParameter() ?: return@post call.respondNotFound()
@@ -196,6 +247,19 @@ private suspend fun ApplicationCall.respondError(error: ExtinguisherError) {
     respond(status, ErrorResponse(code, message))
 }
 
+/** The request body, or null when it is longer than [max] bytes. */
+private suspend fun ApplicationCall.receiveAtMost(max: Int): ByteArray? {
+    request.contentLength()?.let { if (it > max) return null }
+    val bytes = receiveChannel().readRemaining(max + 1L).readByteArray()
+    return bytes.takeIf { it.size <= max }
+}
+
+private suspend fun ApplicationCall.respondTooLarge() =
+    respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(ErrorCodes.FILE_TOO_LARGE, "The photo is larger than 10 MB"))
+
+private suspend fun ApplicationCall.respondStorageUnavailable() =
+    respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorCodes.STORAGE_UNAVAILABLE, "The file storage is unavailable; try again"))
+
 private suspend fun ApplicationCall.respondNotFound() =
     respond(HttpStatusCode.NotFound, ErrorResponse(ErrorCodes.NOT_FOUND, "Not found"))
 
@@ -260,6 +324,9 @@ private fun ExtinguisherDetails.toResponse(useCases: ExtinguisherUseCases, users
         createdBy = users.ref(audit.createdBy),
         updatedAt = audit.updatedAt.toString(),
         updatedBy = users.ref(audit.updatedBy),
+        photos = useCases.photos.current(id).sortedBy { it.kind }.map {
+            PhotoDto(it.kind, it.id.toString(), it.contentType, it.sizeBytes, it.uploadedAt.toString(), users.ref(it.uploadedBy))
+        },
     )
 }
 
