@@ -184,15 +184,16 @@ private fun ColumnScope.Details(installation: Installation, canEdit: Boolean, wi
             if (canEdit) EditIconButton(stringResource(Res.string.installation_edit), onEdit)
         }
         if (blocked) BlockedCustomerNotice()
+        // Maintenance first, on the left: it is what the installation details are mostly opened for
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                MaintenanceSection(installation)
+                NotesSection(installation)
+            }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 LocationSection(installation, place)
                 AccessSection(installation)
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 SiteContactSection(installation)
-                MaintenanceSection(installation)
-                NotesSection(installation)
             }
         }
     } else {
