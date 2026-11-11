@@ -82,62 +82,82 @@ import com.ricardofrango.firebook.presentation.installation.InstallationDetailsS
 import com.ricardofrango.firebook.presentation.installation.InstallationDetailsViewModel
 import com.ricardofrango.firebook.presentation.installationform.InstallationFormScreen
 import org.koin.core.parameter.parametersOf
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import com.ricardofrango.firebook.navigation.BindBrowserNavigation
+import androidx.navigation.NavController
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
+// Each route's serial name is its address on the web ("#cliente/<id>"), see BindBrowserNavigation
 @Serializable
+@SerialName("login")
 private data object LoginRoute
 
 // Temporary: both show ComingSoonScreen until FOUND-005 (forgot password) and FOUND-008 (create account)
 @Serializable
+@SerialName("recuperar-palavra-passe")
 private data object ForgotPasswordRoute
 
 @Serializable
+@SerialName("criar-conta")
 private data object CreateAccountRoute
 
 @Serializable
+@SerialName("inicio")
 private data object HomeRoute
 
 @Serializable
+@SerialName("utilizadores")
 private data object UsersRoute
 
 /** "Planeamento", on [view] ("month", "overdue", or "unscheduled"; the dashboard cards open each one). */
 @Serializable
+@SerialName("planeamento")
 private data class PlanningRoute(val view: String = PlanningView.MONTH.id)
 
 @Serializable
+@SerialName("extintores-a-vencer")
 private data object DueExtinguishersRoute
 
 /** New user when [userId] is null; otherwise edits that user, taken from the list it was opened from. */
 @Serializable
+@SerialName("utilizador")
 private data class UserFormRoute(val userId: String? = null)
 
 @Serializable
+@SerialName("alterar-palavra-passe")
 private data object ChangePasswordRoute
 
 @Serializable
+@SerialName("clientes")
 private data object CustomersRoute
 
 @Serializable
+@SerialName("cliente")
 private data class CustomerRoute(val id: String)
 
 /** New customer when [customerId] is null (opened from the list); otherwise edits it (opened from its details). */
 @Serializable
+@SerialName("cliente-formulario")
 private data class CustomerFormRoute(val customerId: String? = null)
 
 @Serializable
+@SerialName("instalacao")
 private data class InstallationRoute(val id: String)
 
 /** New installation for [customerId] when [installationId] is null (opened from the customer); otherwise edits it. */
 @Serializable
+@SerialName("instalacao-formulario")
 private data class InstallationFormRoute(val customerId: String, val installationId: String? = null)
 
 @Serializable
+@SerialName("extintores")
 private data class ExtinguishersRoute(val installationId: String)
 
 @Serializable
+@SerialName("extintor")
 private data class ExtinguisherRoute(val id: String)
 
 /**
@@ -145,6 +165,7 @@ private data class ExtinguisherRoute(val id: String)
  * "Substituir", which passes [replacesId]); otherwise edits it (opened from its details).
  */
 @Serializable
+@SerialName("extintor-formulario")
 private data class ExtinguisherFormRoute(val installationId: String, val extinguisherId: String? = null, val replacesId: String? = null)
 
 /**
@@ -215,6 +236,7 @@ private fun SignedOutNavigation() {
             ComingSoonScreen(stringResource(Res.string.login_create_account), onBack = navController::popBackStack)
         }
     }
+    BindBrowserNavigation(navController)
 }
 
 /** The signed-in app: home, "Clientes", and "Utilizadores" for administrators, inside the navigation shell. */
@@ -239,9 +261,9 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
             MainTab.USERS -> UsersRoute
         }
         navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            // Each section starts on its first screen, not where it was left
+            popUpTo(navController.graph.findStartDestination().id)
             launchSingleTop = true
-            restoreState = true
         }
     }
 
@@ -282,7 +304,7 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                             onOpenPlanning = { view ->
                                 // The tab on that view: a new listing, not the one kept from earlier
                                 navController.navigate(PlanningRoute(view.id)) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    popUpTo(navController.graph.findStartDestination().id)
                                     launchSingleTop = true
                                 }
                             },
@@ -322,7 +344,7 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
             composable<UserFormRoute> { formEntry ->
                 val route = formEntry.toRoute<UserFormRoute>()
                 // The list's ViewModel: the form edits its users, reloads it, and shows it behind the side panel
-                val usersEntry = remember(formEntry) { navController.getBackStackEntry<UsersRoute>() }
+                val usersEntry = navController.rememberEntry<UsersRoute>(formEntry) ?: return@composable GoBack(navController)
                 val usersViewModel = koinViewModel<UsersViewModel>(viewModelStoreOwner = usersEntry)
                 val editing = route.userId?.let(usersViewModel::user)
                 if (route.userId != null && editing == null) {
@@ -363,7 +385,7 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                 val customerId = formEntry.toRoute<CustomerFormRoute>().customerId
                 if (customerId == null) {
                     // From the list: shown behind the side panel; a new customer then opens its details
-                    val listEntry = remember(formEntry) { navController.getBackStackEntry<CustomersRoute>() }
+                    val listEntry = navController.rememberEntry<CustomersRoute>(formEntry) ?: return@composable GoBack(navController)
                     val listViewModel = koinViewModel<CustomersViewModel>(viewModelStoreOwner = listEntry)
                     var created by remember { mutableStateOf<String?>(null) }
                     CustomerFormScreen(
@@ -380,7 +402,7 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                         background = { CustomersScreen(listViewModel, canManageCustomers, onOpen = {}, onCreate = {}) },
                     )
                 } else {
-                    val detailsEntry = remember(formEntry) { navController.getBackStackEntry<CustomerRoute>() }
+                    val detailsEntry = navController.rememberEntry<CustomerRoute>(formEntry) ?: return@composable GoBack(navController)
                     val detailsViewModel = koinViewModel<CustomerDetailsViewModel>(viewModelStoreOwner = detailsEntry) { parametersOf(customerId) }
                     val editing = detailsViewModel.customer
                     if (editing == null) {
@@ -414,7 +436,7 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
             composable<InstallationFormRoute> { formEntry ->
                 val route = formEntry.toRoute<InstallationFormRoute>()
                 if (route.installationId == null) {
-                    val customerEntry = remember(formEntry) { navController.getBackStackEntry<CustomerRoute>() }
+                    val customerEntry = navController.rememberEntry<CustomerRoute>(formEntry) ?: return@composable GoBack(navController)
                     val customerViewModel = koinViewModel<CustomerDetailsViewModel>(viewModelStoreOwner = customerEntry) { parametersOf(route.customerId) }
                     InstallationFormScreen(
                         customerId = route.customerId,
@@ -425,7 +447,7 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                         background = { CustomerDetailsScreen(customerViewModel, canManageCustomers, {}, {}, {}, {}) },
                     )
                 } else {
-                    val installationEntry = remember(formEntry) { navController.getBackStackEntry<InstallationRoute>() }
+                    val installationEntry = navController.rememberEntry<InstallationRoute>(formEntry) ?: return@composable GoBack(navController)
                     val installationViewModel = koinViewModel<InstallationDetailsViewModel>(viewModelStoreOwner = installationEntry) {
                         parametersOf(route.installationId)
                     }
@@ -518,6 +540,7 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                 }
             }
         }
+        BindBrowserNavigation(navController)
     }
 }
 
@@ -534,6 +557,20 @@ private fun androidx.navigation.NavDestination.isCustomersSection() =
     hasRoute<CustomersRoute>() || hasRoute<CustomerRoute>() || hasRoute<CustomerFormRoute>() ||
         hasRoute<InstallationRoute>() || hasRoute<InstallationFormRoute>() ||
         hasRoute<ExtinguishersRoute>() || hasRoute<ExtinguisherRoute>() || hasRoute<ExtinguisherFormRoute>()
+
+/**
+ * The back stack entry of the screen a form was opened from, or null when it is not in the stack (for example when the
+ * form's web address was opened directly).
+ */
+@Composable
+private inline fun <reified T : Any> NavController.rememberEntry(formEntry: NavBackStackEntry): NavBackStackEntry? =
+    remember(formEntry) { runCatching { getBackStackEntry<T>() }.getOrNull() }
+
+/** Leaves a screen that cannot be shown, such as a form whose screen behind it is missing. */
+@Composable
+private fun GoBack(navController: NavController) {
+    LaunchedEffect(Unit) { if (!navController.popBackStack()) navController.navigate(HomeRoute) }
+}
 
 /**
  * Gives [content] its own ViewModel store, cleared when it leaves the screen, so the ViewModels of one part of
