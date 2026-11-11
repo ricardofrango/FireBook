@@ -314,11 +314,12 @@ O modelo fornecido exige, por extintor:
 | IF | Conformidade de funcionamento | S / N / N/A |
 | BA | Conformidade da base | S / N / N/A |
 | ES | Conformidade da estanquidade do extintor | S / N / N/A |
+| SE | Confirmação de segurança do extintor | S / N / N/A |
 | TC | Conformidade da tolerância de carga | S / N / N/A |
 | CE | Conformidade da marca CE do extintor | S / N / N/A |
 | ME | Conformidade do manómetro do extintor | S / N / N/A |
 
-O modelo de referência tinha também uma coluna `SE`, sem significado na legenda. Não é usada (decisão 4, secção 21).
+A legenda do modelo não explica o `SE`; a empresa confirmou que é a confirmação de segurança do extintor («Confirmação de segurança do extintor», decisão 4, secção 21), e a legenda do relatório tem de o incluir.
 
 As verificações aplicáveis, e as obrigatórias, dependem do agente extintor e das características do extintor, conforme a NP 4413 aplicável (decisão 11). O relatório oficial de manutenção de extintores da empresa é a base das checklists finais.
 
@@ -441,7 +442,7 @@ Por cada extintor, o PDF deve apresentar:
 9. Data do último carregamento e lote do pó químico («Lote Pó Químico») nos extintores de pó;
 10. Estado do extintor;
 11. Pressão do extintor em bar;
-12. CV, MD, PQ, VM, TP, SU, IF, BA, ES, TC, CE e ME;
+12. CV, MD, PQ, VM, TP, SU, IF, BA, ES, SE, TC, CE e ME;
 13. Peso final em kg;
 14. Peças substituídas;
 15. Operação efetuada;
@@ -790,7 +791,7 @@ O MVP será aceite quando for possível:
 1. Dados legais definitivos da Alarmes 24 - Proteção e Incêndios. Decidido: Alarmes 24 - Proteção e Incêndios, Lda., NIF 519 150 112; sede na Quinta Dr. Beirão, Lote 14, Loja 2 R/C, 6000-140 Castelo Branco, telefone 272 240 960; filial na Rua Prof. Henrique Barros 26A, Loja 10, 2685-338 Prior Velho, telefone 217 279 561. O modelo do relatório da empresa indica o NIF 519159112, que falha o dígito de controlo; é usado o 519 150 112, das imagens do cabeçalho (a confirmar);
 2. Número de registo ANEPC e dados exatos da certificação NP 4413. Decidido: registo ANEPC 3452651 (Portaria n.º 773/2009); os relatórios seguem a NP 4413:2019;
 3. Logótipos autorizados e regras gráficas do novo cabeçalho. Decidido: o logótipo em escudo da empresa («Alarmes 24 - Proteção e Incêndios») e os seus cabeçalhos com o nome da empresa, NIF, registo ANEPC, sede, filial e telefones;
-4. Coluna `SE` do modelo de referência. Decidido: removida; a aplicação não a usa (secção 7.4);
+4. Significado e designação final da coluna `SE`. Decidido: confirmação de segurança do extintor («SE - Confirmação de segurança do extintor»), uma verificação como as restantes (secção 7.4);
 5. Regras oficiais de numeração do relatório e aplicação do ATCUD;
 6. Oficinas. Decidido: uma oficina fixa, Quinta Dr. Beirão, Lote 14, Loja R/C, 6000-140 Castelo Branco, e uma oficina móvel, a viatura com matrícula 70-LA-05. O técnico seleciona a oficina ao abrir a intervenção de manutenção (secção 7.1). As oficinas são configuração, para se poderem acrescentar outras;
 7. Se ORIGINAL e CÓPIA devem integrar um único PDF ou ficheiros separados;

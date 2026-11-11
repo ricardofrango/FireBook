@@ -314,11 +314,12 @@ The provided template requires, per extinguisher:
 | IF | Operating conformity | Y / N / N/A |
 | BA | Base conformity | Y / N / N/A |
 | ES | Extinguisher tightness conformity | Y / N / N/A |
+| SE | Extinguisher safety confirmation | Y / N / N/A |
 | TC | Charge tolerance conformity | Y / N / N/A |
 | CE | Extinguisher CE mark conformity | Y / N / N/A |
 | ME | Extinguisher manometer conformity | Y / N / N/A |
 
-The reference template also had a column `SE`, without a meaning in its legend. It is not used (decision 4, section 21).
+The template's legend does not explain `SE`; the company confirmed it is the extinguisher safety confirmation ("Confirmação de segurança do extintor", decision 4, section 21), and the report legend must include it.
 
 Which of these verifications apply, and which are mandatory, depends on the extinguisher's agent and characteristics, per the applicable NP 4413 (decision 11). The company's official extinguisher maintenance report is the basis for the final checklists.
 
@@ -441,7 +442,7 @@ For each extinguisher, the PDF must display:
 9. Date of last charge, and chemical powder batch ("Lote Pó Químico") for powder extinguishers;
 10. Extinguisher status;
 11. Extinguisher pressure in bar;
-12. CV, MD, PQ, VM, TP, SU, IF, BA, ES, TC, CE, and ME;
+12. CV, MD, PQ, VM, TP, SU, IF, BA, ES, SE, TC, CE, and ME;
 13. Final weight in kg;
 14. Replaced parts;
 15. Operation performed;
@@ -790,7 +791,7 @@ The MVP will be accepted when it is possible to:
 1. Final legal data of Alarmes 24 - Proteção e Incêndios. Decided: Alarmes 24 - Proteção e Incêndios, Lda., tax number (NIF) 519 150 112; head office Quinta Dr. Beirão, Lote 14, Loja 2 R/C, 6000-140 Castelo Branco, telephone 272 240 960; branch Rua Prof. Henrique Barros 26A, Loja 10, 2685-338 Prior Velho, telephone 217 279 561. The company's report template shows NIF 519159112, which fails the check digit; 519 150 112, from the header images, is used (to confirm);
 2. ANEPC registration number and exact data of NP 4413 certification. Decided: ANEPC registration 3452651 (Portaria 773/2009); reports follow NP 4413:2019;
 3. Authorized logos and graphic rules of the new header. Decided: the company's shield logo ("Alarmes 24 - Proteção e Incêndios") and its header banners with the company name, NIF, ANEPC registration, head office, branch, and telephones;
-4. Column `SE` of the reference template. Decided: removed; the application does not use it (section 7.4);
+4. Meaning and final designation of column `SE`. Decided: extinguisher safety confirmation ("SE - Confirmação de segurança do extintor"), a verification like the others (section 7.4);
 5. Official rules for report numbering and ATCUD application;
 6. Workshops. Decided: one fixed workshop, Quinta Dr. Beirão, Lote 14, Loja R/C, 6000-140 Castelo Branco, and one mobile workshop, the vehicle with license plate 70-LA-05. The technician selects the workshop when opening a maintenance intervention (section 7.1). Workshops are configuration, so others can be added later;
 7. Whether ORIGINAL and COPY should be integrated in a single PDF or separate files;
