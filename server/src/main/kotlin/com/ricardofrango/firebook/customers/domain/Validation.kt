@@ -15,6 +15,9 @@ enum class InputError {
     INVALID_CONTACT,
     INVALID_COORDINATES,
     INVALID_MONTH,
+
+    /** Not a date, or in the future (the last maintenance). */
+    INVALID_DATE,
     INVALID_TECHNICIAN,
     TEXT_TOO_LONG,
 }

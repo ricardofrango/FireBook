@@ -1,11 +1,25 @@
 package com.ricardofrango.firebook.presentation.home
 
 import com.ricardofrango.firebook.auth.domain.AuthUser
+import com.ricardofrango.firebook.planning.domain.PlanningSummary
 
-/** States of the home screen. */
+/** States of the home dashboard. */
 sealed interface HomeUiState {
     data object Loading : HomeUiState
-    data class Content(val user: AuthUser) : HomeUiState
+
+    /**
+     * @property mine Only the installations where the user is the usual technician.
+     * @property canChooseMine Technicians choose between "As minhas" (the default) and "Todas".
+     * @property refreshing Loading again with the current numbers still shown (after switching "As minhas").
+     */
+    data class Content(
+        val user: AuthUser,
+        val summary: PlanningSummary,
+        val mine: Boolean,
+        val canChooseMine: Boolean,
+        val refreshing: Boolean = false,
+    ) : HomeUiState
+
     data class Error(val error: HomeError) : HomeUiState
 }
 

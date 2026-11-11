@@ -46,6 +46,12 @@ import com.ricardofrango.firebook.extinguishers.domain.UpdateExtinguisherUseCase
 import com.ricardofrango.firebook.extinguishers.routes.ExtinguisherUseCases
 import com.ricardofrango.firebook.extinguishers.routes.extinguishersRoutes
 import com.ricardofrango.firebook.logging.RequestLogging
+import com.ricardofrango.firebook.planning.data.PostgresPlanningRepository
+import com.ricardofrango.firebook.planning.domain.ListDueExtinguishersUseCase
+import com.ricardofrango.firebook.planning.domain.ListPlanningUseCase
+import com.ricardofrango.firebook.planning.domain.MaintenanceSchedule
+import com.ricardofrango.firebook.planning.domain.PlanningSummaryUseCase
+import com.ricardofrango.firebook.planning.routes.planningRoutes
 import com.ricardofrango.firebook.users.domain.CreateUserUseCase
 import com.ricardofrango.firebook.users.domain.ListUsersUseCase
 import com.ricardofrango.firebook.users.domain.ResetUserPasswordUseCase
@@ -140,6 +146,8 @@ fun Application.module() {
         val customers = PostgresCustomerRepository(database)
         val installations = PostgresInstallationRepository(database)
         val getInstallation = GetInstallationUseCase(installations, customers)
+        val schedule = MaintenanceSchedule(serverConfig.planning)
+        val dueDates = DueDates(serverConfig.maintenanceIntervals)
         customersRoutes(
             CustomerUseCases(
                 search = SearchCustomersUseCase(customers),
@@ -151,6 +159,8 @@ fun Application.module() {
                 updateInstallation = UpdateInstallationUseCase(installations, users, clock),
                 listTechnicians = ListTechniciansUseCase(users),
                 searchInstallations = SearchInstallationsUseCase(installations, customers),
+                schedule = schedule,
+                clock = clock,
             ),
             users,
         )
@@ -163,10 +173,19 @@ fun Application.module() {
                 update = UpdateExtinguisherUseCase(extinguishers, clock),
                 changeStatus = ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock),
                 getInstallation = getInstallation,
-                dueDates = DueDates(serverConfig.maintenanceIntervals),
+                dueDates = dueDates,
                 clock = clock,
             ),
             users,
+        )
+        val planning = PostgresPlanningRepository(database)
+        val dueExtinguishers = ListDueExtinguishersUseCase(planning, extinguishers, dueDates, clock)
+        planningRoutes(
+            list = ListPlanningUseCase(planning, schedule, clock),
+            summary = PlanningSummaryUseCase(planning, schedule, dueExtinguishers, clock),
+            dueExtinguishers = dueExtinguishers,
+            users = users,
+            clock = clock,
         )
         usersRoutes(
             listUsers = ListUsersUseCase(users),

@@ -2,7 +2,9 @@ package com.ricardofrango.firebook.customers.data
 
 import com.ricardofrango.firebook.auth.api.ErrorCodes
 import com.ricardofrango.firebook.auth.api.ErrorResponse
+import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.common.LoadResult
+import com.ricardofrango.firebook.planning.data.toDomain
 import com.ricardofrango.firebook.customers.CustomerStatus
 import com.ricardofrango.firebook.customers.api.AddressDto
 import com.ricardofrango.firebook.customers.api.ContactDto
@@ -78,8 +80,9 @@ class CustomersRepositoryImpl(private val client: HttpClient) : CustomersReposit
         id: String?,
         draft: InstallationDraft,
         coordinates: Pair<Double, Double>?,
+        lastMaintenanceOn: CalendarDate?,
     ): SaveResult<Installation> = save<InstallationResponse, Installation>({
-        val request = draft.toRequest(coordinates)
+        val request = draft.toRequest(coordinates, lastMaintenanceOn)
         if (id == null) {
             client.post("customers/$customerId/installations") { json(request) }
         } else {
@@ -114,6 +117,7 @@ class CustomersRepositoryImpl(private val client: HttpClient) : CustomersReposit
             ErrorCodes.INVALID_CONTACT -> SaveError.MISSING_CONTACT_NAME
             ErrorCodes.INVALID_COORDINATES -> SaveError.INVALID_COORDINATES
             ErrorCodes.INVALID_TECHNICIAN -> SaveError.INVALID_TECHNICIAN
+            ErrorCodes.INVALID_DATE -> SaveError.INVALID_DATE
             ErrorCodes.TEXT_TOO_LONG -> SaveError.TEXT_TOO_LONG
             ErrorCodes.NOT_FOUND -> SaveError.NOT_FOUND
             else -> SaveError.UNEXPECTED
@@ -155,7 +159,7 @@ private fun CustomerDraft.toRequest() = CustomerRequest(
     dataProcessingConsent = dataProcessingConsent,
 )
 
-private fun InstallationDraft.toRequest(coordinates: Pair<Double, Double>?) = InstallationRequest(
+private fun InstallationDraft.toRequest(coordinates: Pair<Double, Double>?, lastMaintenanceOn: CalendarDate?) = InstallationRequest(
     name = name.trim(),
     address = address.toDto(),
     building = building.orNull(),
@@ -172,6 +176,7 @@ private fun InstallationDraft.toRequest(coordinates: Pair<Double, Double>?) = In
     usualTechnicianId = usualTechnicianId,
     status = status,
     technicalNotes = technicalNotes.orNull(),
+    lastMaintenanceOn = lastMaintenanceOn?.toIso(),
 )
 
 private fun CustomerResponse.toDomain() = Customer(
@@ -214,4 +219,6 @@ private fun InstallationResponse.toDomain() = Installation(
     status = status,
     technicalNotes = technicalNotes,
     audit = AuditInfo(Instant.parse(createdAt), createdBy.toDomain(), Instant.parse(updatedAt), updatedBy.toDomain()),
+    lastMaintenanceOn = lastMaintenanceOn?.let(CalendarDate::parseIso),
+    nextMaintenance = nextMaintenance?.toDomain(),
 )

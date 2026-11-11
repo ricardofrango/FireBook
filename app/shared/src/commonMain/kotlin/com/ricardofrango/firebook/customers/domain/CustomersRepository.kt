@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook.customers.domain
 
+import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.customers.CustomerStatus
 
@@ -15,7 +16,13 @@ interface CustomersRepository {
     suspend fun installation(id: String): LoadResult<Installation>
 
     /** Adds an installation to [customerId] when [id] is null, otherwise replaces installation [id]. */
-    suspend fun saveInstallation(customerId: String, id: String?, draft: InstallationDraft, coordinates: Pair<Double, Double>?): SaveResult<Installation>
+    suspend fun saveInstallation(
+        customerId: String,
+        id: String?,
+        draft: InstallationDraft,
+        coordinates: Pair<Double, Double>?,
+        lastMaintenanceOn: CalendarDate? = null,
+    ): SaveResult<Installation>
 
     suspend fun technicians(): LoadResult<List<Technician>>
 }

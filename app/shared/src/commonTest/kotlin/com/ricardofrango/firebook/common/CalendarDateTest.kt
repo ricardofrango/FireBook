@@ -46,3 +46,18 @@ class CalendarDateTest {
         assertEquals(CalendarDate(2026, 7, 16), CalendarDate.inPortugal(Instant.parse("2026-07-15T23:30:00Z")))
     }
 }
+
+class CalendarMonthTest {
+    @Test
+    fun parsesAddsAndCompares() {
+        val november = CalendarMonth(2026, 11)
+        assertEquals(november, CalendarMonth.parse("2026-11"))
+        assertEquals("2026-11", november.toString())
+        assertEquals(CalendarMonth(2027, 1), november.plus(2))
+        assertEquals(CalendarMonth(2025, 12), november.plus(-11))
+        assertEquals(14, CalendarMonth(2028, 1).monthsSince(november))
+        assertEquals(CalendarMonth(2026, 3), CalendarMonth.of(CalendarDate(2026, 3, 29)))
+        assertNull(CalendarMonth.parse("2026-13"))
+        assertNull(CalendarMonth.parse("novembro"))
+    }
+}

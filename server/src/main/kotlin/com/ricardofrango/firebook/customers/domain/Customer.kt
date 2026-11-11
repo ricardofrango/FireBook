@@ -4,6 +4,7 @@ import com.ricardofrango.firebook.customers.CustomerStatus
 import com.ricardofrango.firebook.customers.InstallationStatus
 import com.ricardofrango.firebook.customers.MaintenancePeriodicity
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /** A postal address; any part can be missing. */
@@ -60,6 +61,8 @@ data class Installation(
     val status: InstallationStatus,
     val technicalNotes: String?,
     val audit: AuditInfo,
+    /** Typed by the office until maintenance visits are recorded in the application (REQUIREMENTS section 5.1). */
+    val lastMaintenanceOn: LocalDate? = null,
 )
 
 /** A customer in the list, with how many installations it has. */

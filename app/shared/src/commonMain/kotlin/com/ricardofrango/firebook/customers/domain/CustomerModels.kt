@@ -3,7 +3,9 @@ package com.ricardofrango.firebook.customers.domain
 import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.customers.CustomerStatus
 import com.ricardofrango.firebook.customers.InstallationStatus
+import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.customers.MaintenancePeriodicity
+import com.ricardofrango.firebook.planning.domain.NextMaintenance
 import kotlin.time.Instant
 
 data class Address(
@@ -86,6 +88,9 @@ data class Installation(
     val status: InstallationStatus,
     val technicalNotes: String?,
     val audit: AuditInfo,
+    /** Typed by the office until maintenance visits are recorded in the application. */
+    val lastMaintenanceOn: CalendarDate? = null,
+    val nextMaintenance: NextMaintenance? = null,
 )
 
 /** Someone who can be an installation's usual technician. */
@@ -122,4 +127,6 @@ data class InstallationDraft(
     val usualTechnicianId: String? = null,
     val status: InstallationStatus = InstallationStatus.ACTIVE,
     val technicalNotes: String = "",
+    /** "14/03/2026", chosen in the calendar, or empty. */
+    val lastMaintenanceOn: String = "",
 )

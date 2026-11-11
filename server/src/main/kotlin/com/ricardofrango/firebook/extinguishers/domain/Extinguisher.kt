@@ -71,6 +71,9 @@ data class ExtinguisherEvent(
 interface ExtinguisherRepository {
     fun findById(id: UUID): Extinguisher?
 
+    /** Every active extinguisher, for the dashboard. */
+    fun findActive(): List<Extinguisher>
+
     /** Extinguishers now in [installationId], ordered by number. */
     fun findByInstallation(installationId: UUID): List<Extinguisher>
 

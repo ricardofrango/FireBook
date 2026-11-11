@@ -41,6 +41,9 @@ import com.ricardofrango.firebook.customers.domain.SearchCustomersUseCase
 import com.ricardofrango.firebook.customers.domain.SearchInstallationsUseCase
 import com.ricardofrango.firebook.customers.domain.UpdateCustomerUseCase
 import com.ricardofrango.firebook.customers.domain.UpdateInstallationUseCase
+import com.ricardofrango.firebook.extinguishers.domain.today
+import com.ricardofrango.firebook.planning.api.NextMaintenanceDto
+import com.ricardofrango.firebook.planning.domain.MaintenanceSchedule
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
@@ -49,6 +52,8 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.Clock
+import java.time.LocalDate
 import java.util.UUID
 
 /** Every profile can see customers and installations (REQUIREMENTS section 3). */
@@ -67,6 +72,9 @@ class CustomerUseCases(
     val updateInstallation: UpdateInstallationUseCase,
     val listTechnicians: ListTechniciansUseCase,
     val searchInstallations: SearchInstallationsUseCase,
+    /** For the next maintenance shown with an installation. */
+    val schedule: MaintenanceSchedule,
+    val clock: Clock,
 )
 
 /**
@@ -116,7 +124,7 @@ fun Route.customersRoutes(useCases: CustomerUseCases, users: UserRepository) {
             }
             get("/installations/{id}") {
                 val id = call.idParameter() ?: return@get call.respondNotFound()
-                val details = withContext(Dispatchers.IO) { useCases.getInstallation(id)?.toResponse(users) }
+                val details = withContext(Dispatchers.IO) { useCases.getInstallation(id)?.toResponse(users, useCases) }
                     ?: return@get call.respondNotFound()
                 call.respond(details)
             }
@@ -141,14 +149,14 @@ fun Route.customersRoutes(useCases: CustomerUseCases, users: UserRepository) {
             post("/customers/{id}/installations") {
                 val customerId = call.idParameter() ?: return@post call.respondNotFound()
                 val request = call.receive<InstallationRequest>()
-                val input = request.toInput() ?: return@post call.respondError(InputError.INVALID_TECHNICIAN)
+                val input = try { request.toInput() } catch (e: RequestError) { return@post call.respondError(e.error) }
                 val result = withContext(Dispatchers.IO) { useCases.createInstallation(call.actorId(), customerId, input) }
                 call.respondInstallation(result, useCases, users, HttpStatusCode.Created)
             }
             put("/installations/{id}") {
                 val id = call.idParameter() ?: return@put call.respondNotFound()
                 val request = call.receive<InstallationRequest>()
-                val input = request.toInput() ?: return@put call.respondError(InputError.INVALID_TECHNICIAN)
+                val input = try { request.toInput() } catch (e: RequestError) { return@put call.respondError(e.error) }
                 val result = withContext(Dispatchers.IO) { useCases.updateInstallation(call.actorId(), id, input) }
                 call.respondInstallation(result, useCases, users, HttpStatusCode.OK)
             }
@@ -184,7 +192,7 @@ private suspend fun ApplicationCall.respondInstallation(
 ) {
     when (result) {
         is SaveInstallationResult.Saved -> {
-            val details = withContext(Dispatchers.IO) { useCases.getInstallation(result.installation.id)?.toResponse(users) }
+            val details = withContext(Dispatchers.IO) { useCases.getInstallation(result.installation.id)?.toResponse(users, useCases) }
             if (details == null) respondNotFound() else respond(successStatus, details)
         }
         is SaveInstallationResult.Invalid -> respondError(result.error)
@@ -204,6 +212,7 @@ private suspend fun ApplicationCall.respondError(error: InputError) {
         InputError.INVALID_MONTH -> ErrorCodes.INVALID_MONTH to "The planned month must be 1 to 12"
         InputError.INVALID_TECHNICIAN -> ErrorCodes.INVALID_TECHNICIAN to "Choose an active technician"
         InputError.TEXT_TOO_LONG -> ErrorCodes.TEXT_TOO_LONG to "A field is too long"
+        InputError.INVALID_DATE -> ErrorCodes.INVALID_DATE to "The last maintenance must be a date, not in the future"
     }
     respond(HttpStatusCode.BadRequest, ErrorResponse(code, message))
 }
@@ -231,9 +240,17 @@ private fun CustomerRequest.toInput() = CustomerInput(
     dataProcessingConsent = dataProcessingConsent,
 )
 
-/** Null when the technician ID is not a UUID. */
-private fun InstallationRequest.toInput(): InstallationInput? {
-    val technicianId = usualTechnicianId?.takeIf { it.isNotBlank() }?.let { runCatching { UUID.fromString(it) }.getOrElse { return null } }
+/** A request value that cannot even be read, such as a technician ID that is not a UUID. */
+private class RequestError(val error: InputError) : Exception(error.name)
+
+/** @throws RequestError when the technician ID is not a UUID or the last maintenance is not a date. */
+private fun InstallationRequest.toInput(): InstallationInput {
+    val technicianId = usualTechnicianId?.takeIf { it.isNotBlank() }?.let {
+        runCatching { UUID.fromString(it) }.getOrElse { throw RequestError(InputError.INVALID_TECHNICIAN) }
+    }
+    val lastMaintenance = lastMaintenanceOn?.takeIf { it.isNotBlank() }?.let {
+        runCatching { LocalDate.parse(it) }.getOrElse { throw RequestError(InputError.INVALID_DATE) }
+    }
     return InstallationInput(
         name = name,
         address = address.toDomain(),
@@ -251,6 +268,7 @@ private fun InstallationRequest.toInput(): InstallationInput? {
         usualTechnicianId = technicianId,
         status = status,
         technicalNotes = technicalNotes,
+        lastMaintenanceOn = lastMaintenance,
     )
 }
 
@@ -285,7 +303,8 @@ private fun CustomerDetails.toResponse(users: UserRepository): CustomerResponse 
 private fun Installation.toSummary() =
     InstallationSummaryResponse(id.toString(), name, address.toDto(), periodicity, plannedMonth, status, building, block, floor, zone)
 
-private fun InstallationDetails.toResponse(users: UserRepository): InstallationResponse = with(installation) {
+private fun InstallationDetails.toResponse(users: UserRepository, useCases: CustomerUseCases): InstallationResponse = with(installation) {
+    val next = useCases.schedule.next(this, useCases.clock.today())
     InstallationResponse(
         id = id.toString(),
         customer = CustomerRefDto(customer.id.toString(), customer.number, customer.name, customer.status),
@@ -309,5 +328,7 @@ private fun InstallationDetails.toResponse(users: UserRepository): InstallationR
         createdBy = users.ref(audit.createdBy),
         updatedAt = audit.updatedAt.toString(),
         updatedBy = users.ref(audit.updatedBy),
+        lastMaintenanceOn = lastMaintenanceOn?.toString(),
+        nextMaintenance = NextMaintenanceDto(next.month?.toString(), next.status),
     )
 }

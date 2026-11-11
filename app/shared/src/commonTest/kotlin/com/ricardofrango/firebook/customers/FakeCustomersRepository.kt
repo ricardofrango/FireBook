@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook.customers
 
+import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.customers.domain.Address
@@ -60,8 +61,17 @@ class FakeCustomersRepository : CustomersRepository {
 
     override suspend fun installation(id: String) = installationResult
 
-    override suspend fun saveInstallation(customerId: String, id: String?, draft: InstallationDraft, coordinates: Pair<Double, Double>?): SaveResult<Installation> {
+    val savedLastMaintenance = mutableListOf<CalendarDate?>()
+
+    override suspend fun saveInstallation(
+        customerId: String,
+        id: String?,
+        draft: InstallationDraft,
+        coordinates: Pair<Double, Double>?,
+        lastMaintenanceOn: CalendarDate?,
+    ): SaveResult<Installation> {
         savedInstallations += Triple(id, draft, coordinates)
+        savedLastMaintenance += lastMaintenanceOn
         return saveInstallationResult ?: SaveResult.Saved(testInstallation(id ?: "new"))
     }
 

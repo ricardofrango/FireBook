@@ -74,3 +74,11 @@ object EnvironmentColors {
     val Stg = Color(0xFF8FD3CC)
     val OnStg = Color(0xFF00302B)
 }
+
+/** "A 30 dias" alert (see the alert legend): amber, in light and dark. */
+object WarningColors {
+    val Container = Color(0xFFFFE8A3)
+    val OnContainer = Color(0xFF3D2B00)
+    val DarkContainer = Color(0xFF5C4500)
+    val DarkOnContainer = Color(0xFFFFE8A3)
+}

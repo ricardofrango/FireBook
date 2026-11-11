@@ -23,10 +23,7 @@
     <string name="login_create_account">Criar conta</string>
 
     <string name="home_greeting">Olá, %1$s</string>
-    <string name="home_signed_in_as">Sessão iniciada como</string>
-    <string name="home_email">Email</string>
     <string name="home_logout">Terminar sessão</string>
-    <string name="home_error_load_user">Não foi possível carregar os seus dados.</string>
 
     <string name="nav_users">Utilizadores</string>
     <string name="users_title">Utilizadores</string>
@@ -412,4 +409,91 @@
     <string name="extinguisher_form_error_fields_one">Corrija o campo assinalado antes de guardar.</string>
     <string name="extinguisher_form_error_fields_other">Corrija os %1$d campos assinalados antes de guardar.</string>
     <string name="action_ok">OK</string>
+
+    <!-- Planning -->
+    <string name="nav_planning">Planeamento</string>
+    <string name="planning_title">Planeamento</string>
+    <string name="planning_this_month">Este mês</string>
+    <string name="planning_month_of_year">%1$s de %2$d</string>
+    <string name="planning_previous_month">Mês anterior</string>
+    <string name="planning_next_month">Mês seguinte</string>
+    <string name="planning_tab_month">Do mês (%1$d)</string>
+    <string name="planning_tab_overdue">Em atraso (%1$d)</string>
+    <string name="planning_tab_unscheduled">Por agendar (%1$d)</string>
+    <string name="planning_search_hint">Cliente ou instalação</string>
+    <string name="planning_count_one">%1$d instalação</string>
+    <string name="planning_count_other">%1$d instalações</string>
+    <string name="planning_filters">Filtros</string>
+    <string name="planning_filters_with_count">Filtros (%1$d)</string>
+    <string name="planning_filter_city">Cidade</string>
+    <string name="planning_filter_municipality">Município</string>
+    <string name="planning_filter_technician">Técnico</string>
+    <string name="planning_filter_all_cities">Todas</string>
+    <string name="planning_filter_all">Todos</string>
+    <string name="planning_no_technician">Sem técnico</string>
+    <string name="planning_clear_filters">Limpar filtros</string>
+    <string name="planning_clear">Limpar</string>
+    <string name="planning_apply">Aplicar</string>
+    <string name="planning_apply_count">Aplicar (%1$d)</string>
+    <string name="planning_export">Exportar</string>
+    <string name="planning_not_implemented">Ainda não implementado.</string>
+    <string name="planning_column_customer">Cliente · instalação</string>
+    <string name="planning_column_city">Cidade · município</string>
+    <string name="planning_column_month">Mês previsto</string>
+    <string name="planning_column_last">Última manutenção</string>
+    <string name="planning_column_technician">Técnico</string>
+    <string name="planning_column_extinguishers">Extintores</string>
+    <string name="planning_column_status">Estado</string>
+    <string name="planning_last_short">Última: %1$s</string>
+    <string name="planning_extinguishers_one">%1$d extintor</string>
+    <string name="planning_extinguishers_other">%1$d extintores</string>
+    <string name="planning_empty_month">Não há manutenções previstas para %1$s.</string>
+    <string name="planning_empty_overdue">Nenhuma manutenção em atraso.</string>
+    <string name="planning_empty_unscheduled">Todas as instalações têm manutenção prevista.</string>
+    <string name="planning_no_results">Nenhum resultado para os filtros.</string>
+    <string name="planning_no_results_hint">Experimente outros termos ou remova alguns filtros.</string>
+    <string name="planning_error_load">Não foi possível carregar o planeamento.</string>
+    <string name="maintenance_status_scheduled">Prevista</string>
+    <string name="maintenance_status_due">Este mês</string>
+    <string name="maintenance_status_overdue">Em atraso</string>
+    <string name="maintenance_status_overdue_months_one">Em atraso há %1$d mês</string>
+    <string name="maintenance_status_overdue_months_other">Em atraso há %1$d meses</string>
+    <string name="maintenance_status_unscheduled">Por agendar</string>
+    <string name="alert_before">A %1$d dias</string>
+    <string name="alert_month">Mês da manutenção</string>
+    <string name="alert_deadline">Prazo hoje</string>
+    <string name="alert_overdue">Em atraso</string>
+    <string name="installation_last_maintenance">Última manutenção</string>
+    <string name="installation_next_maintenance">Próxima manutenção</string>
+    <string name="installation_form_last_maintenance_hint">Enquanto não houver visitas na aplicação, indique a data da última manutenção feita.</string>
+    <string name="installation_form_error_last_maintenance">A data da última manutenção não pode ser futura.</string>
+    <!-- Dashboard -->
+    <string name="dashboard_due_this_month">Manutenções este mês</string>
+    <string name="dashboard_overdue">Em atraso</string>
+    <string name="dashboard_unscheduled">Por agendar</string>
+    <string name="dashboard_extinguishers_due">Extintores com prova ou carregamento a vencer</string>
+    <string name="dashboard_view_list">Ver lista</string>
+    <string name="dashboard_view_extinguishers">Ver extintores</string>
+    <string name="dashboard_alerts">Alertas</string>
+    <string name="dashboard_alerts_order">Mais urgentes primeiro</string>
+    <string name="dashboard_view_planning">Ver planeamento</string>
+    <string name="dashboard_no_alerts">Sem alertas neste momento.</string>
+    <string name="dashboard_no_alerts_hint">Os alertas aparecem %1$d dias antes do mês de cada manutenção.</string>
+    <string name="dashboard_mine">As minhas</string>
+    <string name="dashboard_all">Todas</string>
+    <string name="dashboard_error_load">Não foi possível carregar o painel.</string>
+    <!-- Account -->
+    <string name="account_menu">Conta</string>
+    <!-- Due extinguishers -->
+    <string name="due_extinguishers_title">Extintores a vencer</string>
+    <string name="due_extinguishers_tab_due_soon">A vencer (%1$d)</string>
+    <string name="due_extinguishers_tab_overdue">Vencidos (%1$d)</string>
+    <string name="due_extinguishers_subtitle_soon">%1$d a vencer · todas as instalações ativas</string>
+    <string name="due_extinguishers_subtitle_overdue">%1$d vencidos · todas as instalações ativas</string>
+    <string name="due_extinguishers_mine_hint">Só instalações atribuídas a si</string>
+    <string name="due_extinguishers_column_due">Vencimento</string>
+    <string name="due_extinguishers_column_alert">Alerta</string>
+    <string name="due_extinguishers_empty">Nenhum extintor a vencer.</string>
+    <string name="due_extinguishers_empty_overdue">Nenhum extintor vencido.</string>
+    <string name="due_extinguishers_empty_hint">Não há provas hidráulicas ou carregamentos a vencer nas instalações ativas.</string>
 </resources>

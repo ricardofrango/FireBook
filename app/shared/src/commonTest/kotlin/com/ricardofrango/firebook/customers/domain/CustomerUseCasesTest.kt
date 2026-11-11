@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 class CustomerUseCasesTest {
     private val repository = FakeCustomersRepository()
     private val saveCustomer = SaveCustomerUseCase(repository)
-    private val saveInstallation = SaveInstallationUseCase(repository)
+    private val saveInstallation = SaveInstallationUseCase(repository) { com.ricardofrango.firebook.common.CalendarDate(2026, 11, 10) }
     private val valid = CustomerDraft(number = "1042", name = "Silva", taxNumber = "123456789", billingAddress = Address(postalCode = "4000-001"))
 
     @Test
@@ -51,7 +51,16 @@ class CustomerUseCasesTest {
         assertEquals(SaveError.MISSING_NAME, failed(InstallationDraft(name = " ")))
         assertEquals(SaveError.INVALID_COORDINATES, failed(InstallationDraft(name = "A", coordinates = "41,2352 / 8,6204")))
         assertEquals(SaveError.INVALID_POSTAL_CODE, failed(InstallationDraft(name = "A", address = Address(postalCode = "abc"))))
+        assertEquals(SaveError.INVALID_DATE, failed(InstallationDraft(name = "A", lastMaintenanceOn = "11/11/2026")))
         assertTrue(repository.savedInstallations.isEmpty())
+    }
+
+    @Test
+    fun saveInstallation_sendsTheLastMaintenance() = runTest {
+        saveInstallation("c1", null, InstallationDraft(name = "A", lastMaintenanceOn = "10/11/2026"))
+        saveInstallation("c1", null, InstallationDraft(name = "A"))
+
+        assertEquals(listOf(com.ricardofrango.firebook.common.CalendarDate(2026, 11, 10), null), repository.savedLastMaintenance)
     }
 
     @Test

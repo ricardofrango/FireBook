@@ -191,6 +191,36 @@ See TECHNICAL.md, Extinguisher registry: `GET/POST /installations/{id}/extinguis
 
 ---
 
+## Maintenance Planning Flow
+
+### Overview
+The office and technicians see which installations are due for maintenance each month, which are overdue, and which have no plan yet, and the dashboard warns ahead of time (REQUIREMENTS sections 5.1 to 5.3).
+
+### Process Steps
+1. The office sets each installation's periodicity and planned month and, until visits are recorded in the application, the date of its last maintenance
+2. The next maintenance is worked out from those: the first planned month at least half a period after the last maintenance
+3. The dashboard shows this month's counts and the alerts: 60 and 30 days before the due month, during it, on its last day, and once overdue
+4. The monthly listing ("Planeamento") shows the installations due in a chosen month, those overdue, and those unscheduled, filtered by customer, city, municipality, or technician
+5. Technicians can restrict both to their installations (where they are the usual technician)
+
+### Business Rules
+- Only active installations of customers that are not inactive are planned; blocked customers stay planned and are flagged
+- An overdue installation is listed as overdue only, not projected into later months
+- The days before which alerts start are configurable
+- The rules are decision 25, to confirm with the client
+
+### API
+See TECHNICAL.md, Maintenance planning: `GET /planning`, `GET /planning/summary`, and `lastMaintenanceOn` / `nextMaintenance` on installations.
+
+### Affected Use Cases
+- Backend: ListPlanningUseCase, PlanningSummaryUseCase, ListDueExtinguishersUseCase, CreateInstallationUseCase, UpdateInstallationUseCase
+- Apps: GetPlanningUseCase, GetPlanningSummaryUseCase, GetDueExtinguishersUseCase, SaveInstallationUseCase
+
+### Storage/Database
+- Backend: `installations.last_maintenance_on` (migration V6)
+
+---
+
 ## Maintenance Visit Creation Flow
 
 ### Overview

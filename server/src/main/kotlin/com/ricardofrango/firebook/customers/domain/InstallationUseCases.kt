@@ -5,7 +5,9 @@ import com.ricardofrango.firebook.auth.domain.User
 import com.ricardofrango.firebook.auth.domain.UserRepository
 import com.ricardofrango.firebook.customers.InstallationStatus
 import com.ricardofrango.firebook.customers.MaintenancePeriodicity
+import com.ricardofrango.firebook.extinguishers.domain.today
 import java.time.Clock
+import java.time.LocalDate
 import java.util.UUID
 
 /** What the office types for an installation, before validation. */
@@ -26,6 +28,7 @@ data class InstallationInput(
     val usualTechnicianId: UUID?,
     val status: InstallationStatus,
     val technicalNotes: String?,
+    val lastMaintenanceOn: LocalDate? = null,
 )
 
 /** An installation and its customer, for the details screen. */
@@ -78,7 +81,7 @@ class CreateInstallationUseCase(
     operator fun invoke(actorId: UUID, customerId: UUID, input: InstallationInput): SaveInstallationResult {
         customers.findById(customerId) ?: return SaveInstallationResult.NotFound
         val fields = try {
-            input.validated(users)
+            input.validated(users, clock.today())
         } catch (e: InvalidInput) {
             return SaveInstallationResult.Invalid(e.error)
         }
@@ -99,7 +102,7 @@ class UpdateInstallationUseCase(
         val current = installations.findById(id) ?: return SaveInstallationResult.NotFound
         val fields = try {
             // The current usual technician stays valid even if they were deactivated since
-            input.validated(users, keepTechnician = current.usualTechnicianId)
+            input.validated(users, clock.today(), keepTechnician = current.usualTechnicianId)
         } catch (e: InvalidInput) {
             return SaveInstallationResult.Invalid(e.error)
         }
@@ -109,8 +112,10 @@ class UpdateInstallationUseCase(
     }
 }
 
-private fun InstallationInput.validated(users: UserRepository, keepTechnician: UUID? = null): InstallationInput {
+private fun InstallationInput.validated(users: UserRepository, today: LocalDate, keepTechnician: UUID? = null): InstallationInput {
     if ((latitude == null) != (longitude == null)) throw InvalidInput(InputError.INVALID_COORDINATES)
+    // A maintenance already done: not in the future
+    if (lastMaintenanceOn != null && lastMaintenanceOn.isAfter(today)) throw InvalidInput(InputError.INVALID_DATE)
     if (latitude != null && latitude !in -90.0..90.0) throw InvalidInput(InputError.INVALID_COORDINATES)
     if (longitude != null && longitude !in -180.0..180.0) throw InvalidInput(InputError.INVALID_COORDINATES)
     if (plannedMonth != null && plannedMonth !in 1..12) throw InvalidInput(InputError.INVALID_MONTH)
@@ -152,4 +157,5 @@ private fun InstallationInput.toInstallation(id: UUID, customerId: UUID, audit: 
     status = status,
     technicalNotes = technicalNotes,
     audit = audit,
+    lastMaintenanceOn = lastMaintenanceOn,
 )

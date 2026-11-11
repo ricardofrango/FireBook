@@ -43,6 +43,11 @@ import com.ricardofrango.firebook.presentation.common.ExtinguisherListRow
 import com.ricardofrango.firebook.presentation.common.ExtinguisherTableHeader
 import com.ricardofrango.firebook.presentation.common.ExtinguisherTableRow
 import com.ricardofrango.firebook.presentation.common.label
+import com.ricardofrango.firebook.presentation.common.MaintenanceStatusTag
+import com.ricardofrango.firebook.presentation.common.monthOfYear
+import com.ricardofrango.firebook.common.CalendarDate
+import com.ricardofrango.firebook.common.CalendarMonth
+import androidx.compose.foundation.layout.FlowRow
 import com.ricardofrango.firebook.presentation.common.monthName
 import com.ricardofrango.firebook.presentation.components.BackLink
 import com.ricardofrango.firebook.presentation.components.EditIconButton
@@ -76,6 +81,8 @@ import firebook.app.shared.generated.resources.extinguishers_section_count
 import firebook.app.shared.generated.resources.extinguishers_open_list
 import firebook.app.shared.generated.resources.extinguishers_view_all
 import firebook.app.shared.generated.resources.installation_none
+import firebook.app.shared.generated.resources.installation_last_maintenance
+import firebook.app.shared.generated.resources.installation_next_maintenance
 import firebook.app.shared.generated.resources.installation_open_map
 import firebook.app.shared.generated.resources.installation_periodicity
 import firebook.app.shared.generated.resources.installation_place
@@ -177,15 +184,16 @@ private fun ColumnScope.Details(installation: Installation, canEdit: Boolean, wi
             if (canEdit) EditIconButton(stringResource(Res.string.installation_edit), onEdit)
         }
         if (blocked) BlockedCustomerNotice()
+        // Maintenance first, on the left: it is what the installation details are mostly opened for
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                MaintenanceSection(installation)
+                NotesSection(installation)
+            }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 LocationSection(installation, place)
                 AccessSection(installation)
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 SiteContactSection(installation)
-                MaintenanceSection(installation)
-                NotesSection(installation)
             }
         }
     } else {
@@ -320,12 +328,24 @@ private fun SiteContactSection(installation: Installation) {
 @Composable
 private fun MaintenanceSection(installation: Installation) {
     DetailSection(stringResource(Res.string.installation_section_maintenance)) {
-        DetailRows(
-            stringResource(Res.string.installation_periodicity) to stringResource(installation.periodicity.label()),
-            stringResource(Res.string.installation_planned_month) to (installation.plannedMonth?.let { stringResource(monthName(it)).replaceFirstChar { c -> c.uppercase() } }
-                ?: stringResource(Res.string.installation_undefined)),
-            stringResource(Res.string.installation_usual_technician) to (installation.usualTechnician?.name ?: stringResource(Res.string.installation_none)),
+        DetailRow(stringResource(Res.string.installation_periodicity), stringResource(installation.periodicity.label()))
+        DetailRow(
+            stringResource(Res.string.installation_planned_month),
+            installation.plannedMonth?.let { stringResource(monthName(it)).replaceFirstChar { c -> c.uppercase() } } ?: stringResource(Res.string.installation_undefined),
         )
+        DetailRow(stringResource(Res.string.installation_last_maintenance), installation.lastMaintenanceOn?.format() ?: "—")
+        installation.nextMaintenance?.let { next ->
+            // The month and where it stands: "setembro de 2027" with "Prevista", "Em atraso há 2 meses"…
+            Column(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 10.dp)) {
+                Text(stringResource(Res.string.installation_next_maintenance), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    next.month?.let { Text(monthOfYear(it), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) }
+                    MaintenanceStatusTag(next, CalendarMonth.of(CalendarDate.today()))
+                }
+            }
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        DetailRow(stringResource(Res.string.installation_usual_technician), installation.usualTechnician?.name ?: stringResource(Res.string.installation_none), divider = false)
     }
 }
 

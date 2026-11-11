@@ -2,45 +2,73 @@ package com.ricardofrango.firebook.presentation.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ricardofrango.firebook.auth.Role
+import com.ricardofrango.firebook.auth.domain.AuthUser
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.GetCurrentUserUseCase
-import com.ricardofrango.firebook.auth.domain.LogoutUseCase
+import com.ricardofrango.firebook.common.LoadResult
+import com.ricardofrango.firebook.planning.domain.GetPlanningSummaryUseCase
+import com.ricardofrango.firebook.planning.domain.TechnicianChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Home screen logic. For now it shows who is signed in and allows logout; the menus of each
- * profile come with their features. When the session ends, the app returns to login (see AppViewModel).
+ * The home dashboard: this month's maintenance counts and the alerts (REQUIREMENTS sections 5.2 and 12.2). Loads the
+ * signed-in user first, which also gives the account menu its name after a restart. Technicians see their
+ * installations by default.
  */
 class HomeViewModel(
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
-    private val logoutUseCase: LogoutUseCase,
+    private val getPlanningSummaryUseCase: GetPlanningSummaryUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
+    private var user: AuthUser? = null
+    private var mine: Boolean? = null
+
     init {
-        loadUser()
+        load()
     }
 
-    fun loadUser() {
-        _uiState.value = HomeUiState.Loading
+    /** Loads again. With [quietly], the current numbers stay on screen meanwhile (for example when coming back). */
+    fun load(quietly: Boolean = false) {
+        val current = _uiState.value
+        _uiState.value = if (quietly && current is HomeUiState.Content) current.copy(refreshing = true) else HomeUiState.Loading
         viewModelScope.launch {
-            when (val result = getCurrentUserUseCase()) {
-                is CurrentUserResult.Success -> _uiState.value = HomeUiState.Content(result.user)
-                CurrentUserResult.NoConnection -> _uiState.value = HomeUiState.Error(HomeError.NO_CONNECTION)
-                CurrentUserResult.UnexpectedError -> _uiState.value = HomeUiState.Error(HomeError.UNEXPECTED)
+            val signedIn = user ?: when (val result = getCurrentUserUseCase()) {
+                is CurrentUserResult.Success -> result.user.also { user = it }
+                CurrentUserResult.NoConnection -> return@launch fail(HomeError.NO_CONNECTION)
+                CurrentUserResult.UnexpectedError -> return@launch fail(HomeError.UNEXPECTED)
                 // The app is already returning to login
-                CurrentUserResult.SignedOut -> Unit
+                CurrentUserResult.SignedOut -> return@launch
+            }
+            val technician = signedIn.role in TECHNICIAN_ROLES
+            val onlyMine = mine ?: technician
+            val choice = if (onlyMine) TechnicianChoice.Is(signedIn.id) else TechnicianChoice.Any
+            _uiState.value = when (val result = getPlanningSummaryUseCase(choice)) {
+                is LoadResult.Loaded -> HomeUiState.Content(signedIn, result.value, onlyMine, technician)
+                LoadResult.NoConnection -> HomeUiState.Error(HomeError.NO_CONNECTION)
+                LoadResult.NotFound, LoadResult.UnexpectedError -> HomeUiState.Error(HomeError.UNEXPECTED)
             }
         }
     }
 
-    fun logout() {
-        _uiState.value = HomeUiState.Loading
-        viewModelScope.launch { logoutUseCase() }
+    /** "As minhas" or "Todas", for technicians. */
+    fun onMineChanged(onlyMine: Boolean) {
+        if (mine == onlyMine) return
+        mine = onlyMine
+        load(quietly = true)
+    }
+
+    private fun fail(error: HomeError) {
+        _uiState.value = HomeUiState.Error(error)
+    }
+
+    private companion object {
+        val TECHNICIAN_ROLES = setOf(Role.COORDINATOR_TECHNICIAN, Role.MAINTENANCE_TECHNICIAN)
     }
 }

@@ -991,6 +991,7 @@ Maintenance technicians only read (REQUIREMENTS section 3.3); writes answer `403
 - Customer details: billing address, contacts (phone and email open the dialer and the email app), sending preferences, notes, installations, and who created and last changed it. Phones: one column; wide screens: two columns with the installations below;
 - Installation details: link to the customer, location with "Abrir no mapa" (Google Maps), access, site contact, maintenance (periodicity, planned month, usual technician), technical notes, and a placeholder for the extinguishers;
 - Forms (`FormSheet`): full screen on phones, a side panel over the page behind on wide screens. The typed values live in the ViewModel. The apps check the same rules as the server (shared `isValidPortugueseTaxNumber` and `isValidPostalCode` in `core`). Coordinates are one field, "41.2352, -8.6204". Making a customer inactive or blocked asks for confirmation. A new customer opens its details after saving;
+- Navigation sections ("Início", "Clientes", "Planeamento", "Utilizadores") always open on their first screen; a section does not keep the screens opened in it before. On the web each screen has its own address, the route's serial name ("#clientes", "#cliente/<id>", "#planeamento?view=month"), the browser's back button goes back a screen, and opening or reloading an address opens that screen (`BindBrowserNavigation`, on `bindToBrowserNavigation` of the navigation library, experimental). A form opened by its address without the screen behind it goes back instead (`rememberEntry`, `GoBack`). After a reload, the current screen is in the browser history twice;
 - Edit is a pencil at the top right (`EditIconButton`, Material guidelines): in the toolbar on phones (`DetailsTopBar` actions), at the right of the page header on wide screens. Actions on phones are floating buttons ("Novo cliente", "Novo extintor", "Mais ações"); screens without a tab bar (details, the extinguisher list) pad their whole layout by the system navigation bar inset (`WindowInsets.navigationBars`), so nothing sits under the Android navigation buttons;
 - Lists and details reload quietly when shown again (`RefreshOnReturn`), so changes made in a form or a status dialog appear when going back. It keeps whether the screen was already shown with `rememberSaveable`, because leaving a screen removes it from composition and `remember` would start over;
 - Dates are shown as dd/mm/yyyy in Portuguese time (`formatDate`, without a date library);
@@ -1034,6 +1035,36 @@ Registry changes answer `200` with the changed extinguisher, `404`, or `409 inva
 - "Mais ações" (bottom sheet on phones, menu on wide screens) offers what the status allows: active → remove, replace, transfer, scrap; removed → reactivate, transfer, scrap; replaced and scrapped → nothing. Remove asks an optional reason (bottom sheet on phones), scrap a required one, reactivate a confirmation; replace and transfer choose from a searchable list (full screen on phones, a dialog on wide screens). "Criar novo extintor" in replace opens the form, and the new extinguisher replaces the old one once saved (if that step fails, saving again only retries it);
 - Form (`FormSheet`): identification, characteristics ("Outro" asks for a description), dates, location (a new extinguisher starts with the installation's building, block, floor, and zone), and permanent notes. Numbers take a comma or a point; dates are only picked in a calendar that does not offer future days, never typed, and an "×" empties an optional date (`DateField`). The app checks every field like the server and shows all wrong fields at once;
 - Dates without a date library: `CalendarDate` (ISO and dd/mm/aaaa, day in Portugal), which `formatDate` now uses too.
+
+### Maintenance planning
+MVP-006, REQUIREMENTS sections 5.1 to 5.3 and 12.2. Server in `server/.../planning` (domain, data, routes); bodies and the status, alert, and view enums in `core`, `planning/`.
+
+**Data**: migration `V6__installation_last_maintenance.sql` adds `installations.last_maintenance_on`, typed by the office (`lastMaintenanceOn` in the installation request; not in the future, `400 invalid_date`) until maintenance visits are recorded in the application. Installation responses also carry `nextMaintenance` (`month` "2027-09" or null, and `status`).
+
+**Rules** (`MaintenanceSchedule`; decision 25, to confirm):
+- The plan of an installation is its planned month, then every periodicity (annual 12 months, semiannual 6, quarterly 3, monthly 1);
+- With a last maintenance and a planned month, the next is the first month of the plan at least half a period after the last one, so a maintenance done a little early or late does not move the plan (annual in September, done in August or November 2026 → September 2027). With a last maintenance and no planned month: its month plus the periodicity. With only a planned month: the first month of the plan from the current month. With neither: unscheduled;
+- Status: `due` (this month), `overdue` (its month has passed), `scheduled`, or `unscheduled`. An overdue installation is listed only as overdue, not in later months;
+- Alerts: `before` with the nearest configured number of days before the first day of the due month (`firebook.planning.alertDaysBefore`, default "60,30", environment variable `PLANNING_ALERT_DAYS_BEFORE`), `month` from that day, `deadline` on its last day, `overdue` after it;
+- Planned: active installations of customers that are not inactive; blocked customers stay planned, with their status in each entry. Dates are in Lisbon.
+
+**Endpoints** (every profile)
+
+| Endpoint | Result |
+|----------|--------|
+| `GET /planning?view=month\|overdue\|unscheduled&year=&month=&query=&city=&municipality=&technician=` | `200` the installations due in the month (default the current one; every periodicity after the next one too), those overdue (oldest first), or those unscheduled, each with customer, address, usual technician, last and next maintenance, alert, and active extinguishers. `query` matches customer name or number and installation name; `city` and `municipality` match exactly, ignoring case; `technician` is a user ID or `none`. With `counts` (how many each view has, same filters) and the `cities` and `municipalities` of the planned installations, for the filters. `400 invalid_request` for an unknown view, month, year, or technician |
+| `GET /planning/summary?technician=` | `200` the current month's counts (due, overdue, unscheduled, extinguishers with a hydraulic test or charge due soon or overdue) and the installations with an alert, most urgent first |
+| `GET /planning/extinguishers?view=due_soon\|overdue&technician=` | `200` "Extintores a vencer": active extinguishers of planned installations whose hydraulic test or charge is due soon (`due_soon`, default) or overdue (`overdue`: either one overdue, so none is in both), earliest first, with both counts |
+
+Not yet: exports (PDF, CSV, Excel), priority and equipment type filters, and the statuses that need maintenance visits.
+
+**Apps** (`app/shared`, packages `planning`, `presentation/home`, `planning`, `dueextinguishers`, `account`), from the Claude Design screens:
+- "Início" is the dashboard: this month's counts (each card opens its list), and the alerts, most urgent first, with the alert legend's tags ("A 60 dias", "A 30 dias" in amber, "Mês da manutenção", "Prazo hoje", "Em atraso"). Technicians (coordinators and maintenance technicians) see "As minhas" by default and can switch to "Todas";
+- "Planeamento" is a navigation section for every profile: month selector with "Este mês", "Do mês", "Em atraso", and "Por agendar" with their counts, search, and city, municipality, and technician filters (a bottom sheet on phones, inline on wide screens); rows open the installation. "Exportar" shows "Ainda não implementado." until exports exist;
+- "Extintores a vencer", from the dashboard: "A vencer" and "Vencidos", "As minhas" for technicians; rows open the extinguisher;
+- Installation details show the last and next maintenance with its tag; the form has "Última manutenção" as a calendar field (`DateField`), not in the future;
+- The account menu (initials, name, profile, "Alterar palavra-passe", "Terminar sessão") is in the home toolbar on phones and at the bottom of the rail on wide screens (`AccountButton`, `AccountViewModel`). The home screen still loads the signed-in user, which gives the menu its name after a restart;
+- Months without a date library: `CalendarMonth`.
 
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.

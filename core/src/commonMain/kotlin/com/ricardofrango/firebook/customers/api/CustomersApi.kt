@@ -4,6 +4,7 @@ import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.customers.CustomerStatus
 import com.ricardofrango.firebook.customers.InstallationStatus
 import com.ricardofrango.firebook.customers.MaintenancePeriodicity
+import com.ricardofrango.firebook.planning.api.NextMaintenanceDto
 import kotlinx.serialization.Serializable
 
 // Request and response bodies of the /customers, /installations, and /technicians endpoints, shared by the
@@ -145,6 +146,8 @@ data class InstallationRequest(
     val usualTechnicianId: String? = null,
     val status: InstallationStatus = InstallationStatus.ACTIVE,
     val technicalNotes: String? = null,
+    /** Date of the last maintenance done ("2026-03-14"), typed by the office until visits are in the application. */
+    val lastMaintenanceOn: String? = null,
 )
 
 /** The customer an installation belongs to. [status] shows when the customer is blocked (unpaid invoice). */
@@ -181,6 +184,9 @@ data class InstallationResponse(
     val createdBy: UserRefDto,
     val updatedAt: String,
     val updatedBy: UserRefDto,
+    val lastMaintenanceOn: String? = null,
+    /** When the next maintenance is due, from the last one, the planned month, and the periodicity. */
+    val nextMaintenance: NextMaintenanceDto? = null,
 )
 
 /** An active technician who can be an installation's usual technician (`GET /technicians`). */

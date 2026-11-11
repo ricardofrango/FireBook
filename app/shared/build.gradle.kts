@@ -20,15 +20,15 @@ kotlin {
         }
     }
     
+    // A library: the runnable web app is :app:webApp. Making this one executable too gave it its own dev server,
+    // which clashes with the web app's when running "jsBrowserDevelopmentRun" for every project.
     js {
         browser()
-        binaries.executable()
     }
     
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
         browser()
-        binaries.executable()
     }
     
     android {

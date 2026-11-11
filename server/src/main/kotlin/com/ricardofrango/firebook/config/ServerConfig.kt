@@ -13,6 +13,7 @@ data class ServerConfig(
     val auth: AuthConfig,
     val corsAllowedOrigins: List<String> = emptyList(),
     val maintenanceIntervals: MaintenanceIntervals = MaintenanceIntervals(),
+    val planning: PlanningConfig = PlanningConfig(),
 ) {
     companion object {
         /**
@@ -31,6 +32,7 @@ data class ServerConfig(
                 auth = AuthConfig.from(config),
                 corsAllowedOrigins = corsOrigins(config, environment),
                 maintenanceIntervals = MaintenanceIntervals.from(config),
+                planning = PlanningConfig.from(config),
             )
         }
 
@@ -76,6 +78,22 @@ data class MaintenanceIntervals(
                 chargeYears = int("firebook.extinguishers.chargeYears", 5),
                 dueWarningDays = int("firebook.extinguishers.dueWarningDays", 90),
             )
+        }
+    }
+}
+
+/**
+ * Maintenance alerts (REQUIREMENTS section 5.2): how many days before the first day of the due month to warn, besides
+ * the warnings on that day, on the last day of the month, and after it. Configurable, as section 5.2 asks.
+ */
+data class PlanningConfig(val alertDaysBefore: List<Int> = listOf(60, 30)) {
+    companion object {
+        fun from(config: ApplicationConfig): PlanningConfig {
+            val value = config.propertyOrNull("firebook.planning.alertDaysBefore")?.getString() ?: return PlanningConfig()
+            val days = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { day ->
+                day.toIntOrNull()?.takeIf { it > 0 } ?: error("firebook.planning.alertDaysBefore must be positive whole numbers, was '$value'")
+            }
+            return PlanningConfig(days.distinct().sortedDescending())
         }
     }
 }

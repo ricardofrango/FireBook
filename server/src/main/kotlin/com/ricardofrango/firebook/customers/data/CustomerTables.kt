@@ -3,6 +3,7 @@ package com.ricardofrango.firebook.customers.data
 import com.ricardofrango.firebook.auth.data.UsersTable
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.java.javaUUID
+import org.jetbrains.exposed.v1.javatime.date
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 // Exposed mappings of the tables created by V4__customers_and_installations.sql. Flyway migrations remain the
@@ -68,6 +69,7 @@ object InstallationsTable : Table("installations") {
     val usualTechnicianId = javaUUID("usual_technician_id").references(UsersTable.id).nullable()
     val status = text("status")
     val technicalNotes = text("technical_notes").nullable()
+    val lastMaintenanceOn = date("last_maintenance_on").nullable()
     val createdAt = timestampWithTimeZone("created_at")
     val createdBy = javaUUID("created_by").references(UsersTable.id)
     val updatedAt = timestampWithTimeZone("updated_at")
