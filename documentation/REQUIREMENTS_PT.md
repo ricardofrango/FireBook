@@ -157,6 +157,7 @@ Cada extintor deve conservar uma identidade permanente e histórico próprio.
 - Data de fabrico;
 - Data da última prova hidráulica;
 - Data do último carregamento;
+- Lote do pó químico, nos extintores de pó (o lote do último carregamento; muda quando o extintor é carregado);
 - Estado do extintor;
 - Pressão do extintor em bar, quando aplicável;
 - Tara, carga nominal e peso esperado, quando aplicável;
@@ -437,7 +438,7 @@ Por cada extintor, o PDF deve apresentar:
 6. Tipo de extintor;
 7. Capacidade em kg;
 8. Data da última prova hidráulica;
-9. Data do último carregamento;
+9. Data do último carregamento e lote do pó químico («Lote Pó Químico») nos extintores de pó;
 10. Estado do extintor;
 11. Pressão do extintor em bar;
 12. CV, MD, PQ, VM, TP, SU, IF, BA, ES, TC, CE e ME;
@@ -458,6 +459,14 @@ Por cada extintor, o PDF deve apresentar:
 - Seleção de oficina fixa ou móvel;
 - Morada da oficina fixa ou matrícula da oficina móvel;
 - Elementos legais obrigatórios configuráveis.
+
+### 8.4.1 Termo de responsabilidade
+
+O relatório da empresa (`Relatório Extintores tipo AL24`) começa com um termo de responsabilidade do técnico responsável da empresa, com capacidade técnica reconhecida pela ANEPC no âmbito da Portaria n.º 773/2009. Declara que foi concluída numa data, no edifício identificado, a manutenção dos equipamentos listados («Meios de 1ª Intervenção (Extintores)»), cumprindo as normas técnicas aplicáveis, o Decreto-Lei 220/2008 (republicado pela Lei n.º 123/2019) e a Portaria 1532/2008 (atualizada pela Portaria 135/2020), e que a lista de equipamentos faz parte dele. Mostra:
+
+- O edifício ou recinto, a sua morada, o cliente e o contribuinte do cliente;
+- O nome e o contribuinte do técnico responsável, e o nome, o NIF, a sede e o registo ANEPC da empresa (configuração, não escritos em cada relatório);
+- A data de conclusão, o local e a data da assinatura, e a assinatura do técnico responsável.
 
 ### 8.5 Numeração e imutabilidade
 
@@ -778,9 +787,9 @@ O MVP será aceite quando for possível:
 
 ## 21. Decisões pendentes antes do desenvolvimento
 
-1. Dados legais definitivos da Alarmes 24 - Proteção e Incêndios: NIF, morada e contactos;
-2. Número de registo ANEPC e dados exatos da certificação NP 4413;
-3. Logótipos autorizados e regras gráficas do novo cabeçalho;
+1. Dados legais definitivos da Alarmes 24 - Proteção e Incêndios. Decidido: Alarmes 24 - Proteção e Incêndios, Lda., NIF 519 150 112; sede na Quinta Dr. Beirão, Lote 14, Loja 2 R/C, 6000-140 Castelo Branco, telefone 272 240 960; filial na Rua Prof. Henrique Barros 26A, Loja 10, 2685-338 Prior Velho, telefone 217 279 561. O modelo do relatório da empresa indica o NIF 519159112, que falha o dígito de controlo; é usado o 519 150 112, das imagens do cabeçalho (a confirmar);
+2. Número de registo ANEPC e dados exatos da certificação NP 4413. Decidido: registo ANEPC 3452651 (Portaria n.º 773/2009); os relatórios seguem a NP 4413:2019;
+3. Logótipos autorizados e regras gráficas do novo cabeçalho. Decidido: o logótipo em escudo da empresa («Alarmes 24 - Proteção e Incêndios») e os seus cabeçalhos com o nome da empresa, NIF, registo ANEPC, sede, filial e telefones;
 4. Coluna `SE` do modelo de referência. Decidido: removida; a aplicação não a usa (secção 7.4);
 5. Regras oficiais de numeração do relatório e aplicação do ATCUD;
 6. Oficinas. Decidido: uma oficina fixa, Quinta Dr. Beirão, Lote 14, Loja R/C, 6000-140 Castelo Branco, e uma oficina móvel, a viatura com matrícula 70-LA-05. O técnico seleciona a oficina ao abrir a intervenção de manutenção (secção 7.1). As oficinas são configuração, para se poderem acrescentar outras;

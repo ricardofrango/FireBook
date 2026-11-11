@@ -157,6 +157,7 @@ Each extinguisher must maintain permanent identity and own history.
 - Manufacturing date;
 - Date of last hydraulic test;
 - Date of last charge;
+- Chemical powder batch, for powder extinguishers (the batch of the last charge; it changes when the extinguisher is charged);
 - Extinguisher status;
 - Extinguisher pressure in bar, when applicable;
 - Tare, nominal charge, and expected weight, when applicable;
@@ -437,7 +438,7 @@ For each extinguisher, the PDF must display:
 6. Extinguisher type;
 7. Capacity in kg;
 8. Date of last hydraulic test;
-9. Date of last charge;
+9. Date of last charge, and chemical powder batch ("Lote Pó Químico") for powder extinguishers;
 10. Extinguisher status;
 11. Extinguisher pressure in bar;
 12. CV, MD, PQ, VM, TP, SU, IF, BA, ES, TC, CE, and ME;
@@ -458,6 +459,14 @@ For each extinguisher, the PDF must display:
 - Selection of fixed or mobile workshop;
 - Fixed workshop address or mobile workshop license plate;
 - Configurable mandatory legal elements.
+
+### 8.4.1 Statement of responsibility
+
+The company's report (`Relatório Extintores tipo AL24`) starts with a statement of responsibility ("Termo de Responsabilidade") by the company's technical lead, recognised by ANEPC under Portaria 773/2009. It states that the maintenance of the listed equipment ("Meios de 1ª Intervenção (Extintores)") was completed on a date at the identified building, following the applicable technical rules, Decree-Law 220/2008 (republished by Law 123/2019) and Portaria 1532/2008 (updated by Portaria 135/2020), and that the equipment list is part of it. It shows:
+
+- Building or site, its address, the customer, and the customer's tax number;
+- The technical lead's name and tax number, and the company's name, tax number, head office, and ANEPC registration (configuration, not typed per report);
+- The completion date, the place and date of signature, and the technical lead's signature.
 
 ### 8.5 Numbering and immutability
 
@@ -778,9 +787,9 @@ The MVP will be accepted when it is possible to:
 
 ## 21. Pending decisions before development
 
-1. Final legal data of Alarmes 24 - Proteção e Incêndios: tax number, address, and contacts;
-2. ANEPC registration number and exact data of NP 4413 certification;
-3. Authorized logos and graphic rules of the new header;
+1. Final legal data of Alarmes 24 - Proteção e Incêndios. Decided: Alarmes 24 - Proteção e Incêndios, Lda., tax number (NIF) 519 150 112; head office Quinta Dr. Beirão, Lote 14, Loja 2 R/C, 6000-140 Castelo Branco, telephone 272 240 960; branch Rua Prof. Henrique Barros 26A, Loja 10, 2685-338 Prior Velho, telephone 217 279 561. The company's report template shows NIF 519159112, which fails the check digit; 519 150 112, from the header images, is used (to confirm);
+2. ANEPC registration number and exact data of NP 4413 certification. Decided: ANEPC registration 3452651 (Portaria 773/2009); reports follow NP 4413:2019;
+3. Authorized logos and graphic rules of the new header. Decided: the company's shield logo ("Alarmes 24 - Proteção e Incêndios") and its header banners with the company name, NIF, ANEPC registration, head office, branch, and telephones;
 4. Column `SE` of the reference template. Decided: removed; the application does not use it (section 7.4);
 5. Official rules for report numbering and ATCUD application;
 6. Workshops. Decided: one fixed workshop, Quinta Dr. Beirão, Lote 14, Loja R/C, 6000-140 Castelo Branco, and one mobile workshop, the vehicle with license plate 70-LA-05. The technician selects the workshop when opening a maintenance intervention (section 7.1). Workshops are configuration, so others can be added later;
