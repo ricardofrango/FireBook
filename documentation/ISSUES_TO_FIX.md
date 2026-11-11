@@ -106,7 +106,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: Server: migration V6 (`installations.last_maintenance_on`), `GET /planning`, `GET /planning/summary`, and the last and next maintenance on installations. The rules are decision 25 (REQUIREMENTS section 21), to confirm with the client. Also `GET /planning/extinguishers` for "Extintores a vencer". Apps: the dashboard with the account menu, "Planeamento" in the navigation, "Extintores a vencer", and last and next maintenance on installations. Exports (PDF, CSV, Excel; the button says it is not implemented yet) and the statuses that need maintenance visits (in progress, awaiting validation, completed, cancelled) come later. See TECHNICAL.md, Maintenance planning.
 
 ### [MVP-005] Extinguisher photos
-**Status**: In Review
+**Status**: In Review ([#16](https://github.com/ricardofrango/FireBook/pull/16))
 **Depends on**: MVP-003
 **Scope**: The equipment photo and the location photo of each extinguisher (REQUIREMENTS section 4.4). Administrators and coordinators add, replace, and delete them; everyone else views them. Replaced and deleted photos stay in the history. Images are kept in an S3-compatible bucket (a Railway bucket in stg and prod) and, for local runs, in `local-storage/` at the project root, ignored by git. Apps: the "Fotografias" section of the extinguisher details, taking or choosing a photo, and a full-screen viewer, on Android, iOS, and the web.
 **Done when**: The office can add and replace both photos on all three platforms, every profile can view them, and the storage, use cases, repository, routes, and ViewModels have tests.
