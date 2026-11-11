@@ -769,7 +769,8 @@ The MVP will be accepted when it is possible to:
 - Checklist and annual history;
 - Signatures;
 - Validation and PDF according to template;
-- Audit and archiving.
+- Audit and archiving;
+- Deployment of the stg and prod environments on Railway (backend, database, file bucket, and web app), with automatic pipelines.
 
 ### Phase 2 - Integrated operation
 

@@ -791,6 +791,9 @@ Use semantic versioning: `MAJOR.MINOR.PATCH`
 3. Deploy to staging
 4. Manual approval for production
 
+### Hosting (planned, FOUND-010)
+The stg and prod environments run on Railway: the backend service, a PostgreSQL database, a bucket for photos and files (S3-compatible, see File storage and photos), and the web app's static files. GitHub Actions deploys `develop` to stg and `main` to prod after a manual approval. Settings and secrets are Railway variables (see Environments for the list), never committed.
+
 ## Platform Foundations
 
 Requirements for these items are in REQUIREMENTS_EN.md section 23. The build order is in ISSUES_TO_FIX.md ("Development Order"). Items marked "(proposal)" are technical choices not yet confirmed.

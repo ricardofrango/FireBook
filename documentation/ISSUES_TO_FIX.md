@@ -125,6 +125,13 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Scope**: After a successful login, offer to save the email and password in the platform's password manager, and let the login screen fill them in from it, on Android, iOS, and the web (REQUIREMENTS section 23.1). Only after the server accepts the login, never after a failed one; the user can refuse; the app keeps only its tokens, never the password. See TECHNICAL.md, Authentication and sessions, Still open, for the approach per platform.
 **Done when**: On each platform, a successful login offers to save, a saved login can be used to fill in the form, a refused or failed login saves nothing, and the save and fill steps have unit tests where the platform allows.
 
+### [FOUND-010] Deployment on Railway (stg and prod)
+**Status**: Planned (before the first production release)
+**Depends on**: FOUND-001, FOUND-002, MVP-005
+**Scope**: Host the stg and prod environments on Railway, each with its own project or environment: the backend service (Ktor), a PostgreSQL database, a bucket for photos and files, and the web app's static files. GitHub Actions pipelines: tests on every pull request; `develop` deploys to stg; `main` deploys to prod after a manual approval. Secrets and settings live in Railway and GitHub, never in the repository.
+**Done when**: A merge to `develop` deploys stg and a merge to `main` deploys prod after approval; each deploy runs the migrations and passes `GET /health`; photos are stored in that environment's bucket; the Android and iOS stg and prod builds and the web app point to their backend.
+**Notes**: The backend reads its settings from environment variables (TECHNICAL.md, Environments): `FIREBOOK_ENV`, `PORT` (set by Railway), `DATABASE_URL` (JDBC form, `jdbc:postgresql://...`), `DATABASE_USER`, `DATABASE_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS` (the web app's HTTPS address), `BOOTSTRAP_ADMIN_EMAIL`/`_PASSWORD` for the first administrator, and `STORAGE_S3_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` from the bucket's credentials; the server refuses to start without them. Railway gives PostgreSQL a `postgresql://` URL, which has to be given in the JDBC form. The apps' stg and prod backend addresses are filled in once the services exist. App store publishing is not part of this item. TECH-004 (web refresh token in an HttpOnly cookie) should be done before the web app goes to prod.
+
 ---
 
 ## 🔴 Critical Issues

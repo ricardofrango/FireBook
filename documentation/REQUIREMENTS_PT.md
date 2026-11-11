@@ -769,7 +769,8 @@ O MVP será aceite quando for possível:
 - Checklist e histórico anual;
 - Assinaturas;
 - Validação e PDF segundo o modelo;
-- Auditoria e arquivo.
+- Auditoria e arquivo;
+- Publicação dos ambientes stg e prod no Railway (backend, base de dados, armazenamento de ficheiros e aplicação web), com pipelines automáticos.
 
 ### Fase 2 - Operação integrada
 
