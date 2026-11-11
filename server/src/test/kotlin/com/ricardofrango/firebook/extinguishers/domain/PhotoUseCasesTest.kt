@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.extinguishers.domain
 
 import com.ricardofrango.firebook.auth.domain.MutableClock
+import com.ricardofrango.firebook.extinguishers.ImageType
 import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.storage.FileStorage
 import com.ricardofrango.firebook.storage.StorageException

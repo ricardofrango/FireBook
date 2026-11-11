@@ -114,6 +114,7 @@ fun Application.module() {
             allowHeader(ApiHeaders.APP_SESSION_ID)
             allowMethod(HttpMethod.Post)
             allowMethod(HttpMethod.Put)
+            allowMethod(HttpMethod.Delete)
         }
     }
     install(StatusPages) {

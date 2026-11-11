@@ -1,6 +1,8 @@
 package com.ricardofrango.firebook.extinguishers.domain
 
+import com.ricardofrango.firebook.extinguishers.ImageType
 import com.ricardofrango.firebook.extinguishers.PhotoKind
+import com.ricardofrango.firebook.extinguishers.PhotoRules
 import com.ricardofrango.firebook.storage.FileStorage
 import com.ricardofrango.firebook.storage.StorageException
 import com.ricardofrango.firebook.storage.StoredFile
@@ -29,25 +31,6 @@ interface PhotoRepository {
 
     /** Makes the current photo of [kind] history. Returns false if there was none. */
     fun remove(extinguisherId: UUID, kind: PhotoKind, at: Instant, by: UUID): Boolean
-}
-
-/** Image formats accepted for photos, recognised by their first bytes rather than by what the client says. */
-enum class ImageType(val contentType: String, val extension: String) {
-    JPEG("image/jpeg", "jpg"),
-    PNG("image/png", "png"),
-    WEBP("image/webp", "webp");
-
-    companion object {
-        fun of(bytes: ByteArray): ImageType? = when {
-            bytes.startsWith(0xFF, 0xD8, 0xFF) -> JPEG
-            bytes.startsWith(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) -> PNG
-            // "RIFF", 4 bytes of size, "WEBP"
-            bytes.size >= 12 && bytes.startsWith(0x52, 0x49, 0x46, 0x46) && bytes.copyOfRange(8, 12).decodeToString() == "WEBP" -> WEBP
-            else -> null
-        }
-
-        private fun ByteArray.startsWith(vararg prefix: Int) = size >= prefix.size && prefix.indices.all { this[it] == prefix[it].toByte() }
-    }
 }
 
 sealed interface PhotoResult {
@@ -90,8 +73,7 @@ class UploadPhotoUseCase(
     }
 
     companion object {
-        /** 10 MB: a phone photo, without letting uploads fill the bucket. */
-        const val MAX_BYTES = 10 * 1024 * 1024
+        const val MAX_BYTES = PhotoRules.MAX_BYTES
     }
 }
 
