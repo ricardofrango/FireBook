@@ -37,6 +37,11 @@ import com.ricardofrango.firebook.database.createDataSource
 import com.ricardofrango.firebook.database.isReachable
 import com.ricardofrango.firebook.database.migrate
 import com.ricardofrango.firebook.extinguishers.data.PostgresExtinguisherRepository
+import com.ricardofrango.firebook.extinguishers.data.PostgresPhotoRepository
+import com.ricardofrango.firebook.extinguishers.domain.DeletePhotoUseCase
+import com.ricardofrango.firebook.extinguishers.domain.GetPhotoUseCase
+import com.ricardofrango.firebook.extinguishers.domain.UploadPhotoUseCase
+import com.ricardofrango.firebook.storage.FileStorage
 import com.ricardofrango.firebook.extinguishers.domain.ChangeExtinguisherStatusUseCase
 import com.ricardofrango.firebook.extinguishers.domain.CreateExtinguisherUseCase
 import com.ricardofrango.firebook.extinguishers.domain.DueDates
@@ -74,6 +79,7 @@ fun main(args: Array<String>) = EngineMain.main(args)
 fun Application.module() {
     val serverConfig = ServerConfig.from(environment.config)
     log.info("Starting FireBook server in ${serverConfig.environment.id} environment")
+    log.info("File storage: ${serverConfig.storage}")
 
     val dataSource = createDataSource(serverConfig.database)
     monitor.subscribe(ApplicationStopped) { dataSource.close() }
@@ -108,6 +114,7 @@ fun Application.module() {
             allowHeader(ApiHeaders.APP_SESSION_ID)
             allowMethod(HttpMethod.Post)
             allowMethod(HttpMethod.Put)
+            allowMethod(HttpMethod.Delete)
         }
     }
     install(StatusPages) {
@@ -165,6 +172,8 @@ fun Application.module() {
             users,
         )
         val extinguishers = PostgresExtinguisherRepository(database)
+        val photos = PostgresPhotoRepository(database)
+        val storage = FileStorage.from(serverConfig.storage)
         extinguishersRoutes(
             ExtinguisherUseCases(
                 list = ListExtinguishersUseCase(extinguishers, getInstallation),
@@ -175,6 +184,10 @@ fun Application.module() {
                 getInstallation = getInstallation,
                 dueDates = dueDates,
                 clock = clock,
+                photos = photos,
+                uploadPhoto = UploadPhotoUseCase(extinguishers, photos, storage, clock),
+                getPhoto = GetPhotoUseCase(photos, storage),
+                deletePhoto = DeletePhotoUseCase(photos, clock),
             ),
             users,
         )

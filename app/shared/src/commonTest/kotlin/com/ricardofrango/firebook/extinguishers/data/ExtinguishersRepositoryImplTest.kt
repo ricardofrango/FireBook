@@ -1,5 +1,14 @@
 package com.ricardofrango.firebook.extinguishers.data
 
+import kotlin.test.assertContentEquals
+import kotlin.time.Instant
+import com.ricardofrango.firebook.customers.domain.UserRef
+import com.ricardofrango.firebook.extinguishers.testJpeg
+import com.ricardofrango.firebook.extinguishers.domain.PhotoError
+import com.ricardofrango.firebook.extinguishers.domain.PhotoChangeResult
+import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherPhoto
+import com.ricardofrango.firebook.extinguishers.api.PhotoDto
+import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.auth.InMemoryTokenStorage
 import com.ricardofrango.firebook.auth.api.ErrorCodes
 import com.ricardofrango.firebook.auth.api.ErrorResponse
@@ -191,5 +200,42 @@ class ExtinguishersRepositoryImplTest {
 
         assertEquals("pad", requests.single().url.parameters["query"])
         assertEquals("Lisboa", options.single().address.city)
+    }
+
+    @Test
+    fun photos_loadUploadAndDelete() = runTest {
+        val withPhoto = response.copy(photos = listOf(PhotoDto(PhotoKind.EQUIPMENT, "p1", "image/jpeg", 7, "2026-09-14T10:00:00Z", ana)))
+        handler = { request ->
+            when (request.method) {
+                HttpMethod.Get -> respond(testJpeg, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/jpeg"))
+                HttpMethod.Put -> json(HttpStatusCode.OK, ApiJson.encodeToString(withPhoto))
+                else -> json(HttpStatusCode.OK, ApiJson.encodeToString(response))
+            }
+        }
+
+        assertContentEquals(testJpeg, assertIs<LoadResult.Loaded<ByteArray>>(repository().photo("e1", PhotoKind.EQUIPMENT)).value)
+        val uploaded = assertIs<PhotoChangeResult.Changed>(repository().uploadPhoto("e1", PhotoKind.EQUIPMENT, testJpeg) {}).extinguisher
+        assertEquals(listOf(ExtinguisherPhoto(PhotoKind.EQUIPMENT, "p1", Instant.parse("2026-09-14T10:00:00Z"), UserRef("u1", "Ana"))), uploaded.photos)
+        assertIs<PhotoChangeResult.Changed>(repository().deletePhoto("e1", PhotoKind.LOCATION))
+
+        assertEquals(
+            listOf("GET /extinguishers/e1/photos/equipment", "PUT /extinguishers/e1/photos/equipment", "DELETE /extinguishers/e1/photos/location"),
+            requests.map { "${it.method.value} ${it.url.encodedPath}" },
+        )
+        assertEquals("image/jpeg", requests[1].body.contentType?.toString())
+    }
+
+    @Test
+    fun photos_mapErrors() = runTest {
+        suspend fun uploadAnswering(status: HttpStatusCode, code: String): PhotoChangeResult {
+            handler = { error(status, code) }
+            return repository().uploadPhoto("e1", PhotoKind.EQUIPMENT, testJpeg) {}
+        }
+
+        assertEquals(PhotoChangeResult.Failed(PhotoError.UNSUPPORTED_TYPE), uploadAnswering(HttpStatusCode.UnsupportedMediaType, ErrorCodes.UNSUPPORTED_FILE_TYPE))
+        assertEquals(PhotoChangeResult.Failed(PhotoError.TOO_LARGE), uploadAnswering(HttpStatusCode.PayloadTooLarge, ErrorCodes.FILE_TOO_LARGE))
+        assertEquals(PhotoChangeResult.Failed(PhotoError.NO_CONNECTION), uploadAnswering(HttpStatusCode.ServiceUnavailable, ErrorCodes.STORAGE_UNAVAILABLE))
+        handler = { error(HttpStatusCode.NotFound, ErrorCodes.NOT_FOUND) }
+        assertEquals(LoadResult.NotFound, repository().photo("e1", PhotoKind.LOCATION))
     }
 }

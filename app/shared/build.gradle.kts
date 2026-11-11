@@ -58,6 +58,9 @@ kotlin {
             implementation(libs.compose.uiTooling)
             implementation(libs.koin.android)
             implementation(libs.ktor.clientOkhttp)
+            // The photo picker and camera (photos/PhotoPicker.android.kt)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.core.ktx)
         }
         commonMain.dependencies {
             api(project(":core"))

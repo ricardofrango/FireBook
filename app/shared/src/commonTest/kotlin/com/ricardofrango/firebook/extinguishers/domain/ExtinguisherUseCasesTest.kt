@@ -1,5 +1,8 @@
 package com.ricardofrango.firebook.extinguishers.domain
 
+import com.ricardofrango.firebook.extinguishers.testJpeg
+import com.ricardofrango.firebook.extinguishers.PhotoRules
+import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
@@ -98,5 +101,17 @@ class ExtinguisherUseCasesTest {
         assertEquals("9,8", formatDecimal(9.8))
         assertEquals("6", formatDecimal(6.0))
         assertEquals("15,25", formatDecimal(15.25))
+    }
+
+    @Test
+    fun uploadPhoto_checksTypeAndSize_beforeSending() = runTest {
+        val upload = UploadPhotoUseCase(repository)
+
+        assertEquals(PhotoChangeResult.Failed(PhotoError.UNSUPPORTED_TYPE), upload("e1", PhotoKind.EQUIPMENT, "GIF89a".encodeToByteArray()))
+        assertEquals(PhotoChangeResult.Failed(PhotoError.TOO_LARGE), upload("e1", PhotoKind.EQUIPMENT, testJpeg + ByteArray(PhotoRules.MAX_BYTES)))
+        assertTrue(repository.photoChanges.isEmpty())
+
+        assertIs<PhotoChangeResult.Changed>(upload("e1", PhotoKind.LOCATION, testJpeg))
+        assertEquals(listOf("upload e1 location ${testJpeg.size}"), repository.photoChanges)
     }
 }

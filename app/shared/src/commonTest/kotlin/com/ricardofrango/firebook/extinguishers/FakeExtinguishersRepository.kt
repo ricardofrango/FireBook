@@ -4,7 +4,10 @@ import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.customers.domain.Address
 import com.ricardofrango.firebook.customers.testAudit
+import com.ricardofrango.firebook.customers.domain.UserRef
 import com.ricardofrango.firebook.extinguishers.domain.Due
+import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherPhoto
+import com.ricardofrango.firebook.extinguishers.domain.PhotoChangeResult
 import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherFilter
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherRef
@@ -15,6 +18,7 @@ import com.ricardofrango.firebook.extinguishers.domain.ExtinguishersRepository
 import com.ricardofrango.firebook.extinguishers.domain.InstallationOption
 import com.ricardofrango.firebook.extinguishers.domain.InstallationRef
 import com.ricardofrango.firebook.extinguishers.domain.StatusChangeResult
+import kotlin.time.Instant
 
 val testInstallationRef = InstallationRef("i1", "Armazém A", "c1", "Armazéns Silva")
 
@@ -75,4 +79,28 @@ class FakeExtinguishersRepository : ExtinguishersRepository {
         installationSearches += query
         return installationsResult
     }
+
+    /** Images by kind; a kind missing here fails to load. */
+    val images = mutableMapOf<PhotoKind, ByteArray>()
+    var photoChangeResult: PhotoChangeResult? = null
+    val photoChanges = mutableListOf<String>()
+
+    override suspend fun photo(extinguisherId: String, kind: PhotoKind): LoadResult<ByteArray> =
+        images[kind]?.let { LoadResult.Loaded(it) } ?: LoadResult.NoConnection
+
+    override suspend fun uploadPhoto(extinguisherId: String, kind: PhotoKind, image: ByteArray, onProgress: (Float) -> Unit): PhotoChangeResult {
+        photoChanges += "upload $extinguisherId ${kind.id} ${image.size}"
+        onProgress(0.5f)
+        return photoChangeResult ?: PhotoChangeResult.Changed(testExtinguisher(id = extinguisherId).copy(photos = listOf(testPhoto(kind, "p-new"))))
+    }
+
+    override suspend fun deletePhoto(extinguisherId: String, kind: PhotoKind): PhotoChangeResult {
+        photoChanges += "delete $extinguisherId ${kind.id}"
+        return photoChangeResult ?: PhotoChangeResult.Changed(testExtinguisher(id = extinguisherId))
+    }
 }
+
+fun testPhoto(kind: PhotoKind, id: String) = ExtinguisherPhoto(kind, id, Instant.parse("2026-09-14T10:00:00Z"), UserRef("u1", "Ana Mendes"))
+
+/** The first bytes of a JPEG, which is all the checks look at. */
+val testJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3)

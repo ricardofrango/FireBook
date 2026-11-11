@@ -43,20 +43,23 @@ class ApplicationTest {
         application {
             module()
         }
-        val preflight: suspend (String) -> HttpResponse = { origin ->
+        val preflight: suspend (String, String) -> HttpResponse = { origin, method ->
             client.options("/auth/login") {
                 header(HttpHeaders.Origin, origin)
-                header(HttpHeaders.AccessControlRequestMethod, "POST")
+                header(HttpHeaders.AccessControlRequestMethod, method)
                 // The headers the web app sends
                 header(HttpHeaders.AccessControlRequestHeaders, "authorization, content-type, x-session-id")
             }
         }
 
-        val allowed = preflight("http://localhost:8081")
-        assertEquals(HttpStatusCode.OK, allowed.status)
-        assertEquals("http://localhost:8081", allowed.headers[HttpHeaders.AccessControlAllowOrigin])
+        // Every method the web app uses: photos are deleted with DELETE
+        for (method in listOf("GET", "POST", "PUT", "DELETE")) {
+            val allowed = preflight("http://localhost:8081", method)
+            assertEquals(HttpStatusCode.OK, allowed.status, method)
+            assertEquals("http://localhost:8081", allowed.headers[HttpHeaders.AccessControlAllowOrigin])
+        }
 
-        val refused = preflight("https://evil.example.com")
+        val refused = preflight("https://evil.example.com", "POST")
         assertEquals(HttpStatusCode.Forbidden, refused.status)
         assertNull(refused.headers[HttpHeaders.AccessControlAllowOrigin])
     }

@@ -19,12 +19,15 @@ import com.ricardofrango.firebook.database.migrate
 import com.ricardofrango.firebook.extinguishers.CapacityUnit
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
 import com.ricardofrango.firebook.extinguishers.ExtinguisherEventType
+import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
+import com.ricardofrango.firebook.extinguishers.domain.Photo
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherEvent
 import com.ricardofrango.firebook.extinguishers.domain.RegistryStatus
 import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 import java.time.Instant
 import java.time.LocalDate
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.util.UUID
 import kotlin.test.*
 
@@ -146,5 +149,29 @@ class PostgresExtinguisherRepositoryTest {
         assertEquals(listOf("Armazém A", "Padaria"), installations.searchActive("silva", 10).map { it.name })
         assertEquals(listOf("Armazém A"), installations.searchActive("silva", 1).map { it.name })
         assertTrue(installations.searchActive("%", 10).isEmpty())
+    }
+
+    @Test
+    fun photos_replaceAndRemove_keepTheHistory() {
+        val photos = PostgresPhotoRepository(database)
+        val extinguisher = extinguisher("07")
+        fun photo(kind: PhotoKind) = UUID.randomUUID().let { id ->
+            Photo(id, extinguisher.id, kind, "extinguishers/${extinguisher.id}/${kind.id}/$id.jpg", "image/jpeg", 1234, now, user.id)
+        }
+        val first = photo(PhotoKind.EQUIPMENT)
+        val second = photo(PhotoKind.EQUIPMENT)
+        val place = photo(PhotoKind.LOCATION)
+
+        photos.add(first, now, user.id)
+        photos.add(place, now, user.id)
+        photos.add(second, now.plusSeconds(60), user.id)
+        assertEquals(setOf(second, place), photos.current(extinguisher.id).toSet())
+
+        assertTrue(photos.remove(extinguisher.id, PhotoKind.LOCATION, now.plusSeconds(120), user.id))
+        assertFalse(photos.remove(extinguisher.id, PhotoKind.LOCATION, now.plusSeconds(120), user.id))
+        assertEquals(listOf(second), photos.current(extinguisher.id))
+        // Nothing is deleted: three rows, two of them history
+        val rows = org.jetbrains.exposed.v1.jdbc.transactions.transaction(database) { ExtinguisherPhotosTable.selectAll().count() }
+        assertEquals(3L, rows)
     }
 }

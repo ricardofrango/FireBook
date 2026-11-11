@@ -18,6 +18,7 @@ import com.ricardofrango.firebook.extinguishers.DueStatus
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
 import com.ricardofrango.firebook.extinguishers.ExtinguisherEventType
 import com.ricardofrango.firebook.extinguishers.ExtinguisherStatus
+import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherResponse
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherSummaryResponse
@@ -253,6 +254,51 @@ class ExtinguishersRoutesTest {
         val coordinator = client.userToken(admin, Role.COORDINATOR_TECHNICIAN)
         assertEquals(HttpStatusCode.Created, client.create(coordinator, warehouse, extinguisherRequest(number = "1", serialNumber = null)).status)
         assertEquals(HttpStatusCode.Unauthorized, client.get("/extinguishers/${extinguisher.id}").status)
+    }
+
+    @Test
+    fun photos_uploadViewReplaceAndDelete() = extinguishersTest { client ->
+        val admin = client.token()
+        val (warehouse, _) = client.installations(admin)
+        val extinguisher = client.create(admin, warehouse).body<ExtinguisherResponse>()
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3)
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 9)
+        suspend fun upload(token: String, bytes: ByteArray, kind: String = "equipment") = client.put("/extinguishers/${extinguisher.id}/photos/$kind") {
+            bearerAuth(token)
+            contentType(ContentType.Image.JPEG)
+            setBody(bytes)
+        }
+
+        val uploaded = upload(admin, jpeg)
+        assertEquals(HttpStatusCode.OK, uploaded.status)
+        val photo = uploaded.body<ExtinguisherResponse>().photos.single()
+        assertEquals(PhotoKind.EQUIPMENT, photo.kind)
+        assertEquals("image/jpeg", photo.contentType)
+        assertEquals("Administrator", photo.uploadedBy.name)
+
+        val image = client.get("/extinguishers/${extinguisher.id}/photos/equipment") { bearerAuth(admin) }
+        assertEquals(ContentType.Image.JPEG, image.contentType()?.withoutParameters())
+        assertContentEquals(jpeg, image.body<ByteArray>())
+        assertEquals("\"${photo.id}\"", image.headers[HttpHeaders.ETag])
+        assertTrue(image.headers[HttpHeaders.CacheControl].orEmpty().startsWith("private"))
+
+        // The client's Content-Type does not matter: the bytes are a PNG
+        val replaced = upload(admin, png).body<ExtinguisherResponse>().photos.single()
+        assertEquals("image/png", replaced.contentType)
+        assertNotEquals(photo.id, replaced.id)
+
+        assertEquals(HttpStatusCode.UnsupportedMediaType, upload(admin, "%PDF-1.7".encodeToByteArray()).status)
+        assertEquals(ErrorCodes.FILE_TOO_LARGE, upload(admin, jpeg + ByteArray(10 * 1024 * 1024)).errorCode())
+        assertEquals(HttpStatusCode.NotFound, upload(admin, jpeg, kind = "roof").status)
+
+        val technician = client.userToken(admin, Role.MAINTENANCE_TECHNICIAN)
+        assertEquals(HttpStatusCode.Forbidden, upload(technician, jpeg).status)
+        assertEquals(HttpStatusCode.OK, client.get("/extinguishers/${extinguisher.id}/photos/equipment") { bearerAuth(technician) }.status)
+
+        val deleted = client.delete("/extinguishers/${extinguisher.id}/photos/equipment") { bearerAuth(admin) }
+        assertTrue(deleted.body<ExtinguisherResponse>().photos.isEmpty())
+        assertEquals(HttpStatusCode.NotFound, client.get("/extinguishers/${extinguisher.id}/photos/equipment") { bearerAuth(admin) }.status)
+        assertEquals(HttpStatusCode.NotFound, client.delete("/extinguishers/${extinguisher.id}/photos/equipment") { bearerAuth(admin) }.status)
     }
 
     private companion object {

@@ -107,6 +107,18 @@ object FireBookIcons {
     /** Arrow into a tray, for "Exportar". */
     val Download: ImageVector = icon("Download", stroke = "M12 4v11M7 10l5 5 5-5M5 20h14")
 
+    /** Camera, for photos and "Tirar foto". */
+    val Camera: ImageVector = icon("Camera", stroke = "M4 7h3l2-3h6l2 3h3v12H4zM8.5 13a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0")
+
+    /** A picture, for "Escolher da galeria". */
+    val Image: ImageVector = icon("Image", stroke = "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01")
+
+    /** A crossed-out picture, for "Sem foto" and a photo that did not load. */
+    val ImageOff: ImageVector = icon("ImageOff", stroke = "M3 3l18 18M21 16V5H8M3 7v12h14M3 16l5-5 3 3")
+
+    /** Circular arrow, for "Tentar novamente". */
+    val Retry: ImageVector = icon("Retry", stroke = "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7")
+
     val ChevronLeft: ImageVector = icon("ChevronLeft", stroke = "M15 6l-6 6 6 6")
 
     val Logout: ImageVector = icon("Logout", stroke = "M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4")

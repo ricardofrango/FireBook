@@ -1,5 +1,17 @@
 package com.ricardofrango.firebook.presentation
 
+import kotlin.test.assertFalse
+import kotlin.test.assertContentEquals
+import com.ricardofrango.firebook.presentation.extinguisher.PhotoViewer
+import com.ricardofrango.firebook.presentation.extinguisher.PhotoSlot
+import com.ricardofrango.firebook.extinguishers.testPhoto
+import com.ricardofrango.firebook.extinguishers.testJpeg
+import com.ricardofrango.firebook.extinguishers.domain.PhotoError
+import com.ricardofrango.firebook.extinguishers.domain.PhotoChangeResult
+import com.ricardofrango.firebook.extinguishers.domain.UploadPhotoUseCase
+import com.ricardofrango.firebook.extinguishers.domain.GetPhotoUseCase
+import com.ricardofrango.firebook.extinguishers.domain.DeletePhotoUseCase
+import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.customers.FakeCustomersRepository
 import com.ricardofrango.firebook.customers.domain.GetInstallationUseCase
@@ -53,6 +65,7 @@ class ExtinguishersViewModelsTest : ViewModelTest() {
 
     private fun details() = ExtinguisherDetailsViewModel(
         "e1", GetExtinguisherUseCase(repository), ListExtinguishersUseCase(repository), SearchInstallationsUseCase(repository), ChangeExtinguisherStatusUseCase(repository),
+        GetPhotoUseCase(repository), UploadPhotoUseCase(repository), DeletePhotoUseCase(repository),
     )
 
     private fun form(editing: com.ricardofrango.firebook.extinguishers.domain.Extinguisher? = null, replacesId: String? = null) = ExtinguisherFormViewModel(
@@ -100,6 +113,103 @@ class ExtinguishersViewModelsTest : ViewModelTest() {
     }
 
     // Details
+
+    @Test
+    fun details_photos_loadTheirImages_andShowWhatIsMissing() = runTest(dispatcher) {
+        repository.extinguisherResult = LoadResult.Loaded(testExtinguisher().copy(photos = listOf(testPhoto(PhotoKind.EQUIPMENT, "p1"), testPhoto(PhotoKind.LOCATION, "p2"))))
+        repository.images[PhotoKind.EQUIPMENT] = testJpeg
+        val viewModel = details()
+        testScheduler.advanceUntilIdle()
+
+        val equipment = assertIs<PhotoSlot.Shown>(viewModel.photos.value[PhotoKind.EQUIPMENT])
+        assertEquals("p1", equipment.photo.id)
+        assertEquals(PhotoSlot.LoadFailed(testPhoto(PhotoKind.LOCATION, "p2")), viewModel.photos.value[PhotoKind.LOCATION])
+
+        repository.images[PhotoKind.LOCATION] = testJpeg
+        viewModel.retryPhoto(PhotoKind.LOCATION)
+        testScheduler.advanceUntilIdle()
+        assertIs<PhotoSlot.Shown>(viewModel.photos.value[PhotoKind.LOCATION])
+
+        // Refreshing does not download photos already shown; a deleted one empties its slot
+        repository.images.clear()
+        repository.extinguisherResult = LoadResult.Loaded(testExtinguisher().copy(photos = listOf(testPhoto(PhotoKind.EQUIPMENT, "p1"))))
+        viewModel.refresh(quietly = true)
+        testScheduler.advanceUntilIdle()
+        assertIs<PhotoSlot.Shown>(viewModel.photos.value[PhotoKind.EQUIPMENT])
+        assertEquals(PhotoSlot.Empty, viewModel.photos.value[PhotoKind.LOCATION])
+    }
+
+    @Test
+    fun details_uploadPhoto_showsProgress_thenThePhoto() = runTest(dispatcher) {
+        val viewModel = details()
+        testScheduler.advanceUntilIdle()
+        assertEquals(PhotoSlot.Empty, viewModel.photos.value[PhotoKind.EQUIPMENT])
+
+        viewModel.uploadPhoto(PhotoKind.EQUIPMENT, testJpeg)
+        assertEquals(PhotoSlot.Uploading(0f), viewModel.photos.value[PhotoKind.EQUIPMENT])
+        testScheduler.advanceUntilIdle()
+
+        // Shown from the bytes just sent, without downloading them
+        val shown = assertIs<PhotoSlot.Shown>(viewModel.photos.value[PhotoKind.EQUIPMENT])
+        assertEquals("p-new", shown.photo.id)
+        assertContentEquals(testJpeg, shown.image)
+        assertEquals("p-new", assertIs<ExtinguisherDetailsUiState.Content>(viewModel.uiState.value).extinguisher.photos.single().id)
+    }
+
+    @Test
+    fun details_uploadPhoto_failures_retryOrChooseAnother() = runTest(dispatcher) {
+        val viewModel = details()
+        testScheduler.advanceUntilIdle()
+
+        repository.photoChangeResult = PhotoChangeResult.Failed(PhotoError.NO_CONNECTION)
+        viewModel.uploadPhoto(PhotoKind.LOCATION, testJpeg)
+        testScheduler.advanceUntilIdle()
+        val failed = assertIs<PhotoSlot.UploadFailed>(viewModel.photos.value[PhotoKind.LOCATION])
+        assertTrue(failed.canRetry)
+
+        repository.photoChangeResult = null
+        viewModel.retryPhoto(PhotoKind.LOCATION)
+        testScheduler.advanceUntilIdle()
+        assertIs<PhotoSlot.Shown>(viewModel.photos.value[PhotoKind.LOCATION])
+        assertEquals(2, repository.photoChanges.size)
+
+        // A wrong file is refused before sending, and has to be replaced by another
+        viewModel.uploadPhoto(PhotoKind.EQUIPMENT, "%PDF".encodeToByteArray())
+        testScheduler.advanceUntilIdle()
+        val refused = assertIs<PhotoSlot.UploadFailed>(viewModel.photos.value[PhotoKind.EQUIPMENT])
+        assertEquals(PhotoError.UNSUPPORTED_TYPE, refused.error)
+        assertFalse(refused.canRetry)
+        assertEquals(2, repository.photoChanges.size)
+
+        viewModel.onPhotoUnreadable(PhotoKind.EQUIPMENT)
+        assertFalse(assertIs<PhotoSlot.UploadFailed>(viewModel.photos.value[PhotoKind.EQUIPMENT]).canRetry)
+    }
+
+    @Test
+    fun details_deletePhoto_asksFirst_thenEmptiesTheSlot() = runTest(dispatcher) {
+        repository.extinguisherResult = LoadResult.Loaded(testExtinguisher().copy(photos = listOf(testPhoto(PhotoKind.EQUIPMENT, "p1"))))
+        repository.images[PhotoKind.EQUIPMENT] = testJpeg
+        val viewModel = details()
+        testScheduler.advanceUntilIdle()
+
+        viewModel.openPhoto(PhotoKind.LOCATION)
+        assertNull(viewModel.viewer.value)
+        viewModel.openPhoto(PhotoKind.EQUIPMENT)
+        viewModel.askDeletePhoto()
+        assertEquals(PhotoViewer(PhotoKind.EQUIPMENT, confirmingDelete = true), viewModel.viewer.value)
+
+        repository.photoChangeResult = PhotoChangeResult.Failed(PhotoError.NO_CONNECTION)
+        viewModel.deletePhoto()
+        testScheduler.advanceUntilIdle()
+        assertEquals(PhotoViewer(PhotoKind.EQUIPMENT, confirmingDelete = true, deleteError = PhotoError.NO_CONNECTION), viewModel.viewer.value)
+
+        repository.photoChangeResult = null
+        viewModel.deletePhoto()
+        testScheduler.advanceUntilIdle()
+        assertNull(viewModel.viewer.value)
+        assertEquals(PhotoSlot.Empty, viewModel.photos.value[PhotoKind.EQUIPMENT])
+        assertEquals(listOf("delete e1 equipment", "delete e1 equipment"), repository.photoChanges)
+    }
 
     @Test
     fun details_remove_closesTheDialogAndShowsTheNewStatus() = runTest(dispatcher) {

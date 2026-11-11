@@ -1,6 +1,9 @@
 package com.ricardofrango.firebook.presentation.extinguisher
 
+import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
+import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherPhoto
+import com.ricardofrango.firebook.extinguishers.domain.PhotoError
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherSummary
 import com.ricardofrango.firebook.extinguishers.domain.InstallationOption
 import com.ricardofrango.firebook.extinguishers.domain.StatusChangeError
@@ -56,3 +59,33 @@ sealed interface StatusDialog {
         override val error: StatusChangeError? = null,
     ) : StatusDialog
 }
+
+/** What a photo slot of "Fotografias" shows. */
+sealed interface PhotoSlot {
+    /** No photo: "Adicionar foto" for managers, "Sem foto" for everyone else. */
+    data object Empty : PhotoSlot
+
+    data class Loading(val photo: ExtinguisherPhoto) : PhotoSlot
+
+    class Shown(val photo: ExtinguisherPhoto, val image: ByteArray) : PhotoSlot
+
+    /** The image could not be loaded: "Tentar novamente". */
+    data class LoadFailed(val photo: ExtinguisherPhoto) : PhotoSlot
+
+    /** A photo being sent; [progress] from 0 to 1. */
+    data class Uploading(val progress: Float) : PhotoSlot
+
+    /** Sending failed. [image] is kept to send it again when the error is the connection's. */
+    class UploadFailed(val error: PhotoError, val image: ByteArray?) : PhotoSlot {
+        /** Whether "Tentar novamente" sends the same image again; otherwise another photo must be chosen. */
+        val canRetry: Boolean get() = image != null && (error == PhotoError.NO_CONNECTION || error == PhotoError.UNEXPECTED)
+    }
+}
+
+/** A photo opened full screen. [confirmingDelete] while "Eliminar" asks for confirmation; [deleteError] when it failed. */
+data class PhotoViewer(
+    val kind: PhotoKind,
+    val confirmingDelete: Boolean = false,
+    val deleting: Boolean = false,
+    val deleteError: PhotoError? = null,
+)

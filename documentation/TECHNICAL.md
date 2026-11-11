@@ -1066,6 +1066,30 @@ Not yet: exports (PDF, CSV, Excel), priority and equipment type filters, and the
 - The account menu (initials, name, profile, "Alterar palavra-passe", "Terminar sessão") is in the home toolbar on phones and at the bottom of the rail on wide screens (`AccountButton`, `AccountViewModel`). The home screen still loads the signed-in user, which gives the menu its name after a restart;
 - Months without a date library: `CalendarMonth`.
 
+### File storage and photos
+MVP-005, REQUIREMENTS section 4.4. Storage in `server/.../storage`; photos in `server/.../extinguishers` (domain `Photos.kt`, data `PostgresPhotoRepository`, routes); `PhotoKind` and `PhotoDto` in `core`.
+
+**Storage** (`FileStorage`): `put`, `get`, and `delete` by key, such as `extinguishers/<id>/equipment/<photo id>.jpg`. Two implementations, chosen by `STORAGE_TYPE`:
+- `s3` (default; required outside dev): `S3FileStorage`, the AWS SDK with the URL connection client, for any S3-compatible bucket. Railway buckets: set `STORAGE_S3_ENDPOINT`, `STORAGE_S3_BUCKET`, `STORAGE_S3_ACCESS_KEY_ID`, and `STORAGE_S3_SECRET_ACCESS_KEY` from the bucket's credentials (`STORAGE_S3_REGION` defaults to `auto`, `STORAGE_S3_PATH_STYLE` to `true`). The server fails at startup if one is missing, and the startup log names the bucket but never the keys;
+- `local`: `LocalFileStorage`, a folder (`STORAGE_LOCAL_DIR`), with each file's type in `<file>.type`. `./gradlew :server:run` uses `local-storage/` at the project root, which git ignores. Refused outside dev, because a redeploy would lose the files.
+
+The bucket stays private: images go through the server, to signed-in users only. Tests run the S3 storage against Adobe's S3Mock in a container, and the routes against a temporary folder.
+
+**Photos** (migration `V7__extinguisher_photos.sql`): `extinguisher_photos`, one row per uploaded image, never deleted. A unique index allows one current photo per extinguisher and kind (`equipment`, `location`); replacing or deleting one sets `removed_at` and `removed_by` and keeps its image, so the history stays.
+
+**Routes**:
+- `GET /extinguishers/{id}/photos/{kind}`: the image, every profile. It never changes (a replacement has a new ID), so it is sent with `Cache-Control: private, max-age=31536000, immutable` and the photo ID as `ETag`;
+- `PUT /extinguishers/{id}/photos/{kind}` with the image as the body, and `DELETE`: administrators and coordinators; both return the extinguisher. The type comes from the image's first bytes, not the request: JPEG, PNG, or WebP (`415 unsupported_file_type`), up to 10 MB (`413 file_too_large`, checked while reading). A storage failure is `503 storage_unavailable`; if saving the row fails after the upload, the image is removed again;
+- Extinguisher responses list the current `photos` (kind, ID, type, size, when and by whom).
+
+**Apps** (`app/shared`, `presentation/extinguisher/Photos.kt` and `photos/`), from the Claude Design screens:
+- "Fotografias" in the extinguisher details: the two slots side by side (at most 720 dp wide on wide screens), each with its thumbnail, date, and author; "Adicionar foto" for administrators and coordinators, "Sem foto" for everyone else; upload progress; errors with "Tentar novamente" (connection) or "Escolher outra foto" (wrong type or size); a thumbnail that did not load, with "Tentar novamente";
+- The viewer: full screen on phones, a large dialog on wide screens, always dark, with "Substituir" and "Eliminar" (which asks first: "Fica guardada no histórico.");
+- `ExtinguisherDetailsViewModel` keeps a `PhotoSlot` per kind and the open `PhotoViewer`. Images are downloaded with the signed-in client (`GetPhotoUseCase`) and decoded with Compose's `decodeToImageBitmap`, without an image library; an upload shows the bytes it sent instead of downloading them again;
+- `rememberPhotoPicker` (expect/actual): Android uses the system photo picker and the camera app (a FileProvider, `<applicationId>.photos`, in the Android app's manifest); iOS uses `UIImagePickerController` (`NSCameraUsageDescription` in `Info.plist`); the web uses a file input. Android and iOS send a JPEG (quality 85) of at most 2048 pixels with the rotation applied, which also converts HEIC; the web sends the file as it is.
+
+**CORS** allows `GET`, `POST`, `PUT`, and `DELETE`. On the web Ktor reports a failed fetch as a `kotlin.Error`, so `sendOrNull` and `bodyOrNull` catch every `Throwable` (except cancellation) and report it as no connection.
+
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.
 

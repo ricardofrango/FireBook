@@ -4,6 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.extinguishers.ExtinguisherStatus
+import com.ricardofrango.firebook.extinguishers.PhotoKind
+import com.ricardofrango.firebook.extinguishers.domain.DeletePhotoUseCase
+import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherPhoto
+import com.ricardofrango.firebook.extinguishers.domain.GetPhotoUseCase
+import com.ricardofrango.firebook.extinguishers.domain.PhotoChangeResult
+import com.ricardofrango.firebook.extinguishers.domain.PhotoError
+import com.ricardofrango.firebook.extinguishers.domain.UploadPhotoUseCase
 import com.ricardofrango.firebook.extinguishers.domain.ChangeExtinguisherStatusUseCase
 import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherFilter
@@ -20,13 +27,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** An extinguisher, and the registry changes started from "Mais ações". */
+/** An extinguisher, its photos, and the registry changes started from "Mais ações". */
 class ExtinguisherDetailsViewModel(
     private val extinguisherId: String,
     private val getExtinguisherUseCase: GetExtinguisherUseCase,
     private val listExtinguishersUseCase: ListExtinguishersUseCase,
     private val searchInstallationsUseCase: SearchInstallationsUseCase,
     private val changeStatusUseCase: ChangeExtinguisherStatusUseCase,
+    private val getPhotoUseCase: GetPhotoUseCase,
+    private val uploadPhotoUseCase: UploadPhotoUseCase,
+    private val deletePhotoUseCase: DeletePhotoUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<ExtinguisherDetailsUiState>(ExtinguisherDetailsUiState.Loading)
@@ -34,6 +44,12 @@ class ExtinguisherDetailsViewModel(
 
     private val _dialog = MutableStateFlow<StatusDialog?>(null)
     val dialog: StateFlow<StatusDialog?> = _dialog.asStateFlow()
+
+    private val _photos = MutableStateFlow(PhotoKind.entries.associateWith<PhotoKind, PhotoSlot> { PhotoSlot.Empty })
+    val photos: StateFlow<Map<PhotoKind, PhotoSlot>> = _photos.asStateFlow()
+
+    private val _viewer = MutableStateFlow<PhotoViewer?>(null)
+    val viewer: StateFlow<PhotoViewer?> = _viewer.asStateFlow()
 
     /** The loaded extinguisher, for the edit form. */
     val extinguisher: Extinguisher? get() = (_uiState.value as? ExtinguisherDetailsUiState.Content)?.extinguisher
@@ -48,7 +64,7 @@ class ExtinguisherDetailsViewModel(
         if (!quietly || _uiState.value !is ExtinguisherDetailsUiState.Content) _uiState.value = ExtinguisherDetailsUiState.Loading
         viewModelScope.launch {
             _uiState.value = when (val result = getExtinguisherUseCase(extinguisherId)) {
-                is LoadResult.Loaded -> ExtinguisherDetailsUiState.Content(result.value)
+                is LoadResult.Loaded -> show(result.value)
                 LoadResult.NotFound -> ExtinguisherDetailsUiState.Error(LoadError.NOT_FOUND)
                 LoadResult.NoConnection -> ExtinguisherDetailsUiState.Error(LoadError.NO_CONNECTION)
                 LoadResult.UnexpectedError -> ExtinguisherDetailsUiState.Error(LoadError.UNEXPECTED)
@@ -134,12 +150,116 @@ class ExtinguisherDetailsViewModel(
         viewModelScope.launch {
             when (val result = change()) {
                 is StatusChangeResult.Changed -> {
-                    _uiState.value = ExtinguisherDetailsUiState.Content(result.extinguisher)
+                    _uiState.value = show(result.extinguisher)
                     _dialog.value = null
                 }
                 is StatusChangeResult.Failed -> _dialog.value = _dialog.value?.withWork(working = false, error = result.error)
             }
         }
+    }
+
+    /** Sends [image], picked for the [kind] slot, as its new photo. */
+    fun uploadPhoto(kind: PhotoKind, image: ByteArray) {
+        if (_photos.value[kind] is PhotoSlot.Uploading) return
+        setSlot(kind, PhotoSlot.Uploading(0f))
+        viewModelScope.launch {
+            val result = uploadPhotoUseCase(extinguisherId, kind, image) { progress ->
+                if (_photos.value[kind] is PhotoSlot.Uploading) setSlot(kind, PhotoSlot.Uploading(progress))
+            }
+            when (result) {
+                is PhotoChangeResult.Changed -> {
+                    // The image just sent is shown as is, without downloading it again
+                    result.extinguisher.photos.firstOrNull { it.kind == kind }?.let { setSlot(kind, PhotoSlot.Shown(it, image)) }
+                    _uiState.value = show(result.extinguisher)
+                }
+                is PhotoChangeResult.Failed -> setSlot(kind, PhotoSlot.UploadFailed(result.error, image))
+            }
+        }
+    }
+
+    /** A photo picked on the device could not be read. */
+    fun onPhotoUnreadable(kind: PhotoKind) {
+        setSlot(kind, PhotoSlot.UploadFailed(PhotoError.UNSUPPORTED_TYPE, image = null))
+    }
+
+    /** "Tentar novamente" on a slot: sends the image again, or loads the thumbnail again. */
+    fun retryPhoto(kind: PhotoKind) {
+        when (val slot = _photos.value[kind]) {
+            is PhotoSlot.UploadFailed -> if (slot.canRetry) uploadPhoto(kind, slot.image!!)
+            is PhotoSlot.LoadFailed -> loadPhoto(slot.photo)
+            else -> Unit
+        }
+    }
+
+    fun openPhoto(kind: PhotoKind) {
+        if (_photos.value[kind] is PhotoSlot.Shown) _viewer.value = PhotoViewer(kind)
+    }
+
+    fun closePhoto() {
+        if (_viewer.value?.deleting == true) return
+        _viewer.value = null
+    }
+
+    fun askDeletePhoto() {
+        _viewer.value = _viewer.value?.copy(confirmingDelete = true, deleteError = null)
+    }
+
+    fun cancelDeletePhoto() {
+        if (_viewer.value?.deleting == true) return
+        _viewer.value = _viewer.value?.copy(confirmingDelete = false, deleteError = null)
+    }
+
+    /** Deletes the open photo; it stays in the history. On success the viewer closes. */
+    fun deletePhoto() {
+        val viewer = _viewer.value ?: return
+        if (viewer.deleting) return
+        _viewer.value = viewer.copy(deleting = true, deleteError = null)
+        viewModelScope.launch {
+            when (val result = deletePhotoUseCase(extinguisherId, viewer.kind)) {
+                is PhotoChangeResult.Changed -> {
+                    _viewer.value = null
+                    _uiState.value = show(result.extinguisher)
+                }
+                is PhotoChangeResult.Failed -> _viewer.value = _viewer.value?.copy(deleting = false, deleteError = result.error)
+            }
+        }
+    }
+
+    /** The details of [extinguisher], loading the thumbnails of photos not shown yet. */
+    private fun show(extinguisher: Extinguisher): ExtinguisherDetailsUiState.Content {
+        PhotoKind.entries.forEach { kind ->
+            val photo = extinguisher.photos.firstOrNull { it.kind == kind }
+            when (val slot = _photos.value[kind]) {
+                // An upload's outcome decides the slot
+                is PhotoSlot.Uploading, is PhotoSlot.UploadFailed -> Unit
+                else -> when {
+                    photo == null -> setSlot(kind, PhotoSlot.Empty)
+                    slot.photoId() != photo.id || slot is PhotoSlot.LoadFailed -> loadPhoto(photo)
+                }
+            }
+        }
+        return ExtinguisherDetailsUiState.Content(extinguisher)
+    }
+
+    private fun loadPhoto(photo: ExtinguisherPhoto) {
+        setSlot(photo.kind, PhotoSlot.Loading(photo))
+        viewModelScope.launch {
+            val result = getPhotoUseCase(extinguisherId, photo.kind)
+            // Replaced or deleted meanwhile
+            if ((_photos.value[photo.kind] as? PhotoSlot.Loading)?.photo?.id != photo.id) return@launch
+            setSlot(photo.kind, if (result is LoadResult.Loaded) PhotoSlot.Shown(photo, result.value) else PhotoSlot.LoadFailed(photo))
+        }
+    }
+
+    private fun setSlot(kind: PhotoKind, slot: PhotoSlot) {
+        _photos.value = _photos.value + (kind to slot)
+    }
+
+    private fun PhotoSlot?.photoId(): String? = when (this) {
+        is PhotoSlot.Loading -> photo.id
+        is PhotoSlot.Shown -> photo.id
+        is PhotoSlot.LoadFailed -> photo.id
+        else -> null
     }
 
     private fun loadReplacementCandidates() {

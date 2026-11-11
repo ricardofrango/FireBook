@@ -12,6 +12,11 @@ class ServerConfigTest {
         "firebook.database.user" to "firebook",
         "firebook.database.password" to "secret",
         "firebook.auth.jwtSecret" to "jwt-secret-with-at-least-32-characters",
+        "firebook.storage.type" to "s3",
+        "firebook.storage.s3.endpoint" to "https://storage.example.com",
+        "firebook.storage.s3.bucket" to "firebook-prod",
+        "firebook.storage.s3.accessKeyId" to "key-id",
+        "firebook.storage.s3.secretAccessKey" to "bucket-secret",
     )
 
     private fun configWith(vararg overrides: Pair<String, String>, without: String? = null): MapApplicationConfig {
@@ -162,5 +167,32 @@ class ServerConfigTest {
             configWith("firebook.environment" to "dev", "firebook.cors.allowedOrigins" to "http://localhost:8081"),
         )
         assertEquals(listOf("http://localhost:8081"), dev.corsAllowedOrigins)
+    }
+
+    @Test
+    fun storage_s3_readsTheBucket_andHidesTheKeys() {
+        val storage = assertIs<StorageConfig.S3>(ServerConfig.from(configWith()).storage)
+
+        assertEquals("https://storage.example.com", storage.endpoint)
+        assertEquals("auto", storage.region)
+        assertEquals("firebook-prod", storage.bucket)
+        assertEquals(true, storage.pathStyle)
+        assertFalse(storage.toString().contains("bucket-secret"))
+        assertFalse(storage.toString().contains("key-id"))
+    }
+
+    @Test
+    fun storage_failsWhenTheBucketIsMissing() {
+        val error = assertFailsWith<IllegalStateException> { ServerConfig.from(configWith(without = "firebook.storage.s3.bucket")) }
+
+        assertContains(error.message.orEmpty(), "STORAGE_S3_BUCKET")
+    }
+
+    @Test
+    fun storage_localOnlyInDev() {
+        val local = arrayOf("firebook.storage.type" to "local", "firebook.storage.local.dir" to "/tmp/files")
+
+        assertFailsWith<IllegalStateException> { ServerConfig.from(configWith(*local)) }
+        assertEquals(StorageConfig.Local("/tmp/files"), ServerConfig.from(configWith(*local, "firebook.environment" to "dev")).storage)
     }
 }

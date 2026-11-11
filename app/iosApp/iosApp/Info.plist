@@ -8,5 +8,7 @@
 	<string>$(FIREBOOK_ENVIRONMENT)</string>
 	<key>FirebookApiBaseUrl</key>
 	<string>$(FIREBOOK_API_BASE_URL)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>A câmara é usada para fotografar os extintores e o local onde estão.</string>
 </dict>
 </plist>

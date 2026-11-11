@@ -164,7 +164,7 @@ Cada extintor deve conservar uma identidade permanente e histórico próprio.
 - Cliente e instalação associados;
 - Edifício, bloco, piso e zona;
 - Data de entrada em serviço;
-- Fotografia do equipamento e da localização;
+- Fotografia do equipamento e da localização (JPEG, PNG ou WebP, até 10 MB; o Administrador e o Técnico Coordenador adicionam-nas e substituem-nas, e as fotografias substituídas ou eliminadas ficam no histórico);
 - Estado cadastral: ativo, temporariamente retirado, substituído, abatido ou transferido;
 - Equipamento que substitui ou foi substituído;
 - Observações permanentes;
