@@ -19,7 +19,11 @@ import com.ricardofrango.firebook.customers.domain.SaveError
 import com.ricardofrango.firebook.customers.domain.Technician
 import com.ricardofrango.firebook.presentation.common.label
 import com.ricardofrango.firebook.presentation.common.monthName
+import com.ricardofrango.firebook.presentation.components.DateField
 import com.ricardofrango.firebook.presentation.components.ErrorAlert
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.padding
 import com.ricardofrango.firebook.presentation.components.FieldPair
 import com.ricardofrango.firebook.presentation.components.FireBookSelectField
 import com.ricardofrango.firebook.presentation.components.FireBookTextField
@@ -35,6 +39,12 @@ import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_cancel
 import firebook.app.shared.generated.resources.action_close
+import firebook.app.shared.generated.resources.action_ok
+import firebook.app.shared.generated.resources.extinguisher_form_clear_date
+import firebook.app.shared.generated.resources.extinguisher_form_date_hint
+import firebook.app.shared.generated.resources.installation_form_error_last_maintenance
+import firebook.app.shared.generated.resources.installation_form_last_maintenance_hint
+import firebook.app.shared.generated.resources.installation_last_maintenance
 import firebook.app.shared.generated.resources.customer_form_city
 import firebook.app.shared.generated.resources.customer_form_contact_name
 import firebook.app.shared.generated.resources.customer_form_error_postal_code
@@ -194,6 +204,24 @@ private fun ColumnScope.Fields(
         placeholder = undefined,
         enabled = enabled,
         height = 56.dp,
+    )
+    DateField(
+        value = draft.lastMaintenanceOn,
+        onValueChange = { v -> update { it.copy(lastMaintenanceOn = v) } },
+        label = stringResource(Res.string.installation_last_maintenance),
+        placeholder = stringResource(Res.string.extinguisher_form_date_hint),
+        clearDescription = stringResource(Res.string.extinguisher_form_clear_date),
+        confirmText = stringResource(Res.string.action_ok),
+        dismissText = stringResource(Res.string.action_cancel),
+        enabled = enabled,
+        errorMessage = if (error == SaveError.INVALID_DATE) stringResource(Res.string.installation_form_error_last_maintenance) else null,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text(
+        stringResource(Res.string.installation_form_last_maintenance_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 4.dp),
     )
     val none = stringResource(Res.string.installation_none)
     FireBookSelectField(

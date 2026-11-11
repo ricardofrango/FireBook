@@ -11,6 +11,9 @@ enum class SaveError {
     MISSING_CONTACT_NAME,
     INVALID_COORDINATES,
     INVALID_TECHNICIAN,
+
+    /** The last maintenance is not a date, or in the future. */
+    INVALID_DATE,
     TEXT_TOO_LONG,
     NOT_FOUND,
     NO_CONNECTION,

@@ -24,6 +24,12 @@ import com.ricardofrango.firebook.presentation.extinguisher.ExtinguisherDetailsV
 import com.ricardofrango.firebook.presentation.extinguisherform.ExtinguisherFormScreen
 import com.ricardofrango.firebook.presentation.extinguishers.ExtinguishersScreen
 import com.ricardofrango.firebook.presentation.extinguishers.ExtinguishersViewModel
+import com.ricardofrango.firebook.planning.domain.PlanningView
+import com.ricardofrango.firebook.presentation.account.AccountButton
+import com.ricardofrango.firebook.presentation.account.AccountViewModel
+import com.ricardofrango.firebook.presentation.dueextinguishers.DueExtinguishersScreen
+import com.ricardofrango.firebook.presentation.home.HomeActions
+import com.ricardofrango.firebook.presentation.planning.PlanningScreen
 import com.ricardofrango.firebook.presentation.userform.UserFormScreen
 import com.ricardofrango.firebook.presentation.users.UsersScreen
 import com.ricardofrango.firebook.presentation.users.UsersViewModel
@@ -96,6 +102,13 @@ private data object HomeRoute
 
 @Serializable
 private data object UsersRoute
+
+/** "Planeamento", on [view] ("month", "overdue", or "unscheduled"; the dashboard cards open each one). */
+@Serializable
+private data class PlanningRoute(val view: String = PlanningView.MONTH.id)
+
+@Serializable
+private data object DueExtinguishersRoute
 
 /** New user when [userId] is null; otherwise edits that user, taken from the list it was opened from. */
 @Serializable
@@ -213,14 +226,16 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
     val selectedTab = when {
         destination?.hasRoute<UsersRoute>() == true || destination?.hasRoute<UserFormRoute>() == true -> MainTab.USERS
         destination?.isCustomersSection() == true -> MainTab.CUSTOMERS
-        destination?.hasRoute<HomeRoute>() == true -> MainTab.HOME
+        destination?.hasRoute<PlanningRoute>() == true -> MainTab.PLANNING
+        destination?.hasRoute<HomeRoute>() == true || destination?.hasRoute<DueExtinguishersRoute>() == true -> MainTab.HOME
         else -> null
     }
-    val tabs = if (isAdministrator) MainTab.entries.toList() else listOf(MainTab.HOME, MainTab.CUSTOMERS)
+    val tabs = if (isAdministrator) MainTab.entries.toList() else listOf(MainTab.HOME, MainTab.CUSTOMERS, MainTab.PLANNING)
     val onSelect: (MainTab) -> Unit = { tab ->
         val route: Any = when (tab) {
             MainTab.HOME -> HomeRoute
             MainTab.CUSTOMERS -> CustomersRoute
+            MainTab.PLANNING -> PlanningRoute()
             MainTab.USERS -> UsersRoute
         }
         navController.navigate(route) {
@@ -230,7 +245,16 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
         }
     }
 
-    MainShell(selectedTab = selectedTab, tabs = tabs, onSelect = onSelect) {
+    // The account menu: in the rail on wide screens, in the home toolbar on phones
+    val accountViewModel = koinViewModel<AccountViewModel>()
+    val account by accountViewModel.user.collectAsStateWithLifecycle()
+    val onChangePassword = { navController.navigate(ChangePasswordRoute) }
+    MainShell(
+        selectedTab = selectedTab,
+        tabs = tabs,
+        onSelect = onSelect,
+        account = { AccountButton(account, onChangePassword, accountViewModel::logout) },
+    ) {
         val wide = LocalWideLayout.current
         val transitions = remember(wide) {
             NavTransitions { from, to ->
@@ -251,8 +275,40 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
             // On phones each tab screen carries the bottom bar, so it slides with the screen
             composable<HomeRoute> {
                 TabScreen(MainTab.HOME, tabs, onSelect) {
-                    HomeScreen(onChangePassword = { navController.navigate(ChangePasswordRoute) })
+                    HomeScreen(
+                        viewModel = koinViewModel(),
+                        account = account,
+                        actions = HomeActions(
+                            onOpenPlanning = { view ->
+                                // The tab on that view: a new listing, not the one kept from earlier
+                                navController.navigate(PlanningRoute(view.id)) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenDueExtinguishers = { navController.navigate(DueExtinguishersRoute) },
+                            onOpenInstallation = { navController.navigate(InstallationRoute(it)) },
+                            onChangePassword = onChangePassword,
+                            onLogout = accountViewModel::logout,
+                        ),
+                    )
                 }
+            }
+            composable<PlanningRoute> { planningEntry ->
+                val view = PlanningView.entries.firstOrNull { it.id == planningEntry.toRoute<PlanningRoute>().view } ?: PlanningView.MONTH
+                TabScreen(MainTab.PLANNING, tabs, onSelect) {
+                    PlanningScreen(
+                        viewModel = koinViewModel { parametersOf(view) },
+                        onOpenInstallation = { navController.navigate(InstallationRoute(it)) },
+                    )
+                }
+            }
+            composable<DueExtinguishersRoute> {
+                DueExtinguishersScreen(
+                    viewModel = koinViewModel { parametersOf(account) },
+                    onBack = { navController.popBackStack() },
+                    onOpenExtinguisher = { navController.navigate(ExtinguisherRoute(it)) },
+                )
             }
             composable<UsersRoute> {
                 TabScreen(MainTab.USERS, tabs, onSelect) {
@@ -466,7 +522,8 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
 }
 
 private fun NavBackStackEntry.isTab() =
-    destination.hasRoute<HomeRoute>() || destination.hasRoute<CustomersRoute>() || destination.hasRoute<UsersRoute>()
+    destination.hasRoute<HomeRoute>() || destination.hasRoute<CustomersRoute>() || destination.hasRoute<PlanningRoute>() ||
+        destination.hasRoute<UsersRoute>()
 
 /** Forms shown as a side panel on wide screens. */
 private fun NavBackStackEntry.isSidePanel() =

@@ -79,4 +79,5 @@ private fun Installation.toDraft() = InstallationDraft(
     usualTechnicianId = usualTechnician?.id,
     status = status,
     technicalNotes = technicalNotes.orEmpty(),
+    lastMaintenanceOn = lastMaintenanceOn?.format().orEmpty(),
 )

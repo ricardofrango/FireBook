@@ -2,6 +2,7 @@ package com.ricardofrango.firebook.presentation.main
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,14 +35,19 @@ import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.nav_customers
 import firebook.app.shared.generated.resources.nav_home
+import firebook.app.shared.generated.resources.nav_planning
 import firebook.app.shared.generated.resources.nav_users
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The sections of the signed-in app. "Clientes" is for every profile; "Utilizadores" for administrators only. */
+/**
+ * The sections of the signed-in app. "Clientes" and "Planeamento" are for every profile; "Utilizadores" for
+ * administrators only.
+ */
 enum class MainTab(val label: StringResource, val icon: ImageVector) {
     HOME(Res.string.nav_home, FireBookIcons.Home),
     CUSTOMERS(Res.string.nav_customers, FireBookIcons.Building),
+    PLANNING(Res.string.nav_planning, FireBookIcons.Calendar),
     USERS(Res.string.nav_users, FireBookIcons.Users),
 }
 
@@ -51,12 +57,14 @@ enum class MainTab(val label: StringResource, val icon: ImageVector) {
  * Provides [LocalWideLayout] to the [content].
  *
  * @param selectedTab The highlighted section in the rail; null highlights none (for example while changing the password).
+ * @param account The account menu, at the bottom of the rail (on phones it is in the home screen's toolbar).
  */
 @Composable
 fun MainShell(
     selectedTab: MainTab?,
     tabs: List<MainTab>,
     onSelect: (MainTab) -> Unit,
+    account: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -84,6 +92,8 @@ fun MainShell(
                                 ),
                             )
                         }
+                        Spacer(modifier = Modifier.weight(1f))
+                        Box(modifier = Modifier.padding(bottom = 16.dp)) { account() }
                     }
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     // Clipped, so screens sliding in and out do not draw over the rail

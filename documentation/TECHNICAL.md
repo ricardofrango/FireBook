@@ -1057,7 +1057,13 @@ MVP-006, REQUIREMENTS sections 5.1 to 5.3 and 12.2. Server in `server/.../planni
 
 Not yet: exports (PDF, CSV, Excel), priority and equipment type filters, and the statuses that need maintenance visits.
 
-**Apps**: next, from the Claude Design screens.
+**Apps** (`app/shared`, packages `planning`, `presentation/home`, `planning`, `dueextinguishers`, `account`), from the Claude Design screens:
+- "Início" is the dashboard: this month's counts (each card opens its list), and the alerts, most urgent first, with the alert legend's tags ("A 60 dias", "A 30 dias" in amber, "Mês da manutenção", "Prazo hoje", "Em atraso"). Technicians (coordinators and maintenance technicians) see "As minhas" by default and can switch to "Todas";
+- "Planeamento" is a navigation section for every profile: month selector with "Este mês", "Do mês", "Em atraso", and "Por agendar" with their counts, search, and city, municipality, and technician filters (a bottom sheet on phones, inline on wide screens); rows open the installation. "Exportar" shows "Ainda não implementado." until exports exist;
+- "Extintores a vencer", from the dashboard: "A vencer" and "Vencidos", "As minhas" for technicians; rows open the extinguisher;
+- Installation details show the last and next maintenance with its tag; the form has "Última manutenção" as a calendar field (`DateField`), not in the future;
+- The account menu (initials, name, profile, "Alterar palavra-passe", "Terminar sessão") is in the home toolbar on phones and at the bottom of the rail on wide screens (`AccountButton`, `AccountViewModel`). The home screen still loads the signed-in user, which gives the menu its name after a restart;
+- Months without a date library: `CalendarMonth`.
 
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.

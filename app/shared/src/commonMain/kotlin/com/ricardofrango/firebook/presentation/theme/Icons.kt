@@ -95,6 +95,22 @@ object FireBookIcons {
     /** Three dots, for "Mais ações". */
     val More: ImageVector = icon("More", stroke = "M5 12h.01M12 12h.01M19 12h.01")
 
+    /** Clock, for alerts days before a maintenance. */
+    val Clock: ImageVector = icon("Clock", stroke = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M12 7v5l3 2")
+
+    /** Bell, for "Prazo hoje". */
+    val Bell: ImageVector = icon("Bell", stroke = "M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0")
+
+    /** Funnel, for filters. */
+    val Filter: ImageVector = icon("Filter", stroke = "M3 5h18l-7 8v6l-4 2v-8z")
+
+    /** Arrow into a tray, for "Exportar". */
+    val Download: ImageVector = icon("Download", stroke = "M12 4v11M7 10l5 5 5-5M5 20h14")
+
+    val ChevronLeft: ImageVector = icon("ChevronLeft", stroke = "M15 6l-6 6 6 6")
+
+    val Logout: ImageVector = icon("Logout", stroke = "M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4")
+
     private fun icon(name: String, filled: String? = null, stroke: String? = null) =
         ImageVector.Builder(name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .apply {

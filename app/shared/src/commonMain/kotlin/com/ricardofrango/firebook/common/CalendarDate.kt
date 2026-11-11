@@ -99,3 +99,35 @@ private fun daysFromCivil(year: Int, month: Int, day: Int): Long {
     val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
     return era * 146_097 + doe - 719_468
 }
+
+/** A month of a year, as the server sends it ("2026-11"). */
+data class CalendarMonth(val year: Int, val month: Int) : Comparable<CalendarMonth> {
+    init {
+        require(month in 1..12) { "Month must be 1 to 12, was $month" }
+    }
+
+    fun plus(months: Int): CalendarMonth {
+        val index = year * 12 + (month - 1) + months
+        return CalendarMonth(index.floorDiv(12), index.mod(12) + 1)
+    }
+
+    /** Whole months from [other] to this one. */
+    fun monthsSince(other: CalendarMonth): Int = (year * 12 + month) - (other.year * 12 + other.month)
+
+    override fun compareTo(other: CalendarMonth): Int = monthsSince(other)
+
+    override fun toString(): String = "${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}"
+
+    companion object {
+        fun of(date: CalendarDate) = CalendarMonth(date.year, date.month)
+
+        /** Reads "2026-11"; null when it is not a month. */
+        fun parse(text: String): CalendarMonth? {
+            val parts = text.trim().split('-')
+            if (parts.size != 2) return null
+            val year = parts[0].toIntOrNull() ?: return null
+            val month = parts[1].toIntOrNull()?.takeIf { it in 1..12 } ?: return null
+            return CalendarMonth(year, month)
+        }
+    }
+}

@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.customers.domain
 
 import com.ricardofrango.firebook.auth.domain.isValidEmail
+import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.customers.CustomerStatus
 import com.ricardofrango.firebook.customers.isValidPortugueseTaxNumber
@@ -40,14 +41,22 @@ class SaveCustomerUseCase(private val repository: CustomersRepository) {
     }
 }
 
-/** Checks the installation form like the server does, then adds ([id] null) or saves the installation. */
-class SaveInstallationUseCase(private val repository: CustomersRepository) {
+/**
+ * Checks the installation form like the server does, then adds ([id] null) or saves the installation. [today] is the
+ * day in Portugal, for the last maintenance (not in the future).
+ */
+class SaveInstallationUseCase(private val repository: CustomersRepository, private val today: () -> CalendarDate = { CalendarDate.today() }) {
     suspend operator fun invoke(customerId: String, id: String?, draft: InstallationDraft): SaveResult<Installation> {
         if (draft.name.isBlank()) return SaveResult.Failed(SaveError.MISSING_NAME)
         val postalCode = draft.address.postalCode.orEmpty().trim()
         if (postalCode.isNotEmpty() && !isValidPostalCode(postalCode)) return SaveResult.Failed(SaveError.INVALID_POSTAL_CODE)
         val coordinates = if (draft.coordinates.isBlank()) null else parseCoordinates(draft.coordinates) ?: return SaveResult.Failed(SaveError.INVALID_COORDINATES)
-        return repository.saveInstallation(customerId, id, draft, coordinates)
+        val lastMaintenance = if (draft.lastMaintenanceOn.isBlank()) {
+            null
+        } else {
+            CalendarDate.parse(draft.lastMaintenanceOn)?.takeIf { it <= today() } ?: return SaveResult.Failed(SaveError.INVALID_DATE)
+        }
+        return repository.saveInstallation(customerId, id, draft, coordinates, lastMaintenance)
     }
 }
 

@@ -35,6 +35,14 @@ import com.ricardofrango.firebook.presentation.extinguisher.ExtinguisherDetailsV
 import com.ricardofrango.firebook.presentation.extinguisherform.ExtinguisherFormViewModel
 import com.ricardofrango.firebook.presentation.extinguishers.ExtinguishersViewModel
 import com.ricardofrango.firebook.network.AppSession
+import com.ricardofrango.firebook.planning.data.PlanningRepositoryImpl
+import com.ricardofrango.firebook.planning.domain.GetDueExtinguishersUseCase
+import com.ricardofrango.firebook.planning.domain.GetPlanningSummaryUseCase
+import com.ricardofrango.firebook.planning.domain.GetPlanningUseCase
+import com.ricardofrango.firebook.planning.domain.PlanningRepository
+import com.ricardofrango.firebook.presentation.account.AccountViewModel
+import com.ricardofrango.firebook.presentation.dueextinguishers.DueExtinguishersViewModel
+import com.ricardofrango.firebook.presentation.planning.PlanningViewModel
 import com.ricardofrango.firebook.network.createHttpClient
 import com.ricardofrango.firebook.presentation.app.AppViewModel
 import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordViewModel
@@ -62,6 +70,7 @@ private val dataModule = module {
     single<UsersRepository> { UsersRepositoryImpl(get()) }
     single<CustomersRepository> { CustomersRepositoryImpl(get()) }
     single<ExtinguishersRepository> { ExtinguishersRepositoryImpl(get()) }
+    single<PlanningRepository> { PlanningRepositoryImpl(get()) }
 }
 
 private val useCaseModule = module {
@@ -86,12 +95,19 @@ private val useCaseModule = module {
     factory { SaveExtinguisherUseCase(get()) }
     factory { ChangeExtinguisherStatusUseCase(get()) }
     factory { SearchInstallationsUseCase(get()) }
+    factory { GetPlanningUseCase(get()) }
+    factory { GetPlanningSummaryUseCase(get()) }
+    factory { GetDueExtinguishersUseCase(get()) }
 }
 
 private val viewModelModule = module {
     viewModel { AppViewModel(get(), get()) }
     viewModel { LoginViewModel(get()) }
     viewModel { HomeViewModel(get(), get()) }
+    viewModel { AccountViewModel(get(), get()) }
+    viewModel { params -> PlanningViewModel(params.get(), get(), get()) }
+    // The signed-in user, or null before it is loaded
+    viewModel { params -> DueExtinguishersViewModel(params.getOrNull(), get()) }
     viewModel { UsersViewModel(get(), get()) }
     viewModel { params -> UserFormViewModel(params.getOrNull(), get(), get(), get(), get()) }
     viewModel { ChangePasswordViewModel(get(), get()) }

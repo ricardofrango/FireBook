@@ -213,7 +213,8 @@ The office and technicians see which installations are due for maintenance each 
 See TECHNICAL.md, Maintenance planning: `GET /planning`, `GET /planning/summary`, and `lastMaintenanceOn` / `nextMaintenance` on installations.
 
 ### Affected Use Cases
-- Backend: ListPlanningUseCase, PlanningSummaryUseCase, CreateInstallationUseCase, UpdateInstallationUseCase
+- Backend: ListPlanningUseCase, PlanningSummaryUseCase, ListDueExtinguishersUseCase, CreateInstallationUseCase, UpdateInstallationUseCase
+- Apps: GetPlanningUseCase, GetPlanningSummaryUseCase, GetDueExtinguishersUseCase, SaveInstallationUseCase
 
 ### Storage/Database
 - Backend: `installations.last_maintenance_on` (migration V6)
