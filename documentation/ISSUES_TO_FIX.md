@@ -106,11 +106,18 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: Server: migration V6 (`installations.last_maintenance_on`), `GET /planning`, `GET /planning/summary`, and the last and next maintenance on installations. The rules are decision 25 (REQUIREMENTS section 21), to confirm with the client. Also `GET /planning/extinguishers` for "Extintores a vencer". Apps: the dashboard with the account menu, "Planeamento" in the navigation, "Extintores a vencer", and last and next maintenance on installations. Exports (PDF, CSV, Excel; the button says it is not implemented yet) and the statuses that need maintenance visits (in progress, awaiting validation, completed, cancelled) come later. See TECHNICAL.md, Maintenance planning.
 
 ### [MVP-005] Extinguisher photos
-**Status**: In Review ([#16](https://github.com/ricardofrango/FireBook/pull/16))
+**Status**: Completed (2026-11-11, [#16](https://github.com/ricardofrango/FireBook/pull/16))
 **Depends on**: MVP-003
 **Scope**: The equipment photo and the location photo of each extinguisher (REQUIREMENTS section 4.4). Administrators and coordinators add, replace, and delete them; everyone else views them. Replaced and deleted photos stay in the history. Images are kept in an S3-compatible bucket (a Railway bucket in stg and prod) and, for local runs, in `local-storage/` at the project root, ignored by git. Apps: the "Fotografias" section of the extinguisher details, taking or choosing a photo, and a full-screen viewer, on Android, iOS, and the web.
 **Done when**: The office can add and replace both photos on all three platforms, every profile can view them, and the storage, use cases, repository, routes, and ViewModels have tests.
 **Notes**: Server: migration V7 (`extinguisher_photos`), `GET/PUT/DELETE /extinguishers/{id}/photos/{equipment|location}`, `photos` in extinguisher responses, and the `STORAGE_*` settings. JPEG, PNG, or WebP, up to 10 MB, recognised by their content (the same check in `core`, so the apps refuse a wrong file before sending it). Apps: the "Fotografias" section, "Adicionar foto" (camera or gallery on phones, a file chooser on the web), upload progress and errors, and the viewer with "Substituir" and "Eliminar", from the Claude Design screens. Phones send a JPEG of at most 2048 pixels, upright, so HEIC photos and rotated camera photos work. Also fixed: the server's CORS did not allow DELETE, and on the web a failed request (no connection) left its screen loading forever instead of showing the error. See TECHNICAL.md, File storage and photos.
+
+### [MVP-008] Charge and hydraulic test rules per NP 4413
+**Status**: Planned (waiting for the norm's rules from the company)
+**Depends on**: MVP-003
+**Scope**: Replace the placeholder due dates (hydraulic test every 10 years, charge every 5 years, for every extinguisher) with the NP 4413 rules by extinguisher type, extinguishing agent, and characteristics (decision 13, REQUIREMENTS section 21). The client asked that 5 and 10 years not be applied automatically to all equipment.
+**Done when**: Each extinguisher's next charge and hydraulic test follow the rule for its agent and type on the server, the apps show them, and the rules have tests.
+**Notes**: The rules live in `DueDates` on the server; the apps only show what the server computes.
 
 ### [FOUND-009] Save login in the password manager
 **Status**: Planned
