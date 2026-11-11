@@ -157,6 +157,7 @@ Cada extintor deve conservar uma identidade permanente e histórico próprio.
 - Data de fabrico;
 - Data da última prova hidráulica;
 - Data do último carregamento;
+- Lote do pó químico, nos extintores de pó (o lote do último carregamento; muda quando o extintor é carregado);
 - Estado do extintor;
 - Pressão do extintor em bar, quando aplicável;
 - Tara, carga nominal e peso esperado, quando aplicável;
@@ -313,12 +314,14 @@ O modelo fornecido exige, por extintor:
 | IF | Conformidade de funcionamento | S / N / N/A |
 | BA | Conformidade da base | S / N / N/A |
 | ES | Conformidade da estanquidade do extintor | S / N / N/A |
-| SE | Verificação identificada no modelo como SE | S / N / N/A |
+| SE | Confirmação de segurança do extintor | S / N / N/A |
 | TC | Conformidade da tolerância de carga | S / N / N/A |
 | CE | Conformidade da marca CE do extintor | S / N / N/A |
 | ME | Conformidade do manómetro do extintor | S / N / N/A |
 
-**Ponto a confirmar antes da implementação final:** o modelo apresenta a coluna `SE`, mas a legenda impressa não explicita o seu significado. A designação deve ser confirmada pela Alarmes 24 - Proteção e Incêndios e configurada na checklist.
+A legenda do modelo não explica o `SE`; a empresa confirmou que é a confirmação de segurança do extintor («Confirmação de segurança do extintor», decisão 4, secção 21), e a legenda do relatório tem de o incluir.
+
+As verificações aplicáveis, e as obrigatórias, dependem do agente extintor e das características do extintor, conforme a NP 4413 aplicável (decisão 11). O relatório oficial de manutenção de extintores da empresa é a base das checklists finais.
 
 ### 7.5 Resultado por extintor
 
@@ -436,7 +439,7 @@ Por cada extintor, o PDF deve apresentar:
 6. Tipo de extintor;
 7. Capacidade em kg;
 8. Data da última prova hidráulica;
-9. Data do último carregamento;
+9. Data do último carregamento e lote do pó químico («Lote Pó Químico») nos extintores de pó;
 10. Estado do extintor;
 11. Pressão do extintor em bar;
 12. CV, MD, PQ, VM, TP, SU, IF, BA, ES, SE, TC, CE e ME;
@@ -457,6 +460,14 @@ Por cada extintor, o PDF deve apresentar:
 - Seleção de oficina fixa ou móvel;
 - Morada da oficina fixa ou matrícula da oficina móvel;
 - Elementos legais obrigatórios configuráveis.
+
+### 8.4.1 Termo de responsabilidade
+
+O relatório da empresa (`Relatório Extintores tipo AL24`) começa com um termo de responsabilidade do técnico responsável da empresa, com capacidade técnica reconhecida pela ANEPC no âmbito da Portaria n.º 773/2009. Declara que foi concluída numa data, no edifício identificado, a manutenção dos equipamentos listados («Meios de 1ª Intervenção (Extintores)»), cumprindo as normas técnicas aplicáveis, o Decreto-Lei 220/2008 (republicado pela Lei n.º 123/2019) e a Portaria 1532/2008 (atualizada pela Portaria 135/2020), e que a lista de equipamentos faz parte dele. Mostra:
+
+- O edifício ou recinto, a sua morada, o cliente e o contribuinte do cliente;
+- O nome e o contribuinte do técnico responsável, e o nome, o NIF, a sede e o registo ANEPC da empresa (configuração, não escritos em cada relatório);
+- A data de conclusão, o local e a data da assinatura, e a assinatura do técnico responsável.
 
 ### 8.5 Numeração e imutabilidade
 
@@ -777,19 +788,19 @@ O MVP será aceite quando for possível:
 
 ## 21. Decisões pendentes antes do desenvolvimento
 
-1. Dados legais definitivos da Alarmes 24 - Proteção e Incêndios: NIF, morada e contactos;
-2. Número de registo ANEPC e dados exatos da certificação NP 4413;
-3. Logótipos autorizados e regras gráficas do novo cabeçalho;
-4. Significado e designação final da coluna `SE`;
+1. Dados legais definitivos da Alarmes 24 - Proteção e Incêndios. Decidido: Alarmes 24 - Proteção e Incêndios, Lda., NIF 519 150 112; sede na Quinta Dr. Beirão, Lote 14, Loja 2 R/C, 6000-140 Castelo Branco, telefone 272 240 960; filial na Rua Prof. Henrique Barros 26A, Loja 10, 2685-338 Prior Velho, telefone 217 279 561. O modelo do relatório da empresa indica o NIF 519159112, que falha o dígito de controlo; é usado o 519 150 112, das imagens do cabeçalho (a confirmar);
+2. Número de registo ANEPC e dados exatos da certificação NP 4413. Decidido: registo ANEPC 3452651 (Portaria n.º 773/2009); os relatórios seguem a NP 4413:2019;
+3. Logótipos autorizados e regras gráficas do novo cabeçalho. Decidido: o logótipo em escudo da empresa («Alarmes 24 - Proteção e Incêndios») e os seus cabeçalhos com o nome da empresa, NIF, registo ANEPC, sede, filial e telefones;
+4. Significado e designação final da coluna `SE`. Decidido: confirmação de segurança do extintor («SE - Confirmação de segurança do extintor»), uma verificação como as restantes (secção 7.4);
 5. Regras oficiais de numeração do relatório e aplicação do ATCUD;
-6. Moradas das oficinas fixas e matrículas das oficinas móveis atuais;
+6. Oficinas. Decidido: uma oficina fixa, Quinta Dr. Beirão, Lote 14, Loja R/C, 6000-140 Castelo Branco, e uma oficina móvel, a viatura com matrícula 70-LA-05. O técnico seleciona a oficina ao abrir a intervenção de manutenção (secção 7.1). As oficinas são configuração, para se poderem acrescentar outras;
 7. Se ORIGINAL e CÓPIA devem integrar um único PDF ou ficheiros separados;
 8. Plataformas obrigatórias do backoffice: web, desktop ou ambas;
 9. Fornecedor de email e notificações;
 10. ERP a integrar e campos de correspondência. Decidido: não há importação inicial; clientes e instalações são introduzidos manualmente no arranque. Uma integração futura com o ERP da empresa (número de cliente, nome, NIF, morada e outros dados) tem de ser possível, e a arquitetura deve facilitá-la (o ERP e os campos ainda estão por definir);
-11. Regras finais das checklists por tipo/capacidade de extintor;
-12. Catálogo de critérios de rejeição validado com base na edição aplicável da NP 4413;
-13. Regras exatas que determinam carregamento, prova hidráulica e previsão de extintor novo. Até ser decidido (a confirmar), a aplicação usa valores provisórios configuráveis: prova hidráulica a cada 10 anos desde a última ou o fabrico, carregamento a cada 5 anos desde o último, a entrada em serviço ou o fabrico, e aviso 90 dias antes;
+11. Regras finais das checklists por tipo/capacidade de extintor. Decidido em princípio: o relatório oficial de manutenção de extintores da empresa é a base dos campos de verificação obrigatórios para cada tipo e capacidade de extintor; as checklists adaptam-se ao agente extintor e às características do equipamento, conforme a NP 4413 aplicável. A aguardar o relatório, que a empresa vai enviar;
+12. Critérios de rejeição. Decidido: os previstos na NP 4413, na edição em vigor; a aplicação permite selecionar os motivos de rejeição aplicáveis ao equipamento. A aguardar a lista de critérios da edição que a empresa aplica;
+13. Regras exatas que determinam carregamento, prova hidráulica e previsão de extintor novo. Decidido: a periodicidade e as condições seguem a NP 4413, conforme o tipo de extintor, o agente extintor e as características do equipamento; não se aplicam automaticamente 5 e 10 anos a todos os equipamentos. A aguardar as regras da norma pela empresa. Até lá, a aplicação ainda mostra os valores provisórios (prova hidráulica a cada 10 anos desde a última ou o fabrico, carregamento a cada 5 anos desde o último, a entrada em serviço ou o fabrico, aviso 90 dias antes), que têm de ser substituídos por regras por agente e tipo;
 14. Prazos e documentos a controlar no painel de conformidade;
 15. Eventos que geram notificações push;
 16. Canal de recuperação da palavra-passe (email ou SMS), dependendo do ponto 9;
@@ -799,7 +810,7 @@ O MVP será aceite quando for possível:
 20. O que significa um cliente "bloqueado". Decidido: por exemplo, uma fatura por pagar; a manutenção mantém-se agendada e visível, a aplicação assinala o cliente, e a manutenção não é feita até a fatura ser paga;
 21. Consentimentos e preferências de envio. Decidido: consentimento para utilizar os dados pessoais apenas na aplicação e para receber relatórios por email, assinado pelo cliente no local, separadamente do relatório; e um email de lembrete um mês antes da manutenção agendada;
 22. Se devem ser aceites números de contribuinte estrangeiros. Decidido: para já, apenas NIF português, validado pelo dígito de controlo; números estrangeiros poderão ser acrescentados mais tarde;
-23. Regras do cadastro de extintores (secção 4.4). Valores em uso, a confirmar: apenas o Administrador e o Técnico Coordenador registam e alteram extintores, os restantes perfis consultam; o número de identificação visível é único entre os extintores em serviço de uma instalação e o número de série é único em todos; os tipos são uma lista fixa (pó ABC, pó BC, CO₂, água, água com aditivo, espuma, outro com descrição); um extintor pode ser transferido para qualquer instalação ativa; continua em aberto se os técnicos podem registar extintores no local;
+23. Regras do cadastro de extintores (secção 4.4). Valores em uso, a confirmar: apenas o Administrador e o Técnico Coordenador registam e alteram extintores, os restantes perfis consultam; o número de identificação visível é único entre os extintores em serviço de uma instalação e o número de série é único em todos; os tipos são uma lista fixa (pó ABC, pó BC, CO₂, água, água com aditivo, espuma, outro com descrição); um extintor pode ser transferido para qualquer instalação ativa. Decidido: os técnicos podem registar no local, durante uma intervenção de manutenção, um extintor que não esteja no cadastro do cliente, com a identificação e as características; passa a integrar o cadastro do cliente e fica associado à intervenção em curso;
 24. Códigos QR. Decidido para já: a aplicação não usa códigos QR. Os equipamentos são identificados pelo número de cliente e pelo número visível do extintor (secções 4.4 e 7.2). Os códigos QR poderão ser adotados mais tarde, por isso os pontos sobre QR são mantidos, assinalados como não usados, em vez de removidos;
 25. Regras do planeamento de manutenções (secções 5.1 a 5.3). Valores em uso, a confirmar: enquanto as visitas de manutenção não forem registadas na aplicação, o escritório indica a data da última manutenção de cada instalação; a próxima manutenção é o primeiro mês do plano (o mês previsto e depois a cada periodicidade) pelo menos meio período depois da última, ou o mês da última mais a periodicidade se não houver mês previsto, ou o primeiro mês do plano a partir de agora se não houver última manutenção; sem nenhum dos dois fica «por agendar»; fica em atraso quando o seu mês passa; alertas 60 e 30 dias antes do primeiro dia desse mês (configuráveis), durante o mês, no último dia e quando em atraso.
 

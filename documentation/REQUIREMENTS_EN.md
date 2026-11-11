@@ -157,6 +157,7 @@ Each extinguisher must maintain permanent identity and own history.
 - Manufacturing date;
 - Date of last hydraulic test;
 - Date of last charge;
+- Chemical powder batch, for powder extinguishers (the batch of the last charge; it changes when the extinguisher is charged);
 - Extinguisher status;
 - Extinguisher pressure in bar, when applicable;
 - Tare, nominal charge, and expected weight, when applicable;
@@ -313,12 +314,14 @@ The provided template requires, per extinguisher:
 | IF | Operating conformity | Y / N / N/A |
 | BA | Base conformity | Y / N / N/A |
 | ES | Extinguisher tightness conformity | Y / N / N/A |
-| SE | Verification identified in template as SE | Y / N / N/A |
+| SE | Extinguisher safety confirmation | Y / N / N/A |
 | TC | Charge tolerance conformity | Y / N / N/A |
 | CE | Extinguisher CE mark conformity | Y / N / N/A |
 | ME | Extinguisher manometer conformity | Y / N / N/A |
 
-**Point to confirm before final implementation:** The template displays the column `SE`, but the printed legend does not explicitly explain its meaning. The designation must be confirmed by Alarmes 24 - Proteção e Incêndios and configured in the checklist.
+The template's legend does not explain `SE`; the company confirmed it is the extinguisher safety confirmation ("Confirmação de segurança do extintor", decision 4, section 21), and the report legend must include it.
+
+Which of these verifications apply, and which are mandatory, depends on the extinguisher's agent and characteristics, per the applicable NP 4413 (decision 11). The company's official extinguisher maintenance report is the basis for the final checklists.
 
 ### 7.5 Result per extinguisher
 
@@ -436,7 +439,7 @@ For each extinguisher, the PDF must display:
 6. Extinguisher type;
 7. Capacity in kg;
 8. Date of last hydraulic test;
-9. Date of last charge;
+9. Date of last charge, and chemical powder batch ("Lote Pó Químico") for powder extinguishers;
 10. Extinguisher status;
 11. Extinguisher pressure in bar;
 12. CV, MD, PQ, VM, TP, SU, IF, BA, ES, SE, TC, CE, and ME;
@@ -457,6 +460,14 @@ For each extinguisher, the PDF must display:
 - Selection of fixed or mobile workshop;
 - Fixed workshop address or mobile workshop license plate;
 - Configurable mandatory legal elements.
+
+### 8.4.1 Statement of responsibility
+
+The company's report (`Relatório Extintores tipo AL24`) starts with a statement of responsibility ("Termo de Responsabilidade") by the company's technical lead, recognised by ANEPC under Portaria 773/2009. It states that the maintenance of the listed equipment ("Meios de 1ª Intervenção (Extintores)") was completed on a date at the identified building, following the applicable technical rules, Decree-Law 220/2008 (republished by Law 123/2019) and Portaria 1532/2008 (updated by Portaria 135/2020), and that the equipment list is part of it. It shows:
+
+- Building or site, its address, the customer, and the customer's tax number;
+- The technical lead's name and tax number, and the company's name, tax number, head office, and ANEPC registration (configuration, not typed per report);
+- The completion date, the place and date of signature, and the technical lead's signature.
 
 ### 8.5 Numbering and immutability
 
@@ -777,19 +788,19 @@ The MVP will be accepted when it is possible to:
 
 ## 21. Pending decisions before development
 
-1. Final legal data of Alarmes 24 - Proteção e Incêndios: tax number, address, and contacts;
-2. ANEPC registration number and exact data of NP 4413 certification;
-3. Authorized logos and graphic rules of the new header;
-4. Meaning and final designation of column `SE`;
+1. Final legal data of Alarmes 24 - Proteção e Incêndios. Decided: Alarmes 24 - Proteção e Incêndios, Lda., tax number (NIF) 519 150 112; head office Quinta Dr. Beirão, Lote 14, Loja 2 R/C, 6000-140 Castelo Branco, telephone 272 240 960; branch Rua Prof. Henrique Barros 26A, Loja 10, 2685-338 Prior Velho, telephone 217 279 561. The company's report template shows NIF 519159112, which fails the check digit; 519 150 112, from the header images, is used (to confirm);
+2. ANEPC registration number and exact data of NP 4413 certification. Decided: ANEPC registration 3452651 (Portaria 773/2009); reports follow NP 4413:2019;
+3. Authorized logos and graphic rules of the new header. Decided: the company's shield logo ("Alarmes 24 - Proteção e Incêndios") and its header banners with the company name, NIF, ANEPC registration, head office, branch, and telephones;
+4. Meaning and final designation of column `SE`. Decided: extinguisher safety confirmation ("SE - Confirmação de segurança do extintor"), a verification like the others (section 7.4);
 5. Official rules for report numbering and ATCUD application;
-6. Fixed workshop addresses and current mobile workshop license plates;
+6. Workshops. Decided: one fixed workshop, Quinta Dr. Beirão, Lote 14, Loja R/C, 6000-140 Castelo Branco, and one mobile workshop, the vehicle with license plate 70-LA-05. The technician selects the workshop when opening a maintenance intervention (section 7.1). Workshops are configuration, so others can be added later;
 7. Whether ORIGINAL and COPY should be integrated in a single PDF or separate files;
 8. Mandatory backoffice platforms: web, desktop, or both;
 9. Email and notification provider;
 10. ERP to integrate and field mapping. Decided: no initial data import; customers and installations are entered manually at launch. A future integration with the company's ERP (customer number, name, tax number, address, and other details) must be possible, and the architecture must make it easy (which ERP and the field mapping are still open);
-11. Final checklists rules by extinguisher type/capacity;
-12. Rejection criteria catalog validated based on applicable NP 4413 edition;
-13. Exact rules that determine charging, hydraulic test, and new extinguisher forecast. Until decided (to confirm), the application uses configurable placeholders: hydraulic test every 10 years from the last one or manufacture, charge every 5 years from the last one, service entry, or manufacture, and a warning 90 days before;
+11. Final checklists rules by extinguisher type/capacity. Decided in principle: the company's official extinguisher maintenance report is the basis of the mandatory verification fields for each extinguisher type and capacity; the checklists are adapted to the extinguishing agent and the equipment's characteristics, per the applicable NP 4413. Waiting for the report, which the company will send;
+12. Rejection criteria. Decided: the criteria of NP 4413, edition in force; the application lets the technician select the rejection reasons that apply to the equipment. Waiting for the list of criteria of the edition the company applies;
+13. Exact rules that determine charging, hydraulic test, and new extinguisher forecast. Decided: the periodicity and conditions follow NP 4413, according to the extinguisher type, the extinguishing agent, and the equipment's characteristics; 5 and 10 years must not be applied automatically to all equipment. Waiting for the norm's rules from the company. Until then, the application still shows the placeholders (hydraulic test every 10 years from the last one or manufacture, charge every 5 years from the last one, service entry, or manufacture, warning 90 days before), which must be replaced by rules per agent and type;
 14. Exact deadlines and documents to control on the compliance dashboard;
 15. Events that trigger push notifications;
 16. Password reset channel (email or SMS), depending on item 9;
@@ -799,7 +810,7 @@ The MVP will be accepted when it is possible to:
 20. What "blocked" means for a customer. Decided: for example an unpaid invoice; maintenance stays scheduled and visible, the application flags the customer, and maintenance is not carried out until the invoice is paid (section 4.2);
 21. Consents and sending preferences. Decided: consent to use personal data only within the application and to receive reports by email, signed by the customer on site, separately from the report (section 23.5); plus a reminder email one month before the scheduled maintenance (section 23.6);
 22. Whether foreign tax numbers must be accepted. Decided: for now only Portuguese tax numbers (NIF), checked with their check digit; foreign numbers may be added later;
-23. Extinguisher registry rules (section 4.4). Defaults in use, to confirm: only the Administrator and the Coordinator Technician register and change extinguishers, other profiles read; the visible identification number is unique among an installation's extinguishers in service and the serial number unique across all; the types are a fixed list (ABC powder, BC powder, CO₂, water, water with additive, foam, other with a description); an extinguisher can be transferred to any active installation; whether technicians may register an extinguisher on site is still open;
+23. Extinguisher registry rules (section 4.4). Defaults in use, to confirm: only the Administrator and the Coordinator Technician register and change extinguishers, other profiles read; the visible identification number is unique among an installation's extinguishers in service and the serial number unique across all; the types are a fixed list (ABC powder, BC powder, CO₂, water, water with additive, foam, other with a description); an extinguisher can be transferred to any active installation. Decided: technicians may register on site, during a maintenance intervention, an extinguisher missing from the customer's registry, with its identification and characteristics; it joins the customer's registry and is linked to the intervention in progress;
 24. QR codes. Decided for now: the application does not use QR codes. Equipment is identified by the customer number and the extinguisher's visible number (sections 4.4 and 7.2). QR codes may be adopted later, so the QR items are kept, marked as not used, instead of removed;
 25. Maintenance planning rules (sections 5.1 to 5.3). Defaults in use, to confirm: until maintenance visits are recorded in the application, the office types each installation's last maintenance date; the next maintenance is the first planned month (the planned month, then every periodicity) at least half a period after the last one, or the last one's month plus the periodicity without a planned month, or the first planned month from now without a last maintenance; without either it is "to be scheduled"; it is overdue once its month has passed; alerts 60 and 30 days before the first day of that month (configurable), during the month, on its last day, and once overdue.
 
