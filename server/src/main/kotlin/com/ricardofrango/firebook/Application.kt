@@ -57,6 +57,15 @@ import com.ricardofrango.firebook.planning.domain.ListPlanningUseCase
 import com.ricardofrango.firebook.planning.domain.MaintenanceSchedule
 import com.ricardofrango.firebook.planning.domain.PlanningSummaryUseCase
 import com.ricardofrango.firebook.planning.routes.planningRoutes
+import com.ricardofrango.firebook.visits.data.PostgresVisitRepository
+import com.ricardofrango.firebook.visits.domain.AddExtinguisherToVisitUseCase
+import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
+import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
+import com.ricardofrango.firebook.visits.domain.PrepareVisitUseCase
+import com.ricardofrango.firebook.visits.domain.SaveVisitRecordUseCase
+import com.ricardofrango.firebook.visits.domain.SubmitVisitUseCase
+import com.ricardofrango.firebook.visits.routes.VisitUseCases
+import com.ricardofrango.firebook.visits.routes.visitsRoutes
 import com.ricardofrango.firebook.users.domain.CreateUserUseCase
 import com.ricardofrango.firebook.users.domain.ListUsersUseCase
 import com.ricardofrango.firebook.users.domain.ResetUserPasswordUseCase
@@ -174,13 +183,15 @@ fun Application.module() {
         val extinguishers = PostgresExtinguisherRepository(database)
         val photos = PostgresPhotoRepository(database)
         val storage = FileStorage.from(serverConfig.storage)
+        val createExtinguisher = CreateExtinguisherUseCase(extinguishers, getInstallation, clock)
+        val changeExtinguisherStatus = ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock)
         extinguishersRoutes(
             ExtinguisherUseCases(
                 list = ListExtinguishersUseCase(extinguishers, getInstallation),
                 get = GetExtinguisherUseCase(extinguishers, getInstallation),
-                create = CreateExtinguisherUseCase(extinguishers, getInstallation, clock),
+                create = createExtinguisher,
                 update = UpdateExtinguisherUseCase(extinguishers, clock),
-                changeStatus = ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock),
+                changeStatus = changeExtinguisherStatus,
                 getInstallation = getInstallation,
                 dueDates = dueDates,
                 clock = clock,
@@ -188,6 +199,20 @@ fun Application.module() {
                 uploadPhoto = UploadPhotoUseCase(extinguishers, photos, storage, clock),
                 getPhoto = GetPhotoUseCase(photos, storage),
                 deletePhoto = DeletePhotoUseCase(photos, clock),
+            ),
+            users,
+        )
+        val visits = PostgresVisitRepository(database)
+        val getVisit = GetVisitUseCase(visits, getInstallation, extinguishers)
+        visitsRoutes(
+            VisitUseCases(
+                prepare = PrepareVisitUseCase(getInstallation, extinguishers, visits, dueDates, clock),
+                open = OpenVisitUseCase(getInstallation, extinguishers, visits, clock),
+                get = getVisit,
+                saveRecord = SaveVisitRecordUseCase(visits, changeExtinguisherStatus, clock),
+                addExtinguisher = AddExtinguisherToVisitUseCase(visits, createExtinguisher, extinguishers, getInstallation, changeExtinguisherStatus),
+                submit = SubmitVisitUseCase(getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock),
+                visits = visits,
             ),
             users,
         )

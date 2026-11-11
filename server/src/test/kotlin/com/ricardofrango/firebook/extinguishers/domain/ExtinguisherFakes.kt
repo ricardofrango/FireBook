@@ -27,6 +27,8 @@ class InMemoryExtinguisherRepository : ExtinguisherRepository {
         it.id != exceptId && it.installationId == installationId && it.status.inService && it.number.equals(number, ignoreCase = true)
     }
 
+    override fun findBySerialNumber(serialNumber: String) = extinguishers.values.firstOrNull { it.serialNumber.equals(serialNumber, ignoreCase = true) }
+
     override fun serialNumberInUse(serialNumber: String, exceptId: UUID?) =
         extinguishers.values.any { it.id != exceptId && it.serialNumber.equals(serialNumber, ignoreCase = true) }
 

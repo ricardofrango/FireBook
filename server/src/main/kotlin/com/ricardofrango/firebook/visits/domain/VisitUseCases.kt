@@ -1,0 +1,333 @@
+package com.ricardofrango.firebook.visits.domain
+
+import com.ricardofrango.firebook.customers.domain.InstallationDetails
+import com.ricardofrango.firebook.customers.domain.InstallationRepository
+import com.ricardofrango.firebook.customers.domain.GetInstallationUseCase
+import com.ricardofrango.firebook.extinguishers.DueStatus
+import com.ricardofrango.firebook.extinguishers.domain.ChangeExtinguisherStatusUseCase
+import com.ricardofrango.firebook.extinguishers.domain.ChangeStatusResult
+import com.ricardofrango.firebook.extinguishers.domain.CreateExtinguisherUseCase
+import com.ricardofrango.firebook.extinguishers.domain.DueDates
+import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
+import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherError
+import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherInput
+import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherRepository
+import com.ricardofrango.firebook.extinguishers.domain.RegistryStatus
+import com.ricardofrango.firebook.extinguishers.domain.SaveExtinguisherResult
+import com.ricardofrango.firebook.extinguishers.domain.today
+import com.ricardofrango.firebook.visits.QuickOutcome
+import com.ricardofrango.firebook.visits.VisitBlockerKind
+import com.ricardofrango.firebook.visits.VisitOperation
+import com.ricardofrango.firebook.visits.VisitResult
+import com.ricardofrango.firebook.visits.VisitStatus
+import java.time.Clock
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+/** An extinguisher in a preparation list, with the date that put it there. */
+data class PlannedExtinguisher(val extinguisher: Extinguisher, val lastOn: LocalDate?)
+
+/** What a visit to an installation will involve (REQUIREMENTS section 6.1): totals by operation, not summed. */
+data class VisitPreparation(
+    val installation: InstallationDetails,
+    val extinguishers: List<Extinguisher>,
+    val charges: List<PlannedExtinguisher>,
+    val hydraulicTests: List<PlannedExtinguisher>,
+    val newForecast: List<PlannedExtinguisher>,
+    val workshops: List<Workshop>,
+    val visitInProgress: Visit?,
+)
+
+/**
+ * Prepares a visit: every active extinguisher gets its annual maintenance; those whose charge or hydraulic test is
+ * due by the end of the visit's month are listed for it (decision 13: placeholder intervals until the NP 4413 rules
+ * arrive); temporarily removed extinguishers, and those rejected and not left operational last time, are the forecast
+ * of new ones.
+ */
+class PrepareVisitUseCase(
+    private val getInstallation: GetInstallationUseCase,
+    private val extinguishers: ExtinguisherRepository,
+    private val visits: VisitRepository,
+    private val dueDates: DueDates,
+    private val clock: Clock,
+) {
+    operator fun invoke(installationId: UUID): VisitPreparation? {
+        val installation = getInstallation(installationId) ?: return null
+        val all = extinguishers.findByInstallation(installationId)
+        val active = all.filter { it.status == RegistryStatus.ACTIVE }
+        val today = clock.today()
+        val endOfMonth = today.withDayOfMonth(today.lengthOfMonth())
+        fun dueBy(date: LocalDate?, status: DueStatus) = status == DueStatus.OVERDUE || (date != null && !date.isAfter(endOfMonth))
+        val charges = active.filter { dueDates.nextCharge(it, today).let { due -> dueBy(due.date, due.status) } }
+            .map { PlannedExtinguisher(it, it.lastChargeOn ?: it.inServiceOn ?: it.manufacturedOn) }
+        val hydraulicTests = active.filter { dueDates.nextHydraulicTest(it, today).let { due -> dueBy(due.date, due.status) } }
+            .map { PlannedExtinguisher(it, it.lastHydraulicTestOn ?: it.manufacturedOn) }
+        val previous = visits.previousRecords(active.map { it.id })
+        val removed = all.filter { it.status == RegistryStatus.REMOVED }.map { PlannedExtinguisher(it, null) }
+        val rejected = active.mapNotNull { e ->
+            previous[e.id]?.takeIf { it.record.result == VisitResult.REJECTED && it.record.operationalOnSite == false }
+                ?.let { PlannedExtinguisher(e, it.visitDate) }
+        }
+        return VisitPreparation(installation, active, charges, hydraulicTests, removed + rejected, visits.workshops(), visits.findInProgress(installationId))
+    }
+}
+
+sealed interface OpenVisitResult {
+    data class Opened(val visit: Visit) : OpenVisitResult
+    data class AlreadyInProgress(val visit: Visit) : OpenVisitResult
+    data object InvalidWorkshop : OpenVisitResult
+    data object NotFound : OpenVisitResult
+}
+
+/**
+ * Opens a visit with the installation's active extinguishers, each planned for its annual maintenance and for the
+ * charges and hydraulic tests the technician confirmed ([charges], [hydraulicTests]).
+ */
+class OpenVisitUseCase(
+    private val getInstallation: GetInstallationUseCase,
+    private val extinguishers: ExtinguisherRepository,
+    private val visits: VisitRepository,
+    private val clock: Clock,
+) {
+    operator fun invoke(actorId: UUID, installationId: UUID, workshopId: UUID, contactsConfirmed: Boolean, charges: Set<UUID>, hydraulicTests: Set<UUID>): OpenVisitResult {
+        getInstallation(installationId) ?: return OpenVisitResult.NotFound
+        visits.findInProgress(installationId)?.let { return OpenVisitResult.AlreadyInProgress(it) }
+        if (visits.workshops().none { it.id == workshopId }) return OpenVisitResult.InvalidWorkshop
+        val now = clock.instant()
+        val visit = Visit(
+            id = UUID.randomUUID(), installationId = installationId, status = VisitStatus.IN_PROGRESS, workshopId = workshopId,
+            technicianId = actorId, openedAt = now, visitDate = clock.today(), contactsConfirmed = contactsConfirmed,
+            updatedAt = now, updatedBy = actorId,
+        )
+        val rows = extinguishers.findByInstallation(installationId).filter { it.status == RegistryStatus.ACTIVE }.mapIndexed { index, e ->
+            val planned = buildSet {
+                add(VisitOperation.ANNUAL_MAINTENANCE)
+                if (e.id in charges) add(VisitOperation.CHARGE)
+                if (e.id in hydraulicTests) add(VisitOperation.HYDRAULIC_TEST)
+            }
+            VisitExtinguisher(visit.id, e.id, index, addedOnSite = false, plannedOperations = planned, record = VisitRecord(operations = planned))
+        }
+        return try {
+            visits.create(visit, rows)
+            OpenVisitResult.Opened(visit)
+        } catch (e: VisitInProgressException) {
+            visits.findInProgress(installationId)?.let { OpenVisitResult.AlreadyInProgress(it) } ?: throw e
+        }
+    }
+}
+
+/** A visit with everything its screens show. */
+data class VisitDetails(
+    val visit: Visit,
+    val installation: InstallationDetails,
+    val workshop: Workshop,
+    val extinguishers: List<Pair<VisitExtinguisher, Extinguisher>>,
+    val previous: Map<UUID, PreviousRecord>,
+    val rejectionReasons: List<RejectionReason>,
+) {
+    /** What keeps the visit from concluding, per extinguisher. */
+    val blockers: List<Triple<UUID, VisitBlockerKind, Int>>
+        get() = extinguishers.flatMap { (row, _) -> row.record.blockers().map { (kind, count) -> Triple(row.extinguisherId, kind, count) } }
+}
+
+class GetVisitUseCase(
+    private val visits: VisitRepository,
+    private val getInstallation: GetInstallationUseCase,
+    private val extinguishers: ExtinguisherRepository,
+) {
+    operator fun invoke(id: UUID): VisitDetails? {
+        val visit = visits.findById(id) ?: return null
+        val installation = getInstallation(visit.installationId) ?: return null
+        val workshop = visits.workshops().firstOrNull { it.id == visit.workshopId } ?: return null
+        val rows = visits.extinguishers(id).mapNotNull { row -> extinguishers.findById(row.extinguisherId)?.let { row to it } }
+        // The reference values are those of the visit before this one
+        val previous = if (visit.status == VisitStatus.IN_PROGRESS) visits.previousRecords(rows.map { it.first.extinguisherId }) else emptyMap()
+        return VisitDetails(visit, installation, workshop, rows, previous, visits.rejectionReasons())
+    }
+}
+
+enum class VisitError {
+    NOT_IN_PROGRESS,
+
+    /** APV with a blocking rejection reason, a result together with a quick outcome, or an unknown reason. */
+    INVALID_RECORD,
+
+    /** The replacement is not another active extinguisher of the visit. */
+    INVALID_REPLACEMENT,
+    INCOMPLETE,
+    MISSING_SIGNATURE,
+}
+
+sealed interface VisitChangeResult {
+    data object Changed : VisitChangeResult
+    data class Invalid(val error: VisitError) : VisitChangeResult
+    data object NotFound : VisitChangeResult
+}
+
+/**
+ * Saves what was recorded for one extinguisher. A replacement is final: it links both extinguishers in the registry
+ * at once, so the record cannot change afterwards.
+ */
+class SaveVisitRecordUseCase(
+    private val visits: VisitRepository,
+    private val changeStatus: ChangeExtinguisherStatusUseCase,
+    private val clock: Clock,
+) {
+    operator fun invoke(actorId: UUID, visitId: UUID, extinguisherId: UUID, record: VisitRecord): VisitChangeResult {
+        val visit = visits.findById(visitId) ?: return VisitChangeResult.NotFound
+        if (visit.status != VisitStatus.IN_PROGRESS) return VisitChangeResult.Invalid(VisitError.NOT_IN_PROGRESS)
+        val rows = visits.extinguishers(visitId)
+        val row = rows.firstOrNull { it.extinguisherId == extinguisherId } ?: return VisitChangeResult.NotFound
+        if (row.record.outcome == QuickOutcome.REPLACED) return VisitChangeResult.Invalid(VisitError.INVALID_RECORD)
+        val reasons = visits.rejectionReasons().associateBy { it.code }
+        val valid = (record.result == null || record.outcome == null) &&
+            record.rejections.all { it.reasonCode in reasons } &&
+            !(record.result == VisitResult.APPROVED && record.rejections.any { reasons[it.reasonCode]?.blocking == true }) &&
+            (record.outcome == QuickOutcome.REPLACED) == (record.replacedById != null)
+        if (!valid) return VisitChangeResult.Invalid(VisitError.INVALID_RECORD)
+        if (record.outcome == QuickOutcome.REPLACED) {
+            val replacementId = record.replacedById!!
+            if (replacementId == extinguisherId || rows.none { it.extinguisherId == replacementId }) {
+                return VisitChangeResult.Invalid(VisitError.INVALID_REPLACEMENT)
+            }
+            if (changeStatus.replace(actorId, extinguisherId, replacementId) != ChangeStatusResult.Changed) {
+                return VisitChangeResult.Invalid(VisitError.INVALID_REPLACEMENT)
+            }
+        }
+        visits.saveRecord(visitId, extinguisherId, record.cleaned(), clock.instant(), actorId)
+        return VisitChangeResult.Changed
+    }
+
+    private fun VisitRecord.cleaned() = copy(
+        powderBatch = powderBatch.clean(),
+        conditionsNote = conditionsNote.clean(),
+        replacedParts = replacedParts.clean(),
+        observations = observations.clean(),
+        rejections = rejections.map { it.copy(component = it.component.clean(), description = it.description.clean()) },
+        // Only a rejection says whether the extinguisher stayed operational on site
+        operationalOnSite = operationalOnSite.takeIf { result == VisitResult.REJECTED },
+    )
+}
+
+sealed interface AddToVisitResult {
+    data object Added : AddToVisitResult
+    data class Invalid(val error: ExtinguisherError) : AddToVisitResult
+
+    /** Its serial number belongs to an extinguisher of another installation, which can be moved here instead. */
+    data class InOtherInstallation(val extinguisher: Extinguisher, val installation: InstallationDetails) : AddToVisitResult
+    data class VisitInvalid(val error: VisitError) : AddToVisitResult
+    data object NotFound : AddToVisitResult
+}
+
+/**
+ * Registers on site an extinguisher missing from the customer's registry (decision 23): it joins the registry and
+ * this visit. Technicians may do it during a visit, unlike in the registry screens.
+ */
+class AddExtinguisherToVisitUseCase(
+    private val visits: VisitRepository,
+    private val create: CreateExtinguisherUseCase,
+    private val extinguishers: ExtinguisherRepository,
+    private val getInstallation: GetInstallationUseCase,
+    private val changeStatus: ChangeExtinguisherStatusUseCase,
+) {
+    operator fun invoke(actorId: UUID, visitId: UUID, input: ExtinguisherInput): AddToVisitResult {
+        val visit = visits.findById(visitId) ?: return AddToVisitResult.NotFound
+        if (visit.status != VisitStatus.IN_PROGRESS) return AddToVisitResult.VisitInvalid(VisitError.NOT_IN_PROGRESS)
+        return when (val result = create(actorId, visit.installationId, input)) {
+            is SaveExtinguisherResult.Saved -> {
+                visits.addExtinguisher(newRow(visit, result.extinguisher.id))
+                AddToVisitResult.Added
+            }
+            is SaveExtinguisherResult.Invalid -> elsewhere(visit, input, result.error) ?: AddToVisitResult.Invalid(result.error)
+            SaveExtinguisherResult.NotFound -> AddToVisitResult.NotFound
+        }
+    }
+
+    private fun elsewhere(visit: Visit, input: ExtinguisherInput, error: ExtinguisherError): AddToVisitResult? {
+        if (error != ExtinguisherError.SERIAL_NUMBER_IN_USE) return null
+        val serial = input.serialNumber?.trim() ?: return null
+        val existing = extinguishers.findBySerialNumber(serial)?.takeIf { it.status.inService && it.installationId != visit.installationId } ?: return null
+        val installation = getInstallation(existing.installationId) ?: return null
+        return AddToVisitResult.InOtherInstallation(existing, installation)
+    }
+
+    private fun newRow(visit: Visit, extinguisherId: UUID): VisitExtinguisher {
+        val order = (visits.extinguishers(visit.id).maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val planned = setOf(VisitOperation.ANNUAL_MAINTENANCE)
+        return VisitExtinguisher(visit.id, extinguisherId, order, addedOnSite = true, plannedOperations = planned, record = VisitRecord(operations = planned))
+    }
+
+    /** Transfers [extinguisherId] from its installation into the visit's ("Mover para aqui"), and adds it to the visit. */
+    fun move(actorId: UUID, visitId: UUID, extinguisherId: UUID): AddToVisitResult {
+        val visit = visits.findById(visitId) ?: return AddToVisitResult.NotFound
+        if (visit.status != VisitStatus.IN_PROGRESS) return AddToVisitResult.VisitInvalid(VisitError.NOT_IN_PROGRESS)
+        if (visits.extinguishers(visitId).any { it.extinguisherId == extinguisherId }) return AddToVisitResult.Added
+        return when (val result = changeStatus.transfer(actorId, extinguisherId, visit.installationId)) {
+            ChangeStatusResult.Changed -> {
+                visits.addExtinguisher(newRow(visit, extinguisherId))
+                AddToVisitResult.Added
+            }
+            is ChangeStatusResult.Invalid -> AddToVisitResult.Invalid(result.error)
+            ChangeStatusResult.NotFound -> AddToVisitResult.NotFound
+        }
+    }
+}
+
+/**
+ * Concludes a visit on site with its signatures (REQUIREMENTS section 7.7) and submits it for validation. Until
+ * validation exists, submitting also updates the registry: the installation's last maintenance becomes the visit's
+ * date; charges and hydraulic tests set the extinguishers' dates (as recorded, or the visit's date); extinguishers
+ * taken to the workshop are removed from service.
+ */
+class SubmitVisitUseCase(
+    private val getVisit: GetVisitUseCase,
+    private val visits: VisitRepository,
+    private val installations: InstallationRepository,
+    private val extinguishers: ExtinguisherRepository,
+    private val changeStatus: ChangeExtinguisherStatusUseCase,
+    private val clock: Clock,
+) {
+    operator fun invoke(actorId: UUID, visitId: UUID, signatures: VisitSignatures): VisitChangeResult {
+        val details = getVisit(visitId) ?: return VisitChangeResult.NotFound
+        val visit = details.visit
+        if (visit.status != VisitStatus.IN_PROGRESS) return VisitChangeResult.Invalid(VisitError.NOT_IN_PROGRESS)
+        if (details.blockers.isNotEmpty()) return VisitChangeResult.Invalid(VisitError.INCOMPLETE)
+        val cleaned = signatures.copy(
+            technician = signatures.technician.trim(), coordinator = signatures.coordinator.clean(),
+            coordinatorName = signatures.coordinatorName.clean(), customer = signatures.customer.trim(), customerName = signatures.customerName.trim(),
+        )
+        if (cleaned.technician.isEmpty() || cleaned.customer.isEmpty() || cleaned.customerName.isEmpty()) {
+            return VisitChangeResult.Invalid(VisitError.MISSING_SIGNATURE)
+        }
+        val now = clock.instant()
+        details.extinguishers.forEach { (row, extinguisher) -> applyToRegistry(actorId, visit, row.record, extinguisher, now) }
+        val installation = details.installation.installation
+        if (installation.lastMaintenanceOn == null || installation.lastMaintenanceOn.isBefore(visit.visitDate)) {
+            installations.update(installation.copy(lastMaintenanceOn = visit.visitDate, audit = installation.audit.copy(updatedAt = now, updatedBy = actorId)))
+        }
+        visits.update(visit.copy(status = VisitStatus.SUBMITTED, submittedAt = now, submittedBy = actorId, signatures = cleaned, updatedAt = now, updatedBy = actorId))
+        return VisitChangeResult.Changed
+    }
+
+    private fun applyToRegistry(actorId: UUID, visit: Visit, record: VisitRecord, extinguisher: Extinguisher, now: java.time.Instant) {
+        if (record.outcome == QuickOutcome.REMOVED_TO_WORKSHOP) {
+            changeStatus.remove(actorId, extinguisher.id, "Retirado para oficina na manutenção de ${visit.visitDate.format(PT_DATE)}")
+            return
+        }
+        if (record.result == null) return
+        val charged = record.lastChargeOn ?: visit.visitDate.takeIf { VisitOperation.CHARGE in record.operations || VisitOperation.RECHARGE in record.operations }
+        val tested = record.lastHydraulicTestOn ?: visit.visitDate.takeIf { VisitOperation.HYDRAULIC_TEST in record.operations }
+        val updated = extinguisher.copy(
+            lastChargeOn = charged ?: extinguisher.lastChargeOn,
+            lastHydraulicTestOn = tested ?: extinguisher.lastHydraulicTestOn,
+        )
+        if (updated != extinguisher) extinguishers.update(updated.copy(audit = extinguisher.audit.copy(updatedAt = now, updatedBy = actorId)))
+    }
+
+    private companion object {
+        val PT_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    }
+}
+
+private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
