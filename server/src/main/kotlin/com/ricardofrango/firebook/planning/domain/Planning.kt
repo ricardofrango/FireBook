@@ -3,13 +3,16 @@ package com.ricardofrango.firebook.planning.domain
 import com.ricardofrango.firebook.customers.CustomerStatus
 import com.ricardofrango.firebook.customers.domain.Installation
 import com.ricardofrango.firebook.extinguishers.DueStatus
+import com.ricardofrango.firebook.extinguishers.domain.Due
 import com.ricardofrango.firebook.extinguishers.domain.DueDates
+import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherRepository
 import com.ricardofrango.firebook.extinguishers.domain.today
 import com.ricardofrango.firebook.planning.AlertKind
 import com.ricardofrango.firebook.planning.MaintenanceStatus
 import com.ricardofrango.firebook.planning.PlanningView
 import java.time.Clock
+import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
 
@@ -61,23 +64,83 @@ private fun PlannableInstallation.matches(filter: PlanningFilter): Boolean {
 
 private val byCustomerThenInstallation = compareBy<PlanningEntry>({ it.plannable.customerName.lowercase() }, { it.plannable.installation.name.lowercase() })
 
+/** The listing's chosen view, how many each view has, and the cities and municipalities to filter by. */
+data class PlanningPage(
+    val entries: List<PlanningEntry>,
+    val monthCount: Int,
+    val overdueCount: Int,
+    val unscheduledCount: Int,
+    val cities: List<String>,
+    val municipalities: List<String>,
+)
+
 /**
  * The monthly listing (REQUIREMENTS section 5.3): installations due in [month], those overdue (oldest first), or
- * those unscheduled, with [filter].
+ * those unscheduled, with [filter]; with the counts of all three views, so the tabs can show them.
  */
 class ListPlanningUseCase(private val planning: PlanningRepository, private val schedule: MaintenanceSchedule, private val clock: Clock) {
-    operator fun invoke(view: PlanningView, month: YearMonth, filter: PlanningFilter): List<PlanningEntry> {
+    operator fun invoke(view: PlanningView, month: YearMonth, filter: PlanningFilter): PlanningPage {
         val today = clock.today()
-        val entries = planning.plannable().filter { it.matches(filter) }.map { p ->
+        val all = planning.plannable()
+        val entries = all.filter { it.matches(filter) }.map { p ->
             val next = schedule.next(p.installation, today)
             PlanningEntry(p, next, schedule.alert(next, today))
         }
-        return when (view) {
-            PlanningView.MONTH -> entries.filter { schedule.isDueIn(it.plannable.installation, it.next, month) }.sortedWith(byCustomerThenInstallation)
-            PlanningView.OVERDUE -> entries.filter { it.next.status == MaintenanceStatus.OVERDUE }
-                .sortedWith(compareBy<PlanningEntry> { it.next.month }.then(byCustomerThenInstallation))
-            PlanningView.UNSCHEDULED -> entries.filter { it.next.status == MaintenanceStatus.UNSCHEDULED }.sortedWith(byCustomerThenInstallation)
-        }
+        val inMonth = entries.filter { schedule.isDueIn(it.plannable.installation, it.next, month) }.sortedWith(byCustomerThenInstallation)
+        val overdue = entries.filter { it.next.status == MaintenanceStatus.OVERDUE }
+            .sortedWith(compareBy<PlanningEntry> { it.next.month }.then(byCustomerThenInstallation))
+        val unscheduled = entries.filter { it.next.status == MaintenanceStatus.UNSCHEDULED }.sortedWith(byCustomerThenInstallation)
+        fun distinct(values: List<String?>) = values.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+        return PlanningPage(
+            entries = when (view) {
+                PlanningView.MONTH -> inMonth
+                PlanningView.OVERDUE -> overdue
+                PlanningView.UNSCHEDULED -> unscheduled
+            },
+            monthCount = inMonth.size,
+            overdueCount = overdue.size,
+            unscheduledCount = unscheduled.size,
+            cities = distinct(all.map { it.installation.address.city }),
+            municipalities = distinct(all.map { it.installation.address.municipality }),
+        )
+    }
+}
+
+/** An active extinguisher with a hydraulic test or charge due soon or overdue, in a planned installation. */
+data class DueExtinguisher(
+    val extinguisher: Extinguisher,
+    val plannable: PlannableInstallation,
+    val nextHydraulicTest: Due,
+    val nextCharge: Due,
+    /** Overdue when either is overdue, otherwise due soon. */
+    val status: DueStatus,
+    /** The earliest of the dates that are due soon or overdue. */
+    val dueOn: LocalDate,
+)
+
+/**
+ * "Extintores a vencer": active extinguishers of planned installations (of [technician]) whose hydraulic test or
+ * charge is due soon or overdue, earliest first.
+ */
+class ListDueExtinguishersUseCase(
+    private val planning: PlanningRepository,
+    private val extinguishers: ExtinguisherRepository,
+    private val dueDates: DueDates,
+    private val clock: Clock,
+) {
+    operator fun invoke(technician: TechnicianFilter): List<DueExtinguisher> {
+        val today = clock.today()
+        val installations = planning.plannable().filter { it.matches(PlanningFilter(technician = technician)) }.associateBy { it.installation.id }
+        val warned = setOf(DueStatus.DUE_SOON, DueStatus.OVERDUE)
+        return extinguishers.findActive().mapNotNull { e ->
+            val plannable = installations[e.installationId] ?: return@mapNotNull null
+            val test = dueDates.nextHydraulicTest(e, today)
+            val charge = dueDates.nextCharge(e, today)
+            val dates = listOf(test, charge).filter { it.status in warned }.mapNotNull { it.date }
+            if (dates.isEmpty()) return@mapNotNull null
+            val status = if (test.status == DueStatus.OVERDUE || charge.status == DueStatus.OVERDUE) DueStatus.OVERDUE else DueStatus.DUE_SOON
+            DueExtinguisher(e, plannable, test, charge, status, dates.min())
+        }.sortedWith(compareBy({ it.dueOn }, { it.plannable.customerName.lowercase() }, { it.extinguisher.number }))
     }
 }
 
@@ -93,9 +156,8 @@ data class PlanningSummary(
 
 class PlanningSummaryUseCase(
     private val planning: PlanningRepository,
-    private val extinguishers: ExtinguisherRepository,
     private val schedule: MaintenanceSchedule,
-    private val dueDates: DueDates,
+    private val dueExtinguishers: ListDueExtinguishersUseCase,
     private val clock: Clock,
 ) {
     operator fun invoke(technician: TechnicianFilter): PlanningSummary {
@@ -104,12 +166,7 @@ class PlanningSummaryUseCase(
             val next = schedule.next(p.installation, today)
             PlanningEntry(p, next, schedule.alert(next, today))
         }
-        val installationIds = entries.map { it.plannable.installation.id }.toSet()
-        val warned = setOf(DueStatus.DUE_SOON, DueStatus.OVERDUE)
-        val extinguishersDue = extinguishers.findActive().count { e ->
-            e.installationId in installationIds &&
-                (dueDates.nextHydraulicTest(e, today).status in warned || dueDates.nextCharge(e, today).status in warned)
-        }
+        val extinguishersDue = dueExtinguishers(technician).size
         return PlanningSummary(
             month = YearMonth.from(today),
             dueThisMonth = entries.count { it.next.status == MaintenanceStatus.DUE },

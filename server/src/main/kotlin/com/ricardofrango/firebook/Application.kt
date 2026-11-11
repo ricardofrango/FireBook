@@ -47,6 +47,7 @@ import com.ricardofrango.firebook.extinguishers.routes.ExtinguisherUseCases
 import com.ricardofrango.firebook.extinguishers.routes.extinguishersRoutes
 import com.ricardofrango.firebook.logging.RequestLogging
 import com.ricardofrango.firebook.planning.data.PostgresPlanningRepository
+import com.ricardofrango.firebook.planning.domain.ListDueExtinguishersUseCase
 import com.ricardofrango.firebook.planning.domain.ListPlanningUseCase
 import com.ricardofrango.firebook.planning.domain.MaintenanceSchedule
 import com.ricardofrango.firebook.planning.domain.PlanningSummaryUseCase
@@ -178,9 +179,11 @@ fun Application.module() {
             users,
         )
         val planning = PostgresPlanningRepository(database)
+        val dueExtinguishers = ListDueExtinguishersUseCase(planning, extinguishers, dueDates, clock)
         planningRoutes(
             list = ListPlanningUseCase(planning, schedule, clock),
-            summary = PlanningSummaryUseCase(planning, extinguishers, schedule, dueDates, clock),
+            summary = PlanningSummaryUseCase(planning, schedule, dueExtinguishers, clock),
+            dueExtinguishers = dueExtinguishers,
             users = users,
             clock = clock,
         )

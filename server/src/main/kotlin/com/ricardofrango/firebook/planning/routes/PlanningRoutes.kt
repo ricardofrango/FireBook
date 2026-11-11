@@ -8,11 +8,20 @@ import com.ricardofrango.firebook.auth.routes.withRoles
 import com.ricardofrango.firebook.customers.api.UserRefDto
 import com.ricardofrango.firebook.extinguishers.domain.today
 import com.ricardofrango.firebook.planning.PlanningView
+import com.ricardofrango.firebook.extinguishers.DueStatus
+import com.ricardofrango.firebook.extinguishers.api.DueDto
+import com.ricardofrango.firebook.extinguishers.api.InstallationRefDto
+import com.ricardofrango.firebook.extinguishers.domain.Due
 import com.ricardofrango.firebook.planning.api.AlertDto
+import com.ricardofrango.firebook.planning.api.DueExtinguisherResponse
+import com.ricardofrango.firebook.planning.api.DueExtinguishersResponse
+import com.ricardofrango.firebook.planning.api.PlanningCountsDto
 import com.ricardofrango.firebook.planning.api.NextMaintenanceDto
 import com.ricardofrango.firebook.planning.api.PlanningEntryResponse
 import com.ricardofrango.firebook.planning.api.PlanningListResponse
 import com.ricardofrango.firebook.planning.api.PlanningSummaryResponse
+import com.ricardofrango.firebook.planning.domain.DueExtinguisher
+import com.ricardofrango.firebook.planning.domain.ListDueExtinguishersUseCase
 import com.ricardofrango.firebook.planning.domain.ListPlanningUseCase
 import com.ricardofrango.firebook.planning.domain.PlanningEntry
 import com.ricardofrango.firebook.planning.domain.PlanningFilter
@@ -33,9 +42,16 @@ import java.util.UUID
  * Maintenance planning (REQUIREMENTS section 5), for every profile:
  * - `GET /planning?view=month|overdue|unscheduled&year=&month=&query=&city=&municipality=&technician=`: the monthly
  *   listing; `year` and `month` (1 to 12) default to the current month, `technician` is a user ID or `none`;
- * - `GET /planning/summary?technician=`: the dashboard counts for the current month and the alerts.
+ * - `GET /planning/summary?technician=`: the dashboard counts for the current month and the alerts;
+ * - `GET /planning/extinguishers?view=due_soon|overdue&technician=`: "Extintores a vencer".
  */
-fun Route.planningRoutes(list: ListPlanningUseCase, summary: PlanningSummaryUseCase, users: UserRepository, clock: Clock) {
+fun Route.planningRoutes(
+    list: ListPlanningUseCase,
+    summary: PlanningSummaryUseCase,
+    dueExtinguishers: ListDueExtinguishersUseCase,
+    users: UserRepository,
+    clock: Clock,
+) {
     authenticate {
         withRoles(*Role.entries.toTypedArray()) {
             get("/planning") {
@@ -47,8 +63,17 @@ fun Route.planningRoutes(list: ListPlanningUseCase, summary: PlanningSummaryUseC
                     ?: current.monthValue
                 val technician = parameters.technician() ?: return@get call.respondInvalidRequest("Invalid technician")
                 val filter = PlanningFilter(parameters["query"], parameters["city"], parameters["municipality"], technician)
-                val entries = withContext(Dispatchers.IO) { list(view, YearMonth.of(year, monthValue), filter).map { it.toResponse(users) } }
-                call.respond(PlanningListResponse(entries, entries.size))
+                val response = withContext(Dispatchers.IO) {
+                    val page = list(view, YearMonth.of(year, monthValue), filter)
+                    PlanningListResponse(
+                        items = page.entries.map { it.toResponse(users) },
+                        total = page.entries.size,
+                        counts = PlanningCountsDto(page.monthCount, page.overdueCount, page.unscheduledCount),
+                        cities = page.cities,
+                        municipalities = page.municipalities,
+                    )
+                }
+                call.respond(response)
             }
             get("/planning/summary") {
                 val technician = call.request.queryParameters.technician() ?: return@get call.respondInvalidRequest("Invalid technician")
@@ -65,9 +90,42 @@ fun Route.planningRoutes(list: ListPlanningUseCase, summary: PlanningSummaryUseC
                 }
                 call.respond(response)
             }
+            get("/planning/extinguishers") {
+                val overdue = when (call.request.queryParameters["view"]) {
+                    null, "due_soon" -> false
+                    "overdue" -> true
+                    else -> return@get call.respondInvalidRequest("Unknown view")
+                }
+                val technician = call.request.queryParameters.technician() ?: return@get call.respondInvalidRequest("Invalid technician")
+                val response = withContext(Dispatchers.IO) {
+                    val all = dueExtinguishers(technician)
+                    val (late, soon) = all.partition { it.status == DueStatus.OVERDUE }
+                    DueExtinguishersResponse(items = (if (overdue) late else soon).map { it.toResponse() }, dueSoon = soon.size, overdue = late.size)
+                }
+                call.respond(response)
+            }
         }
     }
 }
+
+private fun Due.toDto() = DueDto(date?.toString(), status)
+
+private fun DueExtinguisher.toResponse() = DueExtinguisherResponse(
+    id = extinguisher.id.toString(),
+    number = extinguisher.number,
+    agent = extinguisher.agent,
+    agentDescription = extinguisher.agentDescription,
+    capacity = extinguisher.capacity,
+    capacityUnit = extinguisher.capacityUnit,
+    installation = InstallationRefDto(
+        plannable.installation.id.toString(), plannable.installation.name, plannable.installation.customerId.toString(), plannable.customerName,
+    ),
+    city = plannable.installation.address.city,
+    nextHydraulicTest = nextHydraulicTest.toDto(),
+    nextCharge = nextCharge.toDto(),
+    status = status,
+    dueOn = dueOn.toString(),
+)
 
 /** Any technician when absent, none for `none`, otherwise a user ID; null when it is not one. */
 private fun Parameters.technician(): TechnicianFilter? = when (val value = this["technician"]?.trim()) {

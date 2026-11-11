@@ -13,6 +13,8 @@ import com.ricardofrango.firebook.database.TestDatabase
 import com.ricardofrango.firebook.module
 import com.ricardofrango.firebook.planning.AlertKind
 import com.ricardofrango.firebook.planning.MaintenanceStatus
+import com.ricardofrango.firebook.planning.api.DueExtinguishersResponse
+import com.ricardofrango.firebook.planning.api.PlanningCountsDto
 import com.ricardofrango.firebook.planning.api.PlanningListResponse
 import com.ricardofrango.firebook.planning.api.PlanningSummaryResponse
 import io.ktor.client.*
@@ -95,6 +97,8 @@ class PlanningRoutesTest {
 
         val month = list("")
         assertEquals(listOf("Este mês"), month.items.map { it.installationName })
+        assertEquals(PlanningCountsDto(month = 1, overdue = 1, unscheduled = 1), month.counts)
+        assertEquals(listOf("Lisboa", "Porto"), month.cities)
         assertEquals(AlertKind.MONTH.takeIf { today != thisMonth.atEndOfMonth() } ?: AlertKind.DEADLINE, month.items.single().alert?.kind)
         assertEquals("1042", month.items.single().customerNumber)
         assertEquals(listOf("Atrasada"), list("?view=overdue").items.map { it.installationName })
@@ -115,6 +119,10 @@ class PlanningRoutesTest {
         assertEquals(1, summary.unscheduled)
         assertEquals(listOf("Atrasada", "Este mês"), summary.alerts.map { it.installationName })
         assertEquals(HttpStatusCode.Unauthorized, client.get("/planning/summary").status)
+
+        val due = client.get("/planning/extinguishers?view=overdue") { bearerAuth(admin) }.body<DueExtinguishersResponse>()
+        assertEquals(0, due.dueSoon + due.overdue)
+        assertEquals(HttpStatusCode.BadRequest, client.get("/planning/extinguishers?view=x") { bearerAuth(admin) }.status)
     }
 
     private companion object {

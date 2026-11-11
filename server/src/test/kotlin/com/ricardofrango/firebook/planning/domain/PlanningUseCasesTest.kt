@@ -48,11 +48,11 @@ class PlanningUseCasesTest {
         add("C", planned = 9)
         add("D", planned = null)
 
-        val november = list(PlanningView.MONTH, YearMonth.of(2026, 11), PlanningFilter())
+        val november = list(PlanningView.MONTH, YearMonth.of(2026, 11), PlanningFilter()).entries
         assertEquals(listOf("A", "B"), november.map { it.plannable.installation.name })
         assertEquals(MaintenanceStatus.DUE, november.first().next.status)
         assertEquals(AlertKind.MONTH, november.first().alert?.kind)
-        assertEquals(listOf("C"), list(PlanningView.MONTH, YearMonth.of(2027, 9), PlanningFilter()).map { it.plannable.installation.name })
+        assertEquals(listOf("C"), list(PlanningView.MONTH, YearMonth.of(2027, 9), PlanningFilter()).entries.map { it.plannable.installation.name })
     }
 
     @Test
@@ -62,8 +62,21 @@ class PlanningUseCasesTest {
         add("Fine", last = "2026-09-01")
         add("Unplanned", planned = null)
 
-        assertEquals(listOf("Old", "Late"), list(PlanningView.OVERDUE, YearMonth.of(2026, 11), PlanningFilter()).map { it.plannable.installation.name })
-        assertEquals(listOf("Unplanned"), list(PlanningView.UNSCHEDULED, YearMonth.of(2026, 11), PlanningFilter()).map { it.plannable.installation.name })
+        assertEquals(listOf("Old", "Late"), list(PlanningView.OVERDUE, YearMonth.of(2026, 11), PlanningFilter()).entries.map { it.plannable.installation.name })
+        assertEquals(listOf("Unplanned"), list(PlanningView.UNSCHEDULED, YearMonth.of(2026, 11), PlanningFilter()).entries.map { it.plannable.installation.name })
+        val page = list(PlanningView.OVERDUE, YearMonth.of(2026, 11), PlanningFilter())
+        assertEquals(listOf(2, 0, 1), listOf(page.overdueCount, page.monthCount, page.unscheduledCount))
+    }
+
+    @Test
+    fun citiesAndMunicipalities_fromEveryPlannedInstallation() {
+        add("A", city = "Porto")
+        add("B", city = "porto ")
+        add("C", city = "Lisboa", technicianId = technician)
+
+        val page = list(PlanningView.MONTH, YearMonth.of(2026, 11), PlanningFilter(technician = TechnicianFilter.Is(technician)))
+        assertEquals(listOf("Lisboa", "Porto"), page.cities)
+        assertEquals(listOf("Matosinhos"), page.municipalities)
     }
 
     @Test
@@ -72,7 +85,7 @@ class PlanningUseCasesTest {
         add("Armazém", customer = "Silva", planned = 11)
         val month = YearMonth.of(2026, 11)
 
-        fun names(filter: PlanningFilter) = list(PlanningView.MONTH, month, filter).map { it.plannable.installation.name }
+        fun names(filter: PlanningFilter) = list(PlanningView.MONTH, month, filter).entries.map { it.plannable.installation.name }
         assertEquals(listOf("Forno"), names(PlanningFilter(query = "sol")))
         assertEquals(listOf("Armazém"), names(PlanningFilter(query = "10Arm")))
         assertEquals(listOf("Forno"), names(PlanningFilter(city = "lisboa")))
@@ -101,7 +114,8 @@ class PlanningUseCasesTest {
         create(UUID.randomUUID(), due.id, extinguisherInput(number = "1", serialNumber = null, lastChargeOn = "2020-01-01"))
         create(UUID.randomUUID(), due.id, extinguisherInput(number = "2", serialNumber = null, lastChargeOn = "2026-06-15", lastHydraulicTestOn = "2022-01-12"))
 
-        val summary = PlanningSummaryUseCase(repository, extinguishers, schedule, DueDates(MaintenanceIntervals()), clock)(TechnicianFilter.Any)
+        val dueExtinguishers = ListDueExtinguishersUseCase(repository, extinguishers, DueDates(MaintenanceIntervals()), clock)
+        val summary = PlanningSummaryUseCase(repository, schedule, dueExtinguishers, clock)(TechnicianFilter.Any)
 
         assertEquals(YearMonth.of(2026, 11), summary.month)
         assertEquals(1, summary.dueThisMonth)
@@ -109,6 +123,12 @@ class PlanningUseCasesTest {
         assertEquals(1, summary.unscheduled)
         assertEquals(1, summary.extinguishersDue)
         assertEquals(listOf("Overdue", "Due", "Soon"), summary.alerts.map { it.plannable.installation.name })
-        assertEquals(PlanningSummaryUseCase(repository, extinguishers, schedule, DueDates(MaintenanceIntervals()), clock)(TechnicianFilter.Is(technician)).alerts, emptyList())
+        assertEquals(PlanningSummaryUseCase(repository, schedule, dueExtinguishers, clock)(TechnicianFilter.Is(technician)).alerts, emptyList())
+
+        val listed = dueExtinguishers(TechnicianFilter.Any).single()
+        assertEquals("1", listed.extinguisher.number)
+        assertEquals(com.ricardofrango.firebook.extinguishers.DueStatus.OVERDUE, listed.status)
+        assertEquals(java.time.LocalDate.parse("2025-01-01"), listed.dueOn)
+        assertTrue(dueExtinguishers(TechnicianFilter.Is(technician)).isEmpty())
     }
 }

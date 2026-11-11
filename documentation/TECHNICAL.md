@@ -1051,8 +1051,9 @@ MVP-006, REQUIREMENTS sections 5.1 to 5.3 and 12.2. Server in `server/.../planni
 
 | Endpoint | Result |
 |----------|--------|
-| `GET /planning?view=month\|overdue\|unscheduled&year=&month=&query=&city=&municipality=&technician=` | `200` the installations due in the month (default the current one; every periodicity after the next one too), those overdue (oldest first), or those unscheduled, each with customer, address, usual technician, last and next maintenance, alert, and active extinguishers. `query` matches customer name or number and installation name; `city` and `municipality` match exactly, ignoring case; `technician` is a user ID or `none`. `400 invalid_request` for an unknown view, month, year, or technician |
+| `GET /planning?view=month\|overdue\|unscheduled&year=&month=&query=&city=&municipality=&technician=` | `200` the installations due in the month (default the current one; every periodicity after the next one too), those overdue (oldest first), or those unscheduled, each with customer, address, usual technician, last and next maintenance, alert, and active extinguishers. `query` matches customer name or number and installation name; `city` and `municipality` match exactly, ignoring case; `technician` is a user ID or `none`. With `counts` (how many each view has, same filters) and the `cities` and `municipalities` of the planned installations, for the filters. `400 invalid_request` for an unknown view, month, year, or technician |
 | `GET /planning/summary?technician=` | `200` the current month's counts (due, overdue, unscheduled, extinguishers with a hydraulic test or charge due soon or overdue) and the installations with an alert, most urgent first |
+| `GET /planning/extinguishers?view=due_soon\|overdue&technician=` | `200` "Extintores a vencer": active extinguishers of planned installations whose hydraulic test or charge is due soon (`due_soon`, default) or overdue (`overdue`: either one overdue, so none is in both), earliest first, with both counts |
 
 Not yet: exports (PDF, CSV, Excel), priority and equipment type filters, and the statuses that need maintenance visits.
 
