@@ -1,0 +1,266 @@
+package com.ricardofrango.firebook.visits.routes
+
+import com.ricardofrango.firebook.auth.Role
+import com.ricardofrango.firebook.auth.api.AuthResponse
+import com.ricardofrango.firebook.auth.api.ChangePasswordRequest
+import com.ricardofrango.firebook.auth.api.ErrorCodes
+import com.ricardofrango.firebook.auth.api.ErrorResponse
+import com.ricardofrango.firebook.auth.api.LoginRequest
+import com.ricardofrango.firebook.customers.api.AddressDto
+import com.ricardofrango.firebook.customers.api.CustomerRequest
+import com.ricardofrango.firebook.customers.api.CustomerResponse
+import com.ricardofrango.firebook.customers.api.InstallationRequest
+import com.ricardofrango.firebook.customers.api.InstallationResponse
+import com.ricardofrango.firebook.customers.api.MainContactDto
+import com.ricardofrango.firebook.database.TestDatabase
+import com.ricardofrango.firebook.extinguishers.CapacityUnit
+import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
+import com.ricardofrango.firebook.extinguishers.ExtinguisherStatus
+import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
+import com.ricardofrango.firebook.extinguishers.api.ExtinguisherResponse
+import com.ricardofrango.firebook.module
+import com.ricardofrango.firebook.users.api.CreateUserRequest
+import com.ricardofrango.firebook.users.api.TemporaryPasswordResponse
+import com.ricardofrango.firebook.visits.CheckCode
+import com.ricardofrango.firebook.visits.CheckValue
+import com.ricardofrango.firebook.visits.QuickOutcome
+import com.ricardofrango.firebook.visits.RecommendedAction
+import com.ricardofrango.firebook.visits.VisitBlockerKind
+import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
+import com.ricardofrango.firebook.visits.VisitOperation
+import com.ricardofrango.firebook.visits.VisitResult
+import com.ricardofrango.firebook.visits.VisitStatus
+import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
+import com.ricardofrango.firebook.visits.api.OpenVisitRequest
+import com.ricardofrango.firebook.visits.api.RejectionDto
+import com.ricardofrango.firebook.visits.api.SubmitVisitRequest
+import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
+import com.ricardofrango.firebook.visits.api.VisitRecordDto
+import com.ricardofrango.firebook.visits.api.VisitResponse
+import com.ricardofrango.firebook.visits.api.VisitSignaturesDto
+import io.ktor.client.*
+import io.ktor.client.call.*
+import io.ktor.client.plugins.contentnegotiation.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.*
+import io.ktor.server.testing.*
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+import kotlin.test.*
+
+class VisitsRoutesTest {
+
+    private fun visitsTest(block: suspend ApplicationTestBuilder.(HttpClient) -> Unit) = testApplication {
+        environment {
+            config = TestDatabase.newServerConfig(
+                extra = arrayOf("firebook.auth.bootstrapAdmin.email" to ADMIN_EMAIL, "firebook.auth.bootstrapAdmin.password" to ADMIN_PASSWORD),
+            )
+        }
+        application { module() }
+        startApplication()
+        block(createClient { install(ContentNegotiation) { json() } })
+    }
+
+    private suspend fun HttpClient.token(email: String = ADMIN_EMAIL, password: String = ADMIN_PASSWORD) = post("/auth/login") {
+        contentType(ContentType.Application.Json)
+        setBody(LoginRequest(email, password))
+    }.body<AuthResponse>().accessToken
+
+    private suspend fun HttpClient.userToken(admin: String, role: Role): String {
+        val email = "${UUID.randomUUID()}@alarmes24.pt"
+        val created = post("/users") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody(CreateUserRequest(email, "Ana Mendes", role))
+        }.body<TemporaryPasswordResponse>()
+        val token = token(email, created.temporaryPassword)
+        post("/auth/change-password") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(ChangePasswordRequest(created.temporaryPassword, "user-password-123"))
+        }
+        return token(email, "user-password-123")
+    }
+
+    /** A bakery with two installations; the first has two extinguishers, the first of them due for a charge. */
+    private suspend fun HttpClient.setUp(admin: String): Triple<String, String, List<String>> {
+        val customer = post("/customers") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody(CustomerRequest(number = "1042", name = "Padaria Sol Nascente", mainContact = MainContactDto("Sofia Silva", "+351 229 000 000")))
+        }.body<CustomerResponse>()
+        suspend fun installation(name: String) = post("/customers/${customer.id}/installations") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody(InstallationRequest(name = name, address = AddressDto(city = "Lisboa")))
+        }.body<InstallationResponse>().id
+        val forno = installation("Padaria — Forno")
+        val armazem = installation("Armazém")
+        suspend fun extinguisher(installationId: String, number: String, serial: String, lastCharge: String) = post("/installations/$installationId/extinguishers") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody(
+                ExtinguisherRequest(
+                    number = number, serialNumber = serial, agent = ExtinguisherAgent.POWDER_ABC, capacity = 6.0, capacityUnit = CapacityUnit.KG,
+                    manufacturedOn = "2019-03-14", lastHydraulicTestOn = "2022-01-12", lastChargeOn = lastCharge,
+                ),
+            )
+        }.body<ExtinguisherResponse>().id
+        val ids = listOf(extinguisher(forno, "01", "SN-1", "2020-01-01"), extinguisher(forno, "02", "SN-2", LocalDate.now().minusYears(1).toString()))
+        extinguisher(armazem, "09", "SN-9", "2025-01-01")
+        return Triple(forno, armazem, ids)
+    }
+
+    private suspend fun HttpClient.open(token: String, installationId: String, workshopId: String, charges: List<String> = emptyList()) =
+        post("/installations/$installationId/visits") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(OpenVisitRequest(workshopId, contactsConfirmed = true, charges = charges))
+        }
+
+    private suspend fun HttpClient.save(token: String, visitId: String, extinguisherId: String, record: VisitRecordDto) =
+        put("/visits/$visitId/extinguishers/$extinguisherId") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(record)
+        }
+
+    private suspend fun HttpResponse.errorCode() = body<ErrorResponse>().code
+
+    private val allYes = CheckCode.entries.associateWith { CheckValue.YES }
+
+    @Test
+    fun visit_prepareOpenRecordAndSubmit() = visitsTest { client ->
+        val admin = client.token()
+        val technician = client.userToken(admin, Role.MAINTENANCE_TECHNICIAN)
+        val (forno, _, ids) = client.setUp(admin)
+
+        val preparation = client.get("/installations/$forno/visit-preparation") { bearerAuth(technician) }.body<VisitPreparationResponse>()
+        assertEquals(2, preparation.extinguisherCount)
+        assertEquals(listOf(ids[0]), preparation.charges.map { it.id })
+        assertEquals("2020-01-01", preparation.charges.single().lastOn)
+        assertEquals(listOf("Oficina fixa", "Oficina móvel"), preparation.workshops.map { it.name })
+        assertEquals("70-LA-05", preparation.workshops[1].licensePlate)
+        assertEquals("Sofia Silva", preparation.contacts.single().name)
+        assertNull(preparation.visitInProgressId)
+
+        val opened = client.open(technician, forno, preparation.workshops[0].id, charges = listOf(ids[0]))
+        assertEquals(HttpStatusCode.Created, opened.status)
+        val visit = opened.body<VisitResponse>()
+        assertEquals(VisitStatus.IN_PROGRESS, visit.status)
+        assertEquals("Ana Mendes", visit.technician.name)
+        assertEquals(setOf(VisitOperation.ANNUAL_MAINTENANCE, VisitOperation.CHARGE), visit.extinguishers[0].plannedOperations)
+        assertEquals(setOf(VisitOperation.ANNUAL_MAINTENANCE, VisitOperation.CHARGE), visit.extinguishers[0].record.operations)
+        assertTrue(visit.extinguishers.all { it.status == VisitExtinguisherStatus.PLANNED })
+        assertEquals(2, visit.blockers.size)
+        assertTrue(visit.rejectionReasons.any { it.code == "gauge_damaged" })
+
+        // One visit at a time per installation
+        assertEquals(ErrorCodes.VISIT_IN_PROGRESS, client.open(technician, forno, preparation.workshops[0].id).errorCode())
+        assertEquals(visit.id, client.get("/installations/$forno/visit-preparation") { bearerAuth(admin) }.body<VisitPreparationResponse>().visitInProgressId)
+        assertEquals(visit.id, client.get("/installations/$forno/visit") { bearerAuth(admin) }.body<VisitResponse>().id)
+
+        // APV with a blocking reason is refused
+        val rejection = RejectionDto("gauge_damaged", "Manómetro", "Ponteiro partido", RecommendedAction.REPLACE)
+        val contradictory = VisitRecordDto(result = VisitResult.APPROVED, rejections = listOf(rejection))
+        assertEquals(ErrorCodes.INVALID_VISIT_RECORD, client.save(technician, visit.id, ids[0], contradictory).errorCode())
+
+        val first = client.save(
+            technician, visit.id, ids[0],
+            VisitRecordDto(
+                pressureBar = 12.1, finalWeightKg = 9.6, powderBatch = " L-2026-0312 ", checks = allYes,
+                operations = setOf(VisitOperation.ANNUAL_MAINTENANCE, VisitOperation.CHARGE), result = VisitResult.REJECTED,
+                rejections = listOf(rejection), operationalOnSite = false,
+            ),
+        ).body<VisitResponse>()
+        val row = first.extinguishers[0]
+        assertEquals(VisitExtinguisherStatus.REJECTED, row.status)
+        assertEquals("L-2026-0312", row.record.powderBatch)
+        assertEquals(listOf(rejection), row.record.rejections)
+        assertEquals(1, first.blockers.size)
+
+        // Not submittable while the second one is unverified
+        val signatures = SubmitVisitRequest(VisitSignaturesDto(technician = "M0 0 L10 10", customer = "M5 5 L20 20", customerName = "Sofia Silva"))
+        suspend fun submit(body: SubmitVisitRequest = signatures) = client.post("/visits/${visit.id}/submit") {
+            bearerAuth(technician)
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+        assertEquals(ErrorCodes.VISIT_INCOMPLETE, submit().errorCode())
+
+        client.save(technician, visit.id, ids[1], VisitRecordDto(outcome = QuickOutcome.INACCESSIBLE))
+        assertEquals(ErrorCodes.MISSING_SIGNATURE, submit(SubmitVisitRequest(signatures.signatures.copy(customerName = " "))).errorCode())
+        val submitted = submit().body<VisitResponse>()
+        assertEquals(VisitStatus.SUBMITTED, submitted.status)
+        assertNotNull(submitted.submittedAt)
+        assertEquals(ErrorCodes.VISIT_NOT_IN_PROGRESS, client.save(technician, visit.id, ids[1], VisitRecordDto()).errorCode())
+        assertEquals(HttpStatusCode.NotFound, client.get("/installations/$forno/visit") { bearerAuth(admin) }.status)
+
+        // The registry follows: the charge date, and the installation's last maintenance
+        val today = LocalDate.now(ZoneId.of("Europe/Lisbon")).toString()
+        assertEquals(today, client.get("/extinguishers/${ids[0]}") { bearerAuth(admin) }.body<ExtinguisherResponse>().lastChargeOn)
+        assertEquals(today, client.get("/installations/$forno") { bearerAuth(admin) }.body<InstallationResponse>().lastMaintenanceOn)
+
+        // The next visit shows this one's values as the reference, and forecasts a new extinguisher for the rejected one
+        val next = client.get("/installations/$forno/visit-preparation") { bearerAuth(technician) }.body<VisitPreparationResponse>()
+        assertEquals(listOf(ids[0]), next.newForecast.map { it.id })
+        val second = client.open(technician, forno, preparation.workshops[1].id).body<VisitResponse>()
+        val previous = assertNotNull(second.extinguishers[0].previous)
+        assertEquals(today, previous.visitDate)
+        assertEquals(9.6, previous.finalWeightKg)
+        assertEquals(VisitResult.REJECTED, previous.result)
+    }
+
+    @Test
+    fun visit_extinguishersAddedOnSite_replacementsAndOtherInstallations() = visitsTest { client ->
+        val admin = client.token()
+        val technician = client.userToken(admin, Role.MAINTENANCE_TECHNICIAN)
+        val (forno, _, ids) = client.setUp(admin)
+        val workshop = client.get("/installations/$forno/visit-preparation") { bearerAuth(technician) }.body<VisitPreparationResponse>().workshops[0].id
+        val visit = client.open(technician, forno, workshop).body<VisitResponse>()
+        suspend fun add(request: ExtinguisherRequest) = client.post("/visits/${visit.id}/extinguishers") {
+            bearerAuth(technician)
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+
+        // Technicians register extinguishers on site, unlike in the registry
+        val added = add(ExtinguisherRequest(number = "13", agent = ExtinguisherAgent.CO2, capacity = 5.0, capacityUnit = CapacityUnit.KG, floor = "0"))
+        assertEquals(HttpStatusCode.OK, added.status)
+        val newOne = added.body<VisitResponse>().extinguishers.last()
+        assertEquals("13", newOne.number)
+        assertTrue(newOne.addedOnSite)
+
+        // A serial number registered in another installation offers to move that extinguisher here
+        val elsewhere = add(ExtinguisherRequest(number = "14", serialNumber = "sn-9", agent = ExtinguisherAgent.POWDER_ABC))
+        assertEquals(HttpStatusCode.Conflict, elsewhere.status)
+        val found = elsewhere.body<ExtinguisherElsewhereResponse>()
+        assertEquals(ErrorCodes.EXTINGUISHER_IN_OTHER_INSTALLATION, found.code)
+        assertEquals("Armazém", found.installationName)
+        val moved = client.post("/visits/${visit.id}/extinguishers/${found.extinguisherId}/move") { bearerAuth(technician) }.body<VisitResponse>()
+        assertEquals("09", moved.extinguishers.last().number)
+
+        // Replacing links both in the registry, and is final
+        val replaced = client.save(technician, visit.id, ids[1], VisitRecordDto(outcome = QuickOutcome.REPLACED, replacedById = newOne.id))
+        assertEquals(VisitExtinguisherStatus.REPLACED, replaced.body<VisitResponse>().extinguishers[1].status)
+        assertEquals(ExtinguisherStatus.REPLACED, client.get("/extinguishers/${ids[1]}") { bearerAuth(admin) }.body<ExtinguisherResponse>().status)
+        assertEquals(ErrorCodes.INVALID_VISIT_RECORD, client.save(technician, visit.id, ids[1], VisitRecordDto()).errorCode())
+        assertEquals(
+            ErrorCodes.INVALID_REPLACEMENT,
+            client.save(technician, visit.id, ids[0], VisitRecordDto(outcome = QuickOutcome.REPLACED, replacedById = UUID.randomUUID().toString())).errorCode(),
+        )
+
+        // The office reads visits but does not carry them out
+        val office = client.userToken(admin, Role.ADMINISTRATIVE)
+        assertEquals(HttpStatusCode.OK, client.get("/visits/${visit.id}") { bearerAuth(office) }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.save(office, visit.id, ids[0], VisitRecordDto(pressureBar = 1.0)).status)
+    }
+
+    private companion object {
+        const val ADMIN_EMAIL = "admin@alarmes24.pt"
+        const val ADMIN_PASSWORD = "admin-password-123"
+    }
+}

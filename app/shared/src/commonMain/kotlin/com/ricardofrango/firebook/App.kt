@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook
 
+import com.ricardofrango.firebook.presentation.visit.VisitConcludeViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.clipToBounds
@@ -81,6 +82,14 @@ import com.ricardofrango.firebook.presentation.customers.CustomersViewModel
 import com.ricardofrango.firebook.presentation.installation.InstallationDetailsScreen
 import com.ricardofrango.firebook.presentation.installation.InstallationDetailsViewModel
 import com.ricardofrango.firebook.presentation.installationform.InstallationFormScreen
+import com.ricardofrango.firebook.presentation.visit.VisitConcludeScreen
+import com.ricardofrango.firebook.presentation.visit.VisitRecordPanel
+import com.ricardofrango.firebook.presentation.visit.VisitRecordScreen
+import com.ricardofrango.firebook.presentation.visit.VisitRecordViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitScreen
+import com.ricardofrango.firebook.presentation.visit.VisitStartScreen
+import com.ricardofrango.firebook.presentation.visit.VisitUiState
+import com.ricardofrango.firebook.presentation.visit.VisitViewModel
 import org.koin.core.parameter.parametersOf
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -168,6 +177,25 @@ private data class ExtinguisherRoute(val id: String)
 @SerialName("extintor-formulario")
 private data class ExtinguisherFormRoute(val installationId: String, val extinguisherId: String? = null, val replacesId: String? = null)
 
+/** "Iniciar manutenção" on [installationId]: the totals by operation, then the workshop and contacts. */
+@Serializable
+@SerialName("manutencao-iniciar")
+private data class VisitStartRoute(val installationId: String)
+
+/** A maintenance visit: its extinguishers, and on wide screens the one being verified beside them. */
+@Serializable
+@SerialName("manutencao")
+private data class VisitRoute(val id: String)
+
+/** One extinguisher of a visit, a step at a time (phones, or opened from "Concluir manutenção"). */
+@Serializable
+@SerialName("manutencao-extintor")
+private data class VisitRecordRoute(val visitId: String, val extinguisherId: String)
+
+@Serializable
+@SerialName("manutencao-concluir")
+private data class VisitConcludeRoute(val visitId: String)
+
 /**
  * Root of the app on Android, iOS, and the web. Platform entry points call [initKoin] first.
  *
@@ -201,6 +229,7 @@ fun App() {
                                     isAdministrator = state.isAdministrator,
                                     canManageCustomers = state.canManageCustomers,
                                     canManageExtinguishers = state.canManageExtinguishers,
+                                    canDoMaintenance = state.canDoMaintenance,
                                 )
                             }
                         }
@@ -241,7 +270,7 @@ private fun SignedOutNavigation() {
 
 /** The signed-in app: home, "Clientes", and "Utilizadores" for administrators, inside the navigation shell. */
 @Composable
-private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boolean, canManageExtinguishers: Boolean) {
+private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boolean, canManageExtinguishers: Boolean, canDoMaintenance: Boolean) {
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
@@ -431,6 +460,72 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                     onOpenExtinguishers = { navController.navigate(ExtinguishersRoute(id)) },
                     onOpenExtinguisher = { navController.navigate(ExtinguisherRoute(it)) },
                     onCreateExtinguisher = { navController.navigate(ExtinguisherFormRoute(id)) },
+                    canDoMaintenance = canDoMaintenance,
+                    onStartMaintenance = { navController.navigate(VisitStartRoute(id)) },
+                )
+            }
+            composable<VisitStartRoute> { startEntry ->
+                val installationId = startEntry.toRoute<VisitStartRoute>().installationId
+                VisitStartScreen(
+                    viewModel = koinViewModel { parametersOf(installationId) },
+                    technicianName = account?.name,
+                    onBack = { navController.popBackStack() },
+                    // The visit replaces the preparation, so "back" from it returns to the installation
+                    onOpened = { visitId -> navController.navigate(VisitRoute(visitId)) { popUpTo<VisitStartRoute> { inclusive = true } } },
+                )
+            }
+            composable<VisitRoute> { visitEntry ->
+                val visitId = visitEntry.toRoute<VisitRoute>().id
+                val visitViewModel = koinViewModel<VisitViewModel> { parametersOf(visitId) }
+                VisitScreen(
+                    viewModel = visitViewModel,
+                    onBack = { navController.popBackStack() },
+                    onOpenExtinguisher = { navController.navigate(VisitRecordRoute(visitId, it)) },
+                    onConclude = { navController.navigate(VisitConcludeRoute(visitId)) },
+                    recordPanel = { extinguisherId, onDone ->
+                        // One ViewModel per extinguisher, kept with the visit's screen while it is open
+                        val recordViewModel = koinViewModel<VisitRecordViewModel>(key = "visit-record-$extinguisherId") { parametersOf(visitId, extinguisherId) }
+                        val visitState by visitViewModel.uiState.collectAsStateWithLifecycle()
+                        LaunchedEffect(recordViewModel) { recordViewModel.onSaved = visitViewModel::show }
+                        LaunchedEffect(recordViewModel, visitState) { (visitState as? VisitUiState.Content)?.visit?.let(recordViewModel::visitChanged) }
+                        VisitRecordPanel(recordViewModel, onDone)
+                    },
+                )
+            }
+            composable<VisitRecordRoute> { recordEntry ->
+                val route = recordEntry.toRoute<VisitRecordRoute>()
+                val recordViewModel = koinViewModel<VisitRecordViewModel> { parametersOf(route.visitId, route.extinguisherId) }
+                // The list and "Concluir manutenção" behind it show each save at once, without waiting to be shown again
+                val listEntry = navController.rememberEntry<VisitRoute>(recordEntry)
+                val concludeEntry = navController.rememberEntry<VisitConcludeRoute>(recordEntry)
+                val listViewModel = listEntry?.let { koinViewModel<VisitViewModel>(viewModelStoreOwner = it) { parametersOf(route.visitId) } }
+                val concludeViewModel = concludeEntry?.let { koinViewModel<VisitConcludeViewModel>(viewModelStoreOwner = it) { parametersOf(route.visitId) } }
+                LaunchedEffect(recordViewModel, listViewModel, concludeViewModel) {
+                    recordViewModel.onSaved = { visit ->
+                        listViewModel?.show(visit)
+                        concludeViewModel?.show(visit)
+                    }
+                }
+                VisitRecordScreen(
+                    viewModel = recordViewModel,
+                    onBack = { navController.popBackStack() },
+                    // The next one replaces this one, so "back" returns to the list rather than through each extinguisher
+                    onNext = { next -> navController.navigate(VisitRecordRoute(route.visitId, next)) { popUpTo<VisitRecordRoute> { inclusive = true } } },
+                    onBackToList = { navController.popBackStack() },
+                )
+            }
+            composable<VisitConcludeRoute> { concludeEntry ->
+                val visitId = concludeEntry.toRoute<VisitConcludeRoute>().visitId
+                VisitConcludeScreen(
+                    viewModel = koinViewModel { parametersOf(visitId) },
+                    onBack = { navController.popBackStack() },
+                    onOpenExtinguisher = { navController.navigate(VisitRecordRoute(visitId, it)) },
+                    onBackToPlanning = {
+                        navController.navigate(PlanningRoute()) {
+                            popUpTo(navController.graph.findStartDestination().id)
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
             composable<InstallationFormRoute> { formEntry ->
@@ -556,7 +651,8 @@ private fun NavBackStackEntry.isSidePanel() =
 private fun androidx.navigation.NavDestination.isCustomersSection() =
     hasRoute<CustomersRoute>() || hasRoute<CustomerRoute>() || hasRoute<CustomerFormRoute>() ||
         hasRoute<InstallationRoute>() || hasRoute<InstallationFormRoute>() ||
-        hasRoute<ExtinguishersRoute>() || hasRoute<ExtinguisherRoute>() || hasRoute<ExtinguisherFormRoute>()
+        hasRoute<ExtinguishersRoute>() || hasRoute<ExtinguisherRoute>() || hasRoute<ExtinguisherFormRoute>() ||
+        hasRoute<VisitStartRoute>() || hasRoute<VisitRoute>() || hasRoute<VisitRecordRoute>() || hasRoute<VisitConcludeRoute>()
 
 /**
  * The back stack entry of the screen a form was opened from, or null when it is not in the stack (for example when the

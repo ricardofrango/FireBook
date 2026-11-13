@@ -83,6 +83,9 @@ interface ExtinguisherRepository {
     /** Whether another extinguisher in service in [installationId] uses [number] (ignoring case). */
     fun numberInUse(installationId: UUID, number: String, exceptId: UUID?): Boolean
 
+    /** The extinguisher with [serialNumber] (ignoring case), if any. */
+    fun findBySerialNumber(serialNumber: String): Extinguisher?
+
     /** Whether another extinguisher has [serialNumber] (ignoring case). */
     fun serialNumberInUse(serialNumber: String, exceptId: UUID?): Boolean
 

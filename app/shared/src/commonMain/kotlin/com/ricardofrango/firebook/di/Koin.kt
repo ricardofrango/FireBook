@@ -59,6 +59,19 @@ import com.ricardofrango.firebook.users.domain.GetUsersUseCase
 import com.ricardofrango.firebook.users.domain.ResetUserPasswordUseCase
 import com.ricardofrango.firebook.users.domain.UpdateUserUseCase
 import com.ricardofrango.firebook.users.domain.UsersRepository
+import com.ricardofrango.firebook.presentation.visit.VisitConcludeViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitRecordViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitStartViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitViewModel
+import com.ricardofrango.firebook.visits.data.VisitsRepositoryImpl
+import com.ricardofrango.firebook.visits.domain.AddVisitExtinguisherUseCase
+import com.ricardofrango.firebook.visits.domain.GetVisitInProgressUseCase
+import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
+import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
+import com.ricardofrango.firebook.visits.domain.PrepareVisitUseCase
+import com.ricardofrango.firebook.visits.domain.SaveVisitRecordUseCase
+import com.ricardofrango.firebook.visits.domain.SubmitVisitUseCase
+import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
@@ -74,6 +87,7 @@ private val dataModule = module {
     single<CustomersRepository> { CustomersRepositoryImpl(get()) }
     single<ExtinguishersRepository> { ExtinguishersRepositoryImpl(get()) }
     single<PlanningRepository> { PlanningRepositoryImpl(get()) }
+    single<VisitsRepository> { VisitsRepositoryImpl(get()) }
 }
 
 private val useCaseModule = module {
@@ -104,6 +118,13 @@ private val useCaseModule = module {
     factory { GetPlanningUseCase(get()) }
     factory { GetPlanningSummaryUseCase(get()) }
     factory { GetDueExtinguishersUseCase(get()) }
+    factory { PrepareVisitUseCase(get()) }
+    factory { OpenVisitUseCase(get()) }
+    factory { GetVisitUseCase(get()) }
+    factory { GetVisitInProgressUseCase(get()) }
+    factory { SaveVisitRecordUseCase(get()) }
+    factory { AddVisitExtinguisherUseCase(get()) }
+    factory { SubmitVisitUseCase(get()) }
 }
 
 private val viewModelModule = module {
@@ -126,6 +147,11 @@ private val viewModelModule = module {
     // Installation id, the extinguisher being edited (or null), and the one a new extinguisher replaces (or null)
     viewModel { params -> ExtinguisherFormViewModel(params[0], params[1], params[2], get(), get(), get()) }
     viewModel { params -> InstallationFormViewModel(params.get(), params.get(), params.getOrNull(), get(), get()) }
+    viewModel { params -> VisitStartViewModel(params.get(), get(), get()) }
+    viewModel { params -> VisitViewModel(params.get(), get(), get()) }
+    // Visit id and extinguisher id
+    viewModel { params -> VisitRecordViewModel(params[0], params[1], get(), get()) }
+    viewModel { params -> VisitConcludeViewModel(params.get(), get(), get()) }
 }
 
 /**

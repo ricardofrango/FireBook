@@ -221,7 +221,7 @@ private suspend fun ApplicationCall.respondChanged(
     }
 }
 
-private suspend fun ApplicationCall.respondError(error: ExtinguisherError) {
+internal suspend fun ApplicationCall.respondError(error: ExtinguisherError) {
     val (status, code, message) = when (error) {
         ExtinguisherError.INVALID_NUMBER -> Triple(HttpStatusCode.BadRequest, ErrorCodes.INVALID_EXTINGUISHER_NUMBER, "Enter the identification number")
         ExtinguisherError.NUMBER_IN_USE ->
@@ -272,7 +272,7 @@ private fun String.toUuidOrNull(): UUID? = runCatching { UUID.fromString(this) }
 
 private fun ApplicationCall.actorId(): UUID = principal<UserPrincipal>()!!.userId
 
-private fun ExtinguisherRequest.toInput() = ExtinguisherInput(
+internal fun ExtinguisherRequest.toInput() = ExtinguisherInput(
     number = number, registryNumber = registryNumber, serialNumber = serialNumber, brand = brand,
     agent = agent, agentDescription = agentDescription, capacity = capacity, capacityUnit = capacityUnit,
     pressureBar = pressureBar, tareKg = tareKg, nominalChargeKg = nominalChargeKg, expectedWeightKg = expectedWeightKg,

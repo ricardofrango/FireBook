@@ -64,6 +64,10 @@ class PostgresExtinguisherRepository(private val database: Database) : Extinguis
         ExtinguishersTable.selectAll().where(condition).count() > 0
     }
 
+    override fun findBySerialNumber(serialNumber: String): Extinguisher? = transaction(database) {
+        ExtinguishersTable.selectAll().where { ExtinguishersTable.serialNumber.lowerCase() eq serialNumber.lowercase() }.firstOrNull()?.toExtinguisher()
+    }
+
     override fun serialNumberInUse(serialNumber: String, exceptId: UUID?): Boolean = transaction(database) {
         var condition: Op<Boolean> = ExtinguishersTable.serialNumber.lowerCase() eq serialNumber.lowercase()
         if (exceptId != null) condition = condition and (ExtinguishersTable.id neq exceptId)

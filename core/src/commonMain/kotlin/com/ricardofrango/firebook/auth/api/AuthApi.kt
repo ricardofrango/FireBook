@@ -134,4 +134,26 @@ object ErrorCodes {
 
     /** The file storage could not be reached; try again. */
     const val STORAGE_UNAVAILABLE = "storage_unavailable"
+
+    // Maintenance visits
+    /** The installation already has a visit in progress. */
+    const val VISIT_IN_PROGRESS = "visit_in_progress"
+
+    /** The visit was already submitted and can no longer change. */
+    const val VISIT_NOT_IN_PROGRESS = "visit_not_in_progress"
+
+    /** The workshop does not exist or is not active. */
+    const val INVALID_WORKSHOP = "invalid_workshop"
+
+    /** What was recorded for an extinguisher contradicts itself (for example APV with a blocking rejection reason). */
+    const val INVALID_VISIT_RECORD = "invalid_visit_record"
+
+    /** Extinguishers are still to verify; the visit's `blockers` say which. */
+    const val VISIT_INCOMPLETE = "visit_incomplete"
+
+    /** The maintenance technician's or the customer's signature, or the customer's name, is missing. */
+    const val MISSING_SIGNATURE = "missing_signature"
+
+    /** The extinguisher is registered in another installation (see ExtinguisherElsewhereResponse). */
+    const val EXTINGUISHER_IN_OTHER_INSTALLATION = "extinguisher_in_other_installation"
 }

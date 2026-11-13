@@ -1,0 +1,346 @@
+package com.ricardofrango.firebook.presentation
+
+import androidx.compose.ui.geometry.Offset
+import com.ricardofrango.firebook.common.LoadResult
+import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
+import com.ricardofrango.firebook.presentation.visit.ConcludeStep
+import com.ricardofrango.firebook.presentation.visit.MeasureField
+import com.ricardofrango.firebook.presentation.visit.RecordDone
+import com.ricardofrango.firebook.presentation.visit.RecordStep
+import com.ricardofrango.firebook.presentation.visit.StartStep
+import com.ricardofrango.firebook.presentation.visit.VisitConcludeUiState
+import com.ricardofrango.firebook.presentation.visit.VisitConcludeViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitFilter
+import com.ricardofrango.firebook.presentation.visit.VisitRecordUiState
+import com.ricardofrango.firebook.presentation.visit.VisitRecordViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitStartUiState
+import com.ricardofrango.firebook.presentation.visit.VisitStartViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitUiState
+import com.ricardofrango.firebook.presentation.visit.VisitViewModel
+import com.ricardofrango.firebook.presentation.visit.appendStroke
+import com.ricardofrango.firebook.presentation.visit.parseStrokes
+import com.ricardofrango.firebook.visits.CheckCode
+import com.ricardofrango.firebook.visits.CheckValue
+import com.ricardofrango.firebook.visits.FakeVisitsRepository
+import com.ricardofrango.firebook.visits.QuickOutcome
+import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
+import com.ricardofrango.firebook.visits.VisitOperation
+import com.ricardofrango.firebook.visits.VisitResult
+import com.ricardofrango.firebook.visits.VisitStatus
+import com.ricardofrango.firebook.visits.domain.AddToVisitResult
+import com.ricardofrango.firebook.visits.domain.AddVisitExtinguisherUseCase
+import com.ricardofrango.firebook.visits.domain.ExtinguisherElsewhere
+import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
+import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
+import com.ricardofrango.firebook.visits.domain.PrepareVisitUseCase
+import com.ricardofrango.firebook.visits.domain.SaveVisitRecordUseCase
+import com.ricardofrango.firebook.visits.domain.SubmitVisitUseCase
+import com.ricardofrango.firebook.visits.domain.VisitError
+import com.ricardofrango.firebook.visits.domain.VisitRecord
+import com.ricardofrango.firebook.visits.testPreparation
+import com.ricardofrango.firebook.visits.testVisit
+import com.ricardofrango.firebook.visits.testVisitExtinguisher
+import kotlinx.coroutines.test.runTest
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class VisitViewModelsTest : ViewModelTest() {
+    private val repository = FakeVisitsRepository()
+
+    @BeforeTest
+    fun before() = setUp()
+
+    @AfterTest
+    fun after() = tearDown()
+
+    private fun startViewModel() = VisitStartViewModel("i1", PrepareVisitUseCase(repository), OpenVisitUseCase(repository))
+    private fun listViewModel() = VisitViewModel("v1", GetVisitUseCase(repository), AddVisitExtinguisherUseCase(repository))
+    private fun recordViewModel(extinguisherId: String = "e1") = VisitRecordViewModel("v1", extinguisherId, GetVisitUseCase(repository), SaveVisitRecordUseCase(repository))
+    private fun concludeViewModel() = VisitConcludeViewModel("v1", GetVisitUseCase(repository), SubmitVisitUseCase(repository))
+
+    private fun VisitRecordViewModel.content() = uiState.value as VisitRecordUiState.Content
+
+    @Test
+    fun start_withAVisitInProgress_continuesIt() = runTest(dispatcher) {
+        repository.preparationResult = LoadResult.Loaded(testPreparation(visitInProgressId = "v9"))
+        val viewModel = startViewModel()
+        testScheduler.advanceUntilIdle()
+        assertEquals("v9", viewModel.openedVisitId.value)
+    }
+
+    @Test
+    fun start_correctsTheForecast_thenOpensWithTheChosenWorkshop() = runTest(dispatcher) {
+        val viewModel = startViewModel()
+        testScheduler.advanceUntilIdle()
+        viewModel.correct()
+        viewModel.toggleCharge("e3")
+        viewModel.confirmPlan()
+        assertEquals(StartStep.OPEN, (viewModel.uiState.value as VisitStartUiState.Content).step)
+        viewModel.selectWorkshop("w2")
+        viewModel.toggleContactsConfirmed()
+        viewModel.open()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(FakeVisitsRepository.OpenCall("i1", "w2", true, setOf("e2"), setOf("e3")), repository.opened.single())
+        assertEquals("v1", viewModel.openedVisitId.value)
+    }
+
+    @Test
+    fun start_whenSomeoneOpenedOneMeanwhile_goesToThatOne() = runTest(dispatcher) {
+        val viewModel = startViewModel()
+        testScheduler.advanceUntilIdle()
+        viewModel.confirmPlan()
+        repository.failNext = VisitError.VISIT_IN_PROGRESS
+        repository.preparationResult = LoadResult.Loaded(testPreparation(visitInProgressId = "v7"))
+        viewModel.open()
+        testScheduler.advanceUntilIdle()
+        assertEquals("v7", viewModel.openedVisitId.value)
+    }
+
+    @Test
+    fun list_filtersBySearchQuickFilterAndStatus() = runTest(dispatcher) {
+        repository.visit = testVisit(
+            testVisitExtinguisher("e1", VisitExtinguisherStatus.APPROVED),
+            testVisitExtinguisher("e2", VisitExtinguisherStatus.REJECTED),
+            testVisitExtinguisher("e3"),
+        )
+        val viewModel = listViewModel()
+        testScheduler.advanceUntilIdle()
+        val ids = { (viewModel.uiState.value as VisitUiState.Content).shown.map { it.id } }
+
+        viewModel.selectFilter(VisitFilter.PENDING)
+        assertEquals(listOf("e3"), ids())
+        viewModel.selectFilter(VisitFilter.DONE)
+        assertEquals(listOf("e1", "e2"), ids())
+        viewModel.selectStatus(VisitExtinguisherStatus.REJECTED)
+        assertEquals(listOf("e2"), ids())
+        viewModel.selectStatus(null)
+        viewModel.onQueryChanged("PQ-e1")
+        assertEquals(listOf("e1"), ids())
+        assertEquals(1, (viewModel.uiState.value as VisitUiState.Content).counts[VisitExtinguisherStatus.REJECTED])
+    }
+
+    @Test
+    fun list_addsAnExtinguisherOnSite_orMovesTheOneFoundElsewhere() = runTest(dispatcher) {
+        val viewModel = listViewModel()
+        testScheduler.advanceUntilIdle()
+
+        viewModel.openAdd()
+        viewModel.updateAdd { it.copy(number = " 13 ", capacity = "x") }
+        viewModel.confirmAdd()
+        assertTrue(viewModel.add.value!!.capacityInvalid)
+
+        val elsewhere = ExtinguisherElsewhere("e9", "07", ExtinguisherAgent.POWDER_ABC, 6.0, null, "Armazém A", "Armazéns Silva", "Maia")
+        repository.addResult = AddToVisitResult.Elsewhere(elsewhere)
+        viewModel.updateAdd { it.copy(capacity = "6") }
+        viewModel.confirmAdd()
+        testScheduler.advanceUntilIdle()
+        assertEquals("13", repository.added.single().number)
+        assertEquals(elsewhere, viewModel.add.value?.elsewhere)
+
+        viewModel.moveHere()
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("e9"), repository.moved)
+        assertNull(viewModel.add.value)
+        assertEquals(4, (viewModel.uiState.value as VisitUiState.Content).visit.extinguishers.size)
+    }
+
+    @Test
+    fun record_startsWithThePlannedOperations_andWalksTheSteps() = runTest(dispatcher) {
+        val viewModel = recordViewModel()
+        testScheduler.advanceUntilIdle()
+        assertEquals(setOf(VisitOperation.ANNUAL_MAINTENANCE), viewModel.content().draft.operations)
+
+        viewModel.saveAndNext()
+        testScheduler.advanceUntilIdle()
+        assertEquals(RecordStep.MEASURES, viewModel.content().step)
+
+        viewModel.copyPrevious(MeasureField.WEIGHT)
+        viewModel.updateMeasures { it.copy(pressureBar = "12,1") }
+        viewModel.saveAndNext()
+        testScheduler.advanceUntilIdle()
+        assertEquals(RecordStep.CHECKS_FIRST, viewModel.content().step)
+        val saved = repository.saved.last().second
+        assertEquals(12.1, saved.pressureBar)
+        assertEquals(9.8, saved.finalWeightKg)
+
+        assertTrue(viewModel.previousStep())
+        assertEquals(RecordStep.MEASURES, viewModel.content().step)
+    }
+
+    @Test
+    fun record_anInvalidMeasure_staysOnTheMeasures() = runTest(dispatcher) {
+        val viewModel = recordViewModel()
+        testScheduler.advanceUntilIdle()
+        viewModel.goTo(RecordStep.CHECKS_FIRST)
+        viewModel.updateMeasures { it.copy(pressureBar = "abc") }
+        viewModel.saveAndNext()
+        testScheduler.advanceUntilIdle()
+        assertEquals(RecordStep.MEASURES, viewModel.content().step)
+        assertTrue(repository.saved.isEmpty())
+    }
+
+    @Test
+    fun record_allYesKeepsTheAnswersGiven() = runTest(dispatcher) {
+        val viewModel = recordViewModel()
+        testScheduler.advanceUntilIdle()
+        viewModel.setCheck(CheckCode.MD, CheckValue.NO)
+        viewModel.allChecksYes()
+        val checks = viewModel.content().draft.checks
+        assertEquals(CheckCode.entries.size, checks.size)
+        assertEquals(CheckValue.NO, checks[CheckCode.MD])
+        assertEquals(CheckValue.YES, checks[CheckCode.CV])
+    }
+
+    @Test
+    fun record_rejectionAddsItsStep_andABlockingReasonMakesApvUnavailable() = runTest(dispatcher) {
+        val viewModel = recordViewModel()
+        testScheduler.advanceUntilIdle()
+        assertFalse(RecordStep.REJECTIONS in viewModel.content().steps)
+
+        viewModel.setResult(VisitResult.REJECTED)
+        assertEquals(RecordStep.REJECTIONS, viewModel.content().steps.last())
+        viewModel.addRejection("corrosion")
+        assertEquals("Recipiente", viewModel.content().draft.rejections.single().component)
+        assertTrue(viewModel.content().approveBlocked)
+
+        viewModel.setResult(VisitResult.APPROVED)
+        assertEquals(VisitResult.REJECTED, viewModel.content().draft.result)
+    }
+
+    @Test
+    fun record_afterTheLastStep_goesToTheNextExtinguisherStillToVerify() = runTest(dispatcher) {
+        repository.visit = testVisit(
+            testVisitExtinguisher("e1"),
+            testVisitExtinguisher("e2", VisitExtinguisherStatus.APPROVED),
+            testVisitExtinguisher("e3"),
+        )
+        val viewModel = recordViewModel()
+        testScheduler.advanceUntilIdle()
+        viewModel.setResult(VisitResult.APPROVED)
+        viewModel.goTo(RecordStep.RESULT)
+        viewModel.saveAndNext()
+        testScheduler.advanceUntilIdle()
+        assertEquals(RecordDone.Next("e3"), viewModel.done.value)
+        assertEquals(VisitExtinguisherStatus.APPROVED, repository.visit.extinguishers.first().status)
+    }
+
+    @Test
+    fun record_withoutConnection_keepsTheChangesUnsent_untilSentAgain() = runTest(dispatcher) {
+        val viewModel = recordViewModel()
+        testScheduler.advanceUntilIdle()
+        viewModel.setObservations("Pó compactado")
+        repository.failNext = VisitError.NO_CONNECTION
+        viewModel.saveAndNext()
+        testScheduler.advanceUntilIdle()
+        assertTrue(viewModel.content().unsent)
+        assertEquals(RecordStep.IDENTIFICATION, viewModel.content().step)
+
+        viewModel.retrySave()
+        testScheduler.advanceUntilIdle()
+        assertFalse(viewModel.content().unsent)
+        assertEquals("Pó compactado", repository.saved.single().second.observations)
+    }
+
+    @Test
+    fun record_quickOutcomeSavesAtOnce_andMovesOn() = runTest(dispatcher) {
+        val viewModel = recordViewModel()
+        testScheduler.advanceUntilIdle()
+        viewModel.quickOutcome(QuickOutcome.REPLACED, replacedById = "e3")
+        testScheduler.advanceUntilIdle()
+        val saved = repository.saved.single().second
+        assertEquals(QuickOutcome.REPLACED, saved.outcome)
+        assertEquals("e3", saved.replacedById)
+        assertNull(saved.result)
+        assertEquals(RecordDone.Next("e2"), viewModel.done.value)
+    }
+
+    @Test
+    fun record_seesExtinguishersAddedFromTheList_withoutLosingWhatIsOnScreen() = runTest(dispatcher) {
+        val viewModel = recordViewModel()
+        testScheduler.advanceUntilIdle()
+        viewModel.setObservations("Nota")
+        viewModel.visitChanged(testVisit(testVisitExtinguisher("e1"), testVisitExtinguisher("e2"), testVisitExtinguisher("e3"), testVisitExtinguisher("e4", addedOnSite = true)))
+        assertEquals(4, viewModel.content().visit.extinguishers.size)
+        assertEquals("Nota", viewModel.content().draft.observations)
+    }
+
+    @Test
+    fun conclude_isBlockedWhileExtinguishersAreLeft() = runTest(dispatcher) {
+        val viewModel = concludeViewModel()
+        testScheduler.advanceUntilIdle()
+        val state = viewModel.uiState.value as VisitConcludeUiState.Content
+        assertTrue(state.blocked)
+        viewModel.toSignatures()
+        assertEquals(ConcludeStep.SUMMARY, (viewModel.uiState.value as VisitConcludeUiState.Content).step)
+    }
+
+    @Test
+    fun conclude_showsWhatAnExtinguisherOpenedFromItSaved() = runTest(dispatcher) {
+        val viewModel = concludeViewModel()
+        testScheduler.advanceUntilIdle()
+        assertTrue((viewModel.uiState.value as VisitConcludeUiState.Content).blocked)
+
+        // The last one left, saved on its own screen: concluding is no longer blocked, without reloading
+        val done = testVisit(*Array(3) { testVisitExtinguisher("e${it + 1}", VisitExtinguisherStatus.APPROVED) })
+        viewModel.show(done)
+        assertFalse((viewModel.uiState.value as VisitConcludeUiState.Content).blocked)
+
+        // Never while signing: the signatures stay
+        viewModel.toSignatures()
+        viewModel.setCustomerName("Sofia Silva")
+        viewModel.show(testVisit())
+        val signing = viewModel.uiState.value as VisitConcludeUiState.Content
+        assertEquals(ConcludeStep.SIGNATURES, signing.step)
+        assertEquals("Sofia Silva", signing.customerName)
+        assertFalse(signing.blocked)
+    }
+
+    @Test
+    fun conclude_needsTheTechnicianAndCustomerSignatures_thenSubmits() = runTest(dispatcher) {
+        val approved = VisitRecord(result = VisitResult.APPROVED)
+        repository.visit = testVisit(testVisitExtinguisher("e1", VisitExtinguisherStatus.APPROVED, approved))
+        val viewModel = concludeViewModel()
+        testScheduler.advanceUntilIdle()
+        viewModel.toSignatures()
+        val content = { viewModel.uiState.value as VisitConcludeUiState.Content }
+        assertEquals(ConcludeStep.SIGNATURES, content().step)
+
+        viewModel.setTechnicianSignature("M1 1 L2 2")
+        viewModel.setCustomerSignature("M3 3 L4 4")
+        assertFalse(content().canSubmit)
+        viewModel.setCustomerName(" Sofia Silva ")
+        assertTrue(content().canSubmit)
+
+        viewModel.submit()
+        testScheduler.advanceUntilIdle()
+        assertEquals(ConcludeStep.SUBMITTED, content().step)
+        assertEquals(VisitStatus.SUBMITTED, content().visit.status)
+        val signatures = repository.submitted.single()
+        assertEquals("Sofia Silva", signatures.customerName)
+        assertNull(signatures.coordinator)
+        assertFalse(viewModel.back())
+    }
+
+    @Test
+    fun conclude_aSubmittedVisitOpensOnItsState() = runTest(dispatcher) {
+        repository.visit = testVisit(testVisitExtinguisher("e1", VisitExtinguisherStatus.APPROVED), status = VisitStatus.SUBMITTED, blockers = emptyList())
+        val viewModel = concludeViewModel()
+        testScheduler.advanceUntilIdle()
+        assertIs<VisitConcludeUiState.Content>(viewModel.uiState.value)
+        assertEquals(ConcludeStep.SUBMITTED, (viewModel.uiState.value as VisitConcludeUiState.Content).step)
+    }
+
+    @Test
+    fun signatureStrokes_roundTripThroughSvgPathData() {
+        val path = appendStroke(appendStroke("", listOf(Offset(10f, 20f), Offset(12.4f, 22.6f))), listOf(Offset(700f, -5f), Offset(30f, 40f)))
+        assertEquals("M10 20 L12 23 M600 0 L30 40", path)
+        assertEquals(listOf(listOf(Offset(10f, 20f), Offset(12f, 23f)), listOf(Offset(600f, 0f), Offset(30f, 40f))), parseStrokes(path))
+    }
+}

@@ -1,0 +1,286 @@
+package com.ricardofrango.firebook.visits.routes
+
+import com.ricardofrango.firebook.auth.Role
+import com.ricardofrango.firebook.auth.api.ErrorCodes
+import com.ricardofrango.firebook.auth.api.ErrorResponse
+import com.ricardofrango.firebook.auth.domain.UserRepository
+import com.ricardofrango.firebook.auth.routes.UserPrincipal
+import com.ricardofrango.firebook.auth.routes.withRoles
+import com.ricardofrango.firebook.customers.api.UserRefDto
+import com.ricardofrango.firebook.customers.domain.InstallationDetails
+import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
+import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
+import com.ricardofrango.firebook.extinguishers.routes.respondError
+import com.ricardofrango.firebook.extinguishers.routes.toInput
+import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
+import com.ricardofrango.firebook.visits.api.OpenVisitRequest
+import com.ricardofrango.firebook.visits.api.PlannedExtinguisherDto
+import com.ricardofrango.firebook.visits.api.PreviousRecordDto
+import com.ricardofrango.firebook.visits.api.RejectionDto
+import com.ricardofrango.firebook.visits.api.RejectionReasonDto
+import com.ricardofrango.firebook.visits.api.SubmitVisitRequest
+import com.ricardofrango.firebook.visits.api.VisitBlockerDto
+import com.ricardofrango.firebook.visits.api.VisitContactDto
+import com.ricardofrango.firebook.visits.api.VisitExtinguisherDto
+import com.ricardofrango.firebook.visits.api.VisitInstallationDto
+import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
+import com.ricardofrango.firebook.visits.api.VisitRecordDto
+import com.ricardofrango.firebook.visits.api.VisitResponse
+import com.ricardofrango.firebook.visits.api.WorkshopDto
+import com.ricardofrango.firebook.visits.domain.AddExtinguisherToVisitUseCase
+import com.ricardofrango.firebook.visits.domain.AddToVisitResult
+import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
+import com.ricardofrango.firebook.visits.domain.OpenVisitResult
+import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
+import com.ricardofrango.firebook.visits.domain.PlannedExtinguisher
+import com.ricardofrango.firebook.visits.domain.PrepareVisitUseCase
+import com.ricardofrango.firebook.visits.domain.Rejection
+import com.ricardofrango.firebook.visits.domain.SaveVisitRecordUseCase
+import com.ricardofrango.firebook.visits.domain.SubmitVisitUseCase
+import com.ricardofrango.firebook.visits.domain.VisitChangeResult
+import com.ricardofrango.firebook.visits.domain.VisitError
+import com.ricardofrango.firebook.visits.domain.VisitRecord
+import com.ricardofrango.firebook.visits.domain.VisitRepository
+import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.Workshop
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+import java.util.UUID
+
+/** Every profile can see visits (REQUIREMENTS section 3). */
+private val READ_ROLES = Role.entries.toTypedArray()
+
+/** Those who carry out maintenance: technicians, their coordinators, and administrators. */
+private val VISIT_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.MAINTENANCE_TECHNICIAN)
+
+class VisitUseCases(
+    val prepare: PrepareVisitUseCase,
+    val open: OpenVisitUseCase,
+    val get: GetVisitUseCase,
+    val saveRecord: SaveVisitRecordUseCase,
+    val addExtinguisher: AddExtinguisherToVisitUseCase,
+    val submit: SubmitVisitUseCase,
+    val visits: VisitRepository,
+)
+
+/**
+ * Maintenance visits (MVP-007, REQUIREMENTS sections 6 and 7):
+ * - `GET /installations/{id}/visit-preparation`: totals by operation, workshops, contacts, and the visit in progress;
+ * - `POST /installations/{id}/visits`: open a visit (`409 visit_in_progress` if there is one);
+ * - `GET /installations/{id}/visit`: the visit in progress, or 404;
+ * - `GET /visits/{id}`: a visit with its extinguishers, blockers, and the rejection reasons;
+ * - `PUT /visits/{id}/extinguishers/{extinguisherId}`: save what was recorded for one extinguisher;
+ * - `POST /visits/{id}/extinguishers`: register an extinguisher on site (`409 extinguisher_in_other_installation`
+ *   when its serial number is registered elsewhere), and `POST /visits/{id}/extinguishers/{extinguisherId}/move` to
+ *   bring that one here;
+ * - `POST /visits/{id}/submit`: conclude with the signatures.
+ * Changes return the whole visit.
+ */
+fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
+    authenticate {
+        withRoles(*READ_ROLES) {
+            get("/installations/{id}/visit-preparation") {
+                val id = call.idParameter() ?: return@get call.respondNotFound()
+                val preparation = withContext(Dispatchers.IO) { useCases.prepare(id) } ?: return@get call.respondNotFound()
+                val installation = preparation.installation
+                call.respond(
+                    VisitPreparationResponse(
+                        installation = installation.toDto(),
+                        extinguisherCount = preparation.extinguishers.size,
+                        annualMaintenance = preparation.extinguishers.map { PlannedExtinguisherDto(it.id.toString(), it.number) },
+                        charges = preparation.charges.map { it.toDto() },
+                        hydraulicTests = preparation.hydraulicTests.map { it.toDto() },
+                        newForecast = preparation.newForecast.map { it.toDto() },
+                        workshops = preparation.workshops.map { it.toDto() },
+                        contacts = installation.contacts(),
+                        visitInProgressId = preparation.visitInProgress?.id?.toString(),
+                    ),
+                )
+            }
+            get("/installations/{id}/visit") {
+                val id = call.idParameter() ?: return@get call.respondNotFound()
+                val visit = withContext(Dispatchers.IO) { useCases.visits.findInProgress(id) } ?: return@get call.respondNotFound()
+                call.respondVisit(visit.id, useCases, users, HttpStatusCode.OK)
+            }
+            get("/visits/{id}") {
+                val id = call.idParameter() ?: return@get call.respondNotFound()
+                call.respondVisit(id, useCases, users, HttpStatusCode.OK)
+            }
+        }
+
+        withRoles(*VISIT_ROLES) {
+            post("/installations/{id}/visits") {
+                val installationId = call.idParameter() ?: return@post call.respondNotFound()
+                val request = call.receive<OpenVisitRequest>()
+                val workshopId = request.workshopId.toUuidOrNull() ?: return@post call.respondVisitError(VisitError.INVALID_RECORD, invalidWorkshop = true)
+                val result = withContext(Dispatchers.IO) {
+                    useCases.open(
+                        call.actorId(), installationId, workshopId, request.contactsConfirmed,
+                        request.charges.mapNotNull { it.toUuidOrNull() }.toSet(), request.hydraulicTests.mapNotNull { it.toUuidOrNull() }.toSet(),
+                    )
+                }
+                when (result) {
+                    is OpenVisitResult.Opened -> call.respondVisit(result.visit.id, useCases, users, HttpStatusCode.Created)
+                    is OpenVisitResult.AlreadyInProgress ->
+                        call.respond(HttpStatusCode.Conflict, ErrorResponse(ErrorCodes.VISIT_IN_PROGRESS, "This installation already has a visit in progress"))
+                    OpenVisitResult.InvalidWorkshop -> call.respondVisitError(VisitError.INVALID_RECORD, invalidWorkshop = true)
+                    OpenVisitResult.NotFound -> call.respondNotFound()
+                }
+            }
+            put("/visits/{id}/extinguishers/{extinguisherId}") {
+                val id = call.idParameter() ?: return@put call.respondNotFound()
+                val extinguisherId = call.parameters["extinguisherId"]?.toUuidOrNull() ?: return@put call.respondNotFound()
+                val record = call.receive<VisitRecordDto>().toDomain() ?: return@put call.respondVisitError(VisitError.INVALID_RECORD)
+                val result = withContext(Dispatchers.IO) { useCases.saveRecord(call.actorId(), id, extinguisherId, record) }
+                call.respondChange(result, id, useCases, users)
+            }
+            post("/visits/{id}/extinguishers") {
+                val id = call.idParameter() ?: return@post call.respondNotFound()
+                val request = call.receive<ExtinguisherRequest>()
+                val result = withContext(Dispatchers.IO) { useCases.addExtinguisher(call.actorId(), id, request.toInput()) }
+                call.respondAdded(result, id, useCases, users)
+            }
+            post("/visits/{id}/extinguishers/{extinguisherId}/move") {
+                val id = call.idParameter() ?: return@post call.respondNotFound()
+                val extinguisherId = call.parameters["extinguisherId"]?.toUuidOrNull() ?: return@post call.respondNotFound()
+                val result = withContext(Dispatchers.IO) { useCases.addExtinguisher.move(call.actorId(), id, extinguisherId) }
+                call.respondAdded(result, id, useCases, users)
+            }
+            post("/visits/{id}/submit") {
+                val id = call.idParameter() ?: return@post call.respondNotFound()
+                val s = call.receive<SubmitVisitRequest>().signatures
+                val signatures = VisitSignatures(s.technician, s.coordinator, s.coordinatorName, s.customer, s.customerName)
+                val result = withContext(Dispatchers.IO) { useCases.submit(call.actorId(), id, signatures) }
+                call.respondChange(result, id, useCases, users)
+            }
+        }
+    }
+}
+
+private suspend fun ApplicationCall.respondVisit(id: UUID, useCases: VisitUseCases, users: UserRepository, status: HttpStatusCode) {
+    val details = withContext(Dispatchers.IO) { useCases.get(id) } ?: return respondNotFound()
+    val visit = details.visit
+    val response = withContext(Dispatchers.IO) {
+        VisitResponse(
+            id = visit.id.toString(),
+            installation = details.installation.toDto(),
+            status = visit.status,
+            workshop = details.workshop.toDto(),
+            technician = UserRefDto(visit.technicianId.toString(), users.findById(visit.technicianId)?.name.orEmpty()),
+            openedAt = visit.openedAt.toString(),
+            visitDate = visit.visitDate.toString(),
+            submittedAt = visit.submittedAt?.toString(),
+            extinguishers = details.extinguishers.map { (row, e) ->
+                VisitExtinguisherDto(
+                    id = e.id.toString(), number = e.number, serialNumber = e.serialNumber, brand = e.brand, agent = e.agent,
+                    agentDescription = e.agentDescription, capacity = e.capacity, capacityUnit = e.capacityUnit,
+                    building = e.building, block = e.block, floor = e.floor, zone = e.zone, locationDetail = e.locationDetail,
+                    registryLastHydraulicTestOn = e.lastHydraulicTestOn?.toString(), registryLastChargeOn = e.lastChargeOn?.toString(),
+                    addedOnSite = row.addedOnSite, plannedOperations = row.plannedOperations, status = row.record.status,
+                    record = row.record.toDto(),
+                    previous = details.previous[e.id]?.let {
+                        PreviousRecordDto(it.visitDate.toString(), it.record.result, it.record.pressureBar, it.record.finalWeightKg, it.record.powderBatch)
+                    },
+                    updatedAt = row.updatedAt?.toString(),
+                )
+            },
+            blockers = details.blockers.map { (extinguisherId, kind, count) -> VisitBlockerDto(extinguisherId.toString(), kind, count) },
+            rejectionReasons = details.rejectionReasons.map { RejectionReasonDto(it.code, it.name, it.component, it.blocking) },
+        )
+    }
+    respond(status, response)
+}
+
+private suspend fun ApplicationCall.respondChange(result: VisitChangeResult, id: UUID, useCases: VisitUseCases, users: UserRepository) = when (result) {
+    VisitChangeResult.Changed -> respondVisit(id, useCases, users, HttpStatusCode.OK)
+    is VisitChangeResult.Invalid -> respondVisitError(result.error)
+    VisitChangeResult.NotFound -> respondNotFound()
+}
+
+private suspend fun ApplicationCall.respondAdded(result: AddToVisitResult, id: UUID, useCases: VisitUseCases, users: UserRepository) = when (result) {
+    AddToVisitResult.Added -> respondVisit(id, useCases, users, HttpStatusCode.OK)
+    is AddToVisitResult.Invalid -> respondError(result.error)
+    is AddToVisitResult.InOtherInstallation -> respond(HttpStatusCode.Conflict, result.extinguisher.elsewhere(result.installation))
+    is AddToVisitResult.VisitInvalid -> respondVisitError(result.error)
+    AddToVisitResult.NotFound -> respondNotFound()
+}
+
+private suspend fun ApplicationCall.respondVisitError(error: VisitError, invalidWorkshop: Boolean = false) {
+    if (invalidWorkshop) return respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorCodes.INVALID_WORKSHOP, "Choose one of the workshops"))
+    val (status, code, message) = when (error) {
+        VisitError.NOT_IN_PROGRESS -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_NOT_IN_PROGRESS, "The visit was already submitted")
+        VisitError.INVALID_RECORD -> Triple(HttpStatusCode.BadRequest, ErrorCodes.INVALID_VISIT_RECORD, "What was recorded is not consistent")
+        VisitError.INVALID_REPLACEMENT -> Triple(HttpStatusCode.BadRequest, ErrorCodes.INVALID_REPLACEMENT, "Choose another active extinguisher of this visit")
+        VisitError.INCOMPLETE -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_INCOMPLETE, "Some extinguishers are still to verify")
+        VisitError.MISSING_SIGNATURE -> Triple(HttpStatusCode.BadRequest, ErrorCodes.MISSING_SIGNATURE, "The technician's and the customer's signatures are required")
+    }
+    respond(status, ErrorResponse(code, message))
+}
+
+private fun InstallationDetails.toDto() =
+    VisitInstallationDto(installation.id.toString(), installation.name, customer.id.toString(), customer.name, customer.number)
+
+/** The installation's site contact first, then the customer's. */
+private fun InstallationDetails.contacts(): List<VisitContactDto> = buildList {
+    installation.siteContactName?.let { add(VisitContactDto(it, null, installation.siteContactPhone)) }
+    customer.mainContact.name?.let { add(VisitContactDto(it, null, customer.mainContact.phone)) }
+    customer.additionalContacts.forEach { add(VisitContactDto(it.name, it.role, it.phone)) }
+}.distinctBy { it.name to it.phone }
+
+private fun Workshop.toDto() = WorkshopDto(id.toString(), kind, name, address, licensePlate)
+
+private fun PlannedExtinguisher.toDto() = PlannedExtinguisherDto(extinguisher.id.toString(), extinguisher.number, lastOn?.toString())
+
+private fun Extinguisher.elsewhere(installation: InstallationDetails) = ExtinguisherElsewhereResponse(
+    code = ErrorCodes.EXTINGUISHER_IN_OTHER_INSTALLATION, extinguisherId = id.toString(), number = number, agent = agent,
+    capacity = capacity, capacityUnit = capacityUnit, installationName = installation.installation.name,
+    customerName = installation.customer.name, city = installation.installation.address.city,
+)
+
+private fun VisitRecord.toDto() = VisitRecordDto(
+    pressureBar = pressureBar, finalWeightKg = finalWeightKg, powderBatch = powderBatch,
+    lastHydraulicTestOn = lastHydraulicTestOn?.toString(), lastChargeOn = lastChargeOn?.toString(),
+    checks = checks, conditions = conditions, conditionsNote = conditionsNote, operations = operations,
+    replacedParts = replacedParts, observations = observations, result = result,
+    rejections = rejections.map { RejectionDto(it.reasonCode, it.component, it.description, it.action) },
+    operationalOnSite = operationalOnSite, outcome = outcome, replacedById = replacedById?.toString(),
+)
+
+/** Null when a date or an ID is malformed, or a measure is negative. */
+private fun VisitRecordDto.toDomain(): VisitRecord? {
+    fun date(text: String?): LocalDate? = text?.let { LocalDate.parse(it) }
+    if (listOfNotNull(pressureBar, finalWeightKg).any { it < 0 }) return null
+    return try {
+        VisitRecord(
+            pressureBar = pressureBar, finalWeightKg = finalWeightKg, powderBatch = powderBatch,
+            lastHydraulicTestOn = date(lastHydraulicTestOn), lastChargeOn = date(lastChargeOn),
+            checks = checks, conditions = conditions, conditionsNote = conditionsNote, operations = operations,
+            replacedParts = replacedParts, observations = observations, result = result,
+            rejections = rejections.map { Rejection(it.reasonCode, it.component, it.description, it.action) },
+            operationalOnSite = operationalOnSite, outcome = outcome,
+            replacedById = replacedById?.let { it.toUuidOrNull() ?: return null },
+        )
+    } catch (e: DateTimeParseException) {
+        null
+    }
+}
+
+private suspend fun ApplicationCall.respondNotFound() = respond(HttpStatusCode.NotFound, ErrorResponse(ErrorCodes.NOT_FOUND, "Not found"))
+
+private fun ApplicationCall.idParameter(): UUID? = parameters["id"]?.toUuidOrNull()
+
+private fun String.toUuidOrNull(): UUID? = runCatching { UUID.fromString(this) }.getOrNull()
+
+private fun ApplicationCall.actorId(): UUID = principal<UserPrincipal>()!!.userId

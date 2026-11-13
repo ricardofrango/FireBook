@@ -1,0 +1,181 @@
+package com.ricardofrango.firebook.visits.api
+
+import com.ricardofrango.firebook.customers.api.UserRefDto
+import com.ricardofrango.firebook.extinguishers.CapacityUnit
+import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
+import com.ricardofrango.firebook.visits.CheckCode
+import com.ricardofrango.firebook.visits.CheckValue
+import com.ricardofrango.firebook.visits.ConditionCode
+import com.ricardofrango.firebook.visits.QuickOutcome
+import com.ricardofrango.firebook.visits.RecommendedAction
+import com.ricardofrango.firebook.visits.VisitBlockerKind
+import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
+import com.ricardofrango.firebook.visits.VisitOperation
+import com.ricardofrango.firebook.visits.VisitResult
+import com.ricardofrango.firebook.visits.VisitStatus
+import com.ricardofrango.firebook.visits.WorkshopKind
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class WorkshopDto(val id: String, val kind: WorkshopKind, val name: String, val address: String? = null, val licensePlate: String? = null)
+
+/** A rejection reason of the catalog (REQUIREMENTS section 7.5.1). [blocking] reasons make APV unavailable. */
+@Serializable
+data class RejectionReasonDto(val code: String, val name: String, val component: String? = null, val blocking: Boolean = true)
+
+/** A contact to confirm when opening a visit. */
+@Serializable
+data class VisitContactDto(val name: String, val role: String? = null, val phone: String? = null)
+
+/** The installation of a visit. */
+@Serializable
+data class VisitInstallationDto(val id: String, val name: String, val customerId: String, val customerName: String, val customerNumber: String)
+
+/** An extinguisher in a preparation list, with the date that put it there ("Carregamento: último em 03/2021"). */
+@Serializable
+data class PlannedExtinguisherDto(val id: String, val number: String, val lastOn: String? = null)
+
+/**
+ * `GET /installations/{id}/visit-preparation` (REQUIREMENTS section 6.1): totals by operation, not summed, the
+ * workshops and contacts for opening, and the visit already in progress, if any.
+ */
+@Serializable
+data class VisitPreparationResponse(
+    val installation: VisitInstallationDto,
+    val extinguisherCount: Int,
+    val annualMaintenance: List<PlannedExtinguisherDto>,
+    val charges: List<PlannedExtinguisherDto>,
+    val hydraulicTests: List<PlannedExtinguisherDto>,
+    /** Extinguishers likely to need a new one: out of service, or rejected and not operational last time. */
+    val newForecast: List<PlannedExtinguisherDto>,
+    val workshops: List<WorkshopDto>,
+    val contacts: List<VisitContactDto>,
+    val visitInProgressId: String? = null,
+)
+
+/** `POST /installations/{id}/visits`. [charges] and [hydraulicTests] are the confirmed or corrected forecasts. */
+@Serializable
+data class OpenVisitRequest(
+    val workshopId: String,
+    val contactsConfirmed: Boolean,
+    val charges: List<String> = emptyList(),
+    val hydraulicTests: List<String> = emptyList(),
+)
+
+@Serializable
+data class RejectionDto(
+    val reasonCode: String,
+    val component: String? = null,
+    val description: String? = null,
+    val action: RecommendedAction? = null,
+)
+
+/** What one extinguisher recorded in a visit; also the body of `PUT /visits/{id}/extinguishers/{extinguisherId}`. */
+@Serializable
+data class VisitRecordDto(
+    val pressureBar: Double? = null,
+    val finalWeightKg: Double? = null,
+    val powderBatch: String? = null,
+    /** ISO dates, as recorded in this visit; they update the registry when the visit is submitted. */
+    val lastHydraulicTestOn: String? = null,
+    val lastChargeOn: String? = null,
+    val checks: Map<CheckCode, CheckValue> = emptyMap(),
+    val conditions: Map<ConditionCode, CheckValue> = emptyMap(),
+    val conditionsNote: String? = null,
+    val operations: Set<VisitOperation> = emptySet(),
+    val replacedParts: String? = null,
+    val observations: String? = null,
+    val result: VisitResult? = null,
+    val rejections: List<RejectionDto> = emptyList(),
+    val operationalOnSite: Boolean? = null,
+    val outcome: QuickOutcome? = null,
+    /** With [QuickOutcome.REPLACED]: the extinguisher of the visit that replaces this one. */
+    val replacedById: String? = null,
+)
+
+/** The values of the last submitted visit, shown as a reference ("Anterior: 9,8 kg · 14/09/2025"). */
+@Serializable
+data class PreviousRecordDto(
+    val visitDate: String,
+    val result: VisitResult? = null,
+    val pressureBar: Double? = null,
+    val finalWeightKg: Double? = null,
+    val powderBatch: String? = null,
+)
+
+@Serializable
+data class VisitExtinguisherDto(
+    val id: String,
+    val number: String,
+    val serialNumber: String? = null,
+    val brand: String? = null,
+    val agent: ExtinguisherAgent,
+    val agentDescription: String? = null,
+    val capacity: Double? = null,
+    val capacityUnit: CapacityUnit? = null,
+    val building: String? = null,
+    val block: String? = null,
+    val floor: String? = null,
+    val zone: String? = null,
+    val locationDetail: String? = null,
+    /** From the registry, before this visit. */
+    val registryLastHydraulicTestOn: String? = null,
+    val registryLastChargeOn: String? = null,
+    /** Registered on site during this visit. */
+    val addedOnSite: Boolean = false,
+    val plannedOperations: Set<VisitOperation> = emptySet(),
+    val status: VisitExtinguisherStatus,
+    val record: VisitRecordDto,
+    val previous: PreviousRecordDto? = null,
+    val updatedAt: String? = null,
+)
+
+@Serializable
+data class VisitBlockerDto(val extinguisherId: String, val kind: VisitBlockerKind, val count: Int = 1)
+
+@Serializable
+data class VisitSignaturesDto(
+    /** Each signature is SVG path data ("M10 20 L12 22 ..."), drawn in a 600×200 box. */
+    val technician: String,
+    val coordinator: String? = null,
+    val coordinatorName: String? = null,
+    val customer: String,
+    val customerName: String,
+)
+
+/** A maintenance visit with its extinguishers, what still blocks concluding it, and the rejection reasons to pick. */
+@Serializable
+data class VisitResponse(
+    val id: String,
+    val installation: VisitInstallationDto,
+    val status: VisitStatus,
+    val workshop: WorkshopDto,
+    val technician: UserRefDto,
+    val openedAt: String,
+    val visitDate: String,
+    val submittedAt: String? = null,
+    val extinguishers: List<VisitExtinguisherDto>,
+    val blockers: List<VisitBlockerDto>,
+    val rejectionReasons: List<RejectionReasonDto>,
+)
+
+/** `POST /visits/{id}/submit`. */
+@Serializable
+data class SubmitVisitRequest(val signatures: VisitSignaturesDto)
+
+/**
+ * Body of `409 extinguisher_in_other_installation` when an extinguisher added on site is already registered in another
+ * installation: `POST /visits/{id}/extinguishers/{extinguisherId}/move` brings it into this one.
+ */
+@Serializable
+data class ExtinguisherElsewhereResponse(
+    val code: String,
+    val extinguisherId: String,
+    val number: String,
+    val agent: ExtinguisherAgent,
+    val capacity: Double? = null,
+    val capacityUnit: CapacityUnit? = null,
+    val installationName: String,
+    val customerName: String,
+    val city: String? = null,
+)
