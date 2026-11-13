@@ -1093,6 +1093,17 @@ The bucket stays private: images go through the server, to signed-in users only.
 
 **CORS** allows `GET`, `POST`, `PUT`, and `DELETE`. On the web Ktor reports a failed fetch as a `kotlin.Error`, so `sendOrNull` and `bodyOrNull` catch every `Throwable` (except cancellation) and report it as no connection.
 
+### Maintenance visits
+MVP-007, REQUIREMENTS sections 6 and 7. Server in `server/.../visits` (domain, data, routes); bodies and enums in `core`, `visits/`. Apps in `app/shared`, `visits/` (domain, data) and `presentation/visit`.
+
+**Tables** (migration `V8__maintenance_visits.sql`): `workshops` (the client's fixed and mobile workshops), `rejection_reasons` (a starting list, to confirm; blocking ones make APV unavailable), `maintenance_visits` (a unique index allows one visit in progress per installation), and `visit_extinguishers`, one row per extinguisher of a visit, with the checks, conditions, operations, and rejections as JSON text.
+
+**Rules** (`VisitRecord`): an extinguisher's status in the visit (planned, verified, APV, REJ, or a quick outcome) comes from what was recorded; the planned operations alone do not make it verified. `blockers()` says what keeps the visit from concluding. A replacement is applied to the registry at once and is final. Submitting, until validation exists, updates the installation's `last_maintenance_on`, the charge and hydraulic test dates (as recorded, or the visit's date for those operations), and removes from service the extinguishers taken to the workshop.
+
+**Routes**: `GET /installations/{id}/visit-preparation`, `POST /installations/{id}/visits` (`409 visit_in_progress`), `GET /installations/{id}/visit`, `GET /visits/{id}`, `PUT /visits/{id}/extinguishers/{extinguisherId}`, `POST /visits/{id}/extinguishers` (`409 extinguisher_in_other_installation` with `ExtinguisherElsewhereResponse`), `POST /visits/{id}/extinguishers/{extinguisherId}/move`, `POST /visits/{id}/submit` (`409 visit_incomplete`, `400 missing_signature`). Every profile reads; administrators, coordinators, and maintenance technicians carry out visits. Changes return the whole visit.
+
+**Apps**: `VisitStartScreen` (preparation, then opening), `VisitScreen` (the list; on wide screens the selected extinguisher is edited beside it), `VisitRecordScreen` (one extinguisher, a step at a time on phones), `VisitConcludeScreen` (blockers, summary, signatures, submitted). Each save is handed to the screens behind (`VisitViewModel.show`, `VisitConcludeViewModel.show`), so they are up to date when shown again. Signatures are drawn on `SignaturePad` and sent as SVG path data in a 600×200 box.
+
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.
 

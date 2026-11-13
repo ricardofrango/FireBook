@@ -221,76 +221,64 @@ See TECHNICAL.md, Maintenance planning: `GET /planning`, `GET /planning/summary`
 
 ---
 
-## Maintenance Visit Creation Flow
+## Maintenance Visit Flow
 
 ### Overview
-Technician creates a new maintenance visit for fire safety equipment (extinguishers). This flow includes finding the equipment by customer number and extinguisher number (there are no QR codes, REQUIREMENTS decision 24), initial inspection data, and visit documentation.
+A technician carries out an installation's yearly maintenance (MVP-007, REQUIREMENTS sections 6 and 7): prepares it, opens it, records every extinguisher, and concludes it on site with the signatures. Equipment is found by the customer number and the extinguisher's number (there are no QR codes, decision 24). For now the app works online; offline work on Android comes later (Offline Sync Flow), and visits were designed so it can be added without changing them.
 
 ### Sequence Diagram
 ```
 ┌──────────────┐             ┌─────────────────┐          ┌──────────────┐
-│ Technician   │             │ Visit Creation  │          │ Local Database│
-│ (Mobile App) │             │ UseCase         │          │              │
+│ Technician   │             │ Server (visits) │          │  Registry    │
+│ (App)        │             │                 │          │              │
 └──────┬───────┘             └────────┬────────┘          └──────┬───────┘
+       │── Iniciar manutenção ───────>│                          │
+       │<── Totals by operation ──────│ (charges, hydraulic      │
+       │                              │  tests, new forecast)    │
+       │── Confirm/correct, workshop ─>│                          │
+       │<── Visit open (in progress) ─│                          │
        │                              │                          │
-       │─ Customer & Extinguisher Nº ─>│                          │
+       │── Each extinguisher: ───────>│                          │
+       │   measures, 13 checks,       │                          │
+       │   conditions, APV/REJ        │                          │
+       │   or a quick outcome         │── Replace (at once) ────>│
+       │── Add one on site / move ───>│── Create / transfer ────>│
        │                              │                          │
-       │<──── Equipment Found ────────│                          │
-       │                              │                          │
-       │─ Enter Inspection Data ─────>│                          │
-       │ (condition, tests, etc)      │                          │
-       │                              │                          │
-       │                              │── Save Visit (Draft) ───>│
-       │                              │                          │
-       │<─── Visit Created (Local) ───│                          │
-       │                              │                          │
-       │─ Upload When Connection OK ─→│                          │
-       │                              │─── Sync to Backend ─────>│
-       │                              │   (when online)          │
+       │── Concluir + signatures ────>│                          │
+       │                              │── Dates, last maint., ──>│
+       │<── A aguardar validação ─────│   out of service         │
 ```
 
 ### Process Steps
-1. Technician opens "Create Visit" screen
-2. Finds the customer by its number and opens the installation
-3. Picks the extinguisher by the number on it (or its serial number)
-4. System checks the extinguisher is active and belongs to that installation
-5. Technician enters inspection data:
-   - Equipment condition (Good, Fair, Poor, Unusable)
-   - Test results (Pass, Fail)
-   - Pressure reading (if applicable)
-   - Notes/observations
-6. Technician can add photos of the equipment
-7. Visit saved locally with pending sync status
-8. When device has internet connection, visit data synced to backend
-9. Backend records visit and updates equipment maintenance history
-10. App confirms successful sync to technician
+1. From an installation, "Iniciar manutenção" (administrators, coordinators, and maintenance technicians). An installation with a visit in progress continues it instead.
+2. The preparation shows totals by operation, not summed: every active extinguisher's annual maintenance, the charges and hydraulic tests due by the end of the month, and the forecast of new extinguishers (out of service, or rejected and not left operational last time). "Corrigir" removes charges or hydraulic tests from the plan.
+3. The opening form: date and time, the technician, the workshop (fixed or mobile), and the contacts to confirm. Opening the visit lists the installation's active extinguishers, each with its planned operations.
+4. For each extinguisher (step by step on phones, all at once beside the list on wide screens): measures, with the previous visit's values and "Igual ao anterior"; the 13 verifications (S, N, N/A, "Tudo S"); installation conditions; operations, parts, observations; APV or REJ. REJ needs at least one rejection reason, each with component, description, and recommended action, and whether the extinguisher stayed operational.
+5. Or a quick outcome: "Não encontrado", "Inacessível", "Retirado para oficina", or "Substituir por outro", which links both extinguishers in the registry at once.
+6. "Adicionar extintor" registers one missing from the registry; if its serial number belongs to another installation, "Mover para aqui" transfers it.
+7. "Concluir manutenção" lists what still blocks it; then the summary, the signatures, and "Submeter para validação".
+8. Submitting updates the registry (until validation exists): the installation's last maintenance, the charge and hydraulic test dates, and extinguishers taken to the workshop go out of service.
 
 ### Business Rules
-- The extinguisher must be active in the installation being visited
-- Equipment must be assigned to technician's current location
-- At least one test result required per visit
-- Photos optional but recommended
-- Visit cannot be created without inspection data
-- Only completed visits are synced to backend
-- Visits are timestamped at creation time (device time, later synchronized)
-- Technician cannot create multiple visits for same equipment in same day
+- One visit in progress per installation.
+- Concluding needs, for every extinguisher, a result or a quick outcome; with a result, all 13 verifications answered; REJ with a reason; a non-conforming installation condition with an observation.
+- APV is unavailable while a blocking rejection reason is set.
+- Signatures: the maintenance technician's and the customer's, with the customer's legible name; the coordinator's is optional on site (to confirm).
+- A submitted visit cannot change.
+- The previous values shown are those of the last submitted visit, and they never change.
 
 ### Related Entities
-- MaintenanceVisit (id, equipment_id, technician_id, location_id, created_at, inspection_data)
-- Equipment (id, number, serial_number, equipment_type, location_id, last_visit)
-- InspectionData (condition, test_results, pressure_reading, notes, photos)
-- Photo (id, visit_id, image_path, timestamp)
+- Visit (installation, status, workshop, technician, date, signatures)
+- VisitExtinguisher (measures, checks, conditions, operations, result, rejections, quick outcome)
+- Workshop, RejectionReason (configuration)
 
 ### Affected Use Cases
-- CreateMaintenanceVisitUseCase
-- FindExtinguisherUseCase
-- ValidateEquipmentUseCase
-- SyncVisitToBackendUseCase
+- Server: PrepareVisitUseCase, OpenVisitUseCase, GetVisitUseCase, SaveVisitRecordUseCase, AddExtinguisherToVisitUseCase, SubmitVisitUseCase
+- App: PrepareVisitUseCase, OpenVisitUseCase, GetVisitUseCase, GetVisitInProgressUseCase, SaveVisitRecordUseCase, AddVisitExtinguisherUseCase, SubmitVisitUseCase
 
 ### Storage/Database
-- Local: SQLite - visits, inspection_data, photos (with pending_sync flag)
-- Backend: Permanent visit records, maintenance history
-- Cloud: Photos stored in cloud storage with visit reference
+- Server: `maintenance_visits`, `visit_extinguishers`, `workshops`, `rejection_reasons` (migration V8)
+- App: nothing stored on the device yet (offline is a later item)
 
 ---
 
