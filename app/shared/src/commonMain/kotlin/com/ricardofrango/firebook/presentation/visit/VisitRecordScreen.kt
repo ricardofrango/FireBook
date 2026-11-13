@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook.presentation.visit
 
+import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -458,7 +459,9 @@ private fun Measures(state: VisitRecordUiState.Content, viewModel: VisitRecordVi
         enabled = editable,
         onCopy = { viewModel.copyPrevious(MeasureField.WEIGHT) },
     )
-    MeasureField(
+    // The chemical powder batch only applies to powder extinguishers
+    val powder = state.extinguisher.agent == ExtinguisherAgent.POWDER_ABC || state.extinguisher.agent == ExtinguisherAgent.POWDER_BC
+    if (powder) MeasureField(
         label = stringResource(Res.string.visit_powder_batch),
         value = m.powderBatch,
         onValueChange = { v -> viewModel.updateMeasures { it.copy(powderBatch = v) } },

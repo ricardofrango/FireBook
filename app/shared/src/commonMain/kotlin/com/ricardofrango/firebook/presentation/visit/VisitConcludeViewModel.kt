@@ -7,6 +7,7 @@ import com.ricardofrango.firebook.presentation.customers.LoadError
 import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
 import com.ricardofrango.firebook.visits.domain.SubmitVisitUseCase
+import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,9 @@ class VisitConcludeViewModel(
             }
         }
     }
+
+    /** The visit as saved by an extinguisher opened from here; only on the summary, so a signature in progress stays. */
+    fun show(visit: Visit) = update { if (it.step == ConcludeStep.SUMMARY) it.copy(visit = visit) else it }
 
     /** "Assinaturas", once nothing blocks concluding. */
     fun toSignatures() = update { if (it.blocked) it else it.copy(step = ConcludeStep.SIGNATURES) }

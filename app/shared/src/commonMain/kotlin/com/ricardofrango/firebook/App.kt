@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook
 
+import com.ricardofrango.firebook.presentation.visit.VisitConcludeViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.clipToBounds
@@ -493,8 +494,20 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
             }
             composable<VisitRecordRoute> { recordEntry ->
                 val route = recordEntry.toRoute<VisitRecordRoute>()
+                val recordViewModel = koinViewModel<VisitRecordViewModel> { parametersOf(route.visitId, route.extinguisherId) }
+                // The list and "Concluir manutenção" behind it show each save at once, without waiting to be shown again
+                val listEntry = navController.rememberEntry<VisitRoute>(recordEntry)
+                val concludeEntry = navController.rememberEntry<VisitConcludeRoute>(recordEntry)
+                val listViewModel = listEntry?.let { koinViewModel<VisitViewModel>(viewModelStoreOwner = it) { parametersOf(route.visitId) } }
+                val concludeViewModel = concludeEntry?.let { koinViewModel<VisitConcludeViewModel>(viewModelStoreOwner = it) { parametersOf(route.visitId) } }
+                LaunchedEffect(recordViewModel, listViewModel, concludeViewModel) {
+                    recordViewModel.onSaved = { visit ->
+                        listViewModel?.show(visit)
+                        concludeViewModel?.show(visit)
+                    }
+                }
                 VisitRecordScreen(
-                    viewModel = koinViewModel { parametersOf(route.visitId, route.extinguisherId) },
+                    viewModel = recordViewModel,
                     onBack = { navController.popBackStack() },
                     // The next one replaces this one, so "back" returns to the list rather than through each extinguisher
                     onNext = { next -> navController.navigate(VisitRecordRoute(route.visitId, next)) { popUpTo<VisitRecordRoute> { inclusive = true } } },

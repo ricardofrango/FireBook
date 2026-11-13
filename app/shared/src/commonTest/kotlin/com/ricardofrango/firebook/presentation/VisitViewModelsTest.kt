@@ -282,6 +282,27 @@ class VisitViewModelsTest : ViewModelTest() {
     }
 
     @Test
+    fun conclude_showsWhatAnExtinguisherOpenedFromItSaved() = runTest(dispatcher) {
+        val viewModel = concludeViewModel()
+        testScheduler.advanceUntilIdle()
+        assertTrue((viewModel.uiState.value as VisitConcludeUiState.Content).blocked)
+
+        // The last one left, saved on its own screen: concluding is no longer blocked, without reloading
+        val done = testVisit(*Array(3) { testVisitExtinguisher("e${it + 1}", VisitExtinguisherStatus.APPROVED) })
+        viewModel.show(done)
+        assertFalse((viewModel.uiState.value as VisitConcludeUiState.Content).blocked)
+
+        // Never while signing: the signatures stay
+        viewModel.toSignatures()
+        viewModel.setCustomerName("Sofia Silva")
+        viewModel.show(testVisit())
+        val signing = viewModel.uiState.value as VisitConcludeUiState.Content
+        assertEquals(ConcludeStep.SIGNATURES, signing.step)
+        assertEquals("Sofia Silva", signing.customerName)
+        assertFalse(signing.blocked)
+    }
+
+    @Test
     fun conclude_needsTheTechnicianAndCustomerSignatures_thenSubmits() = runTest(dispatcher) {
         val approved = VisitRecord(result = VisitResult.APPROVED)
         repository.visit = testVisit(testVisitExtinguisher("e1", VisitExtinguisherStatus.APPROVED, approved))
