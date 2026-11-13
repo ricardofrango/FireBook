@@ -63,6 +63,14 @@ data class CalendarDate(val year: Int, val month: Int, val day: Int) : Comparabl
 
 private fun Int.pad() = toString().padStart(2, '0')
 
+/** "09:52": the time of [instant] in Portugal (mainland). */
+fun timeInPortugal(instant: Instant): String {
+    val utcDay = instant.epochSeconds.floorDiv(86_400L)
+    val offsetHours = if (isPortugueseSummerTime(instant.epochSeconds, civilFromDays(utcDay).first)) 1 else 0
+    val secondsOfDay = (instant.epochSeconds + offsetHours * 3_600L).mod(86_400L).toInt()
+    return "${(secondsOfDay / 3_600).pad()}:${(secondsOfDay / 60 % 60).pad()}"
+}
+
 // Portugal is UTC+0 in winter and UTC+1 in summer (last Sunday of March to last Sunday of October)
 private fun isPortugueseSummerTime(epochSeconds: Long, year: Int): Boolean =
     epochSeconds in lastSundayAtOneUtc(year, 3) until lastSundayAtOneUtc(year, 10)

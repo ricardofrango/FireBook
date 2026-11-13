@@ -96,10 +96,16 @@ import firebook.app.shared.generated.resources.installation_section_technical_no
 import firebook.app.shared.generated.resources.installation_undefined
 import firebook.app.shared.generated.resources.installation_usual_technician
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.HorizontalDivider
+import com.ricardofrango.firebook.customers.InstallationStatus
+import com.ricardofrango.firebook.presentation.components.PrimaryButton
+import firebook.app.shared.generated.resources.visit_start
 
 /**
  * An installation: its customer, location, access, site contact, maintenance plan, notes, and the first of its
- * extinguishers. [canEdit] shows "Editar instalação"; [canManageExtinguishers] shows "Novo extintor".
+ * extinguishers. [canEdit] shows "Editar instalação"; [canManageExtinguishers] shows "Novo extintor";
+ * [canDoMaintenance] shows "Iniciar manutenção" on active installations.
  */
 @Composable
 fun InstallationDetailsScreen(
@@ -112,12 +118,15 @@ fun InstallationDetailsScreen(
     onOpenExtinguishers: () -> Unit,
     onOpenExtinguisher: (extinguisherId: String) -> Unit,
     onCreateExtinguisher: () -> Unit,
+    canDoMaintenance: Boolean = false,
+    onStartMaintenance: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val extinguishers by viewModel.extinguishers.collectAsStateWithLifecycle()
     RefreshOnReturn { viewModel.refresh(quietly = true) }
     val installation = (uiState as? InstallationDetailsUiState.Content)?.installation
     val wide = LocalWideLayout.current
+    val showStart = canDoMaintenance && installation?.status == InstallationStatus.ACTIVE
     // Above the system navigation bar: there is no bottom bar to keep the content clear of it
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.navigationBars)) {
         if (!wide) {
@@ -157,16 +166,29 @@ fun InstallationDetailsScreen(
                     modifier = Modifier.padding(top = if (wide) 0.dp else 32.dp),
                 )
                 is InstallationDetailsUiState.Content -> {
-                    Details(state.installation, canEdit, wide, onEdit, onOpenCustomer)
+                    Details(state.installation, canEdit, wide, onEdit, onOpenCustomer, if (showStart) onStartMaintenance else null)
                     ExtinguishersSection(extinguishers, canManageExtinguishers, wide, onOpenExtinguishers, onOpenExtinguisher, onCreateExtinguisher, onRetry = { viewModel.refresh(quietly = true) })
                 }
+            }
+        }
+        if (showStart && !wide) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 20.dp, vertical = 12.dp)) {
+                PrimaryButton(stringResource(Res.string.visit_start), onClick = onStartMaintenance, modifier = Modifier.fillMaxWidth())
             }
         }
     }
 }
 
 @Composable
-private fun ColumnScope.Details(installation: Installation, canEdit: Boolean, wide: Boolean, onEdit: () -> Unit, onOpenCustomer: (String) -> Unit) {
+private fun ColumnScope.Details(
+    installation: Installation,
+    canEdit: Boolean,
+    wide: Boolean,
+    onEdit: () -> Unit,
+    onOpenCustomer: (String) -> Unit,
+    onStartMaintenance: (() -> Unit)?,
+) {
     val place = placeSummary(installation.building, installation.block, installation.floor, installation.zone)
     val blocked = installation.customerStatus == CustomerStatus.BLOCKED
     val statusLine: @Composable (Modifier) -> Unit = { modifier ->
@@ -182,6 +204,7 @@ private fun ColumnScope.Details(installation: Installation, canEdit: Boolean, wi
                 statusLine(Modifier.padding(top = 6.dp))
             }
             if (canEdit) EditIconButton(stringResource(Res.string.installation_edit), onEdit)
+            onStartMaintenance?.let { PrimaryButton(stringResource(Res.string.visit_start), onClick = it, modifier = Modifier.widthIn(min = 200.dp)) }
         }
         if (blocked) BlockedCustomerNotice()
         // Maintenance first, on the left: it is what the installation details are mostly opened for

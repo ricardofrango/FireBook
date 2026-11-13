@@ -13,6 +13,13 @@ sealed interface AppUiState {
      * installations; maintenance technicians only look them up. False until the user is loaded.
      * @property canManageExtinguishers Administrators and coordinators register extinguishers and change their status;
      * everyone else only looks them up (REQUIREMENTS section 21, decision 23, to confirm). False until the user is loaded.
+     * @property canDoMaintenance Administrators, coordinators, and maintenance technicians start and record maintenance
+     * visits; administrative staff do not (REQUIREMENTS section 7). False until the user is loaded.
      */
-    data class SignedIn(val isAdministrator: Boolean, val canManageCustomers: Boolean = false, val canManageExtinguishers: Boolean = false) : AppUiState
+    data class SignedIn(
+        val isAdministrator: Boolean,
+        val canManageCustomers: Boolean = false,
+        val canManageExtinguishers: Boolean = false,
+        val canDoMaintenance: Boolean = false,
+    ) : AppUiState
 }

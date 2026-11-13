@@ -1,0 +1,182 @@
+package com.ricardofrango.firebook.visits.domain
+
+import com.ricardofrango.firebook.common.CalendarDate
+import com.ricardofrango.firebook.customers.domain.UserRef
+import com.ricardofrango.firebook.extinguishers.CapacityUnit
+import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
+import com.ricardofrango.firebook.visits.CheckCode
+import com.ricardofrango.firebook.visits.CheckValue
+import com.ricardofrango.firebook.visits.ConditionCode
+import com.ricardofrango.firebook.visits.QuickOutcome
+import com.ricardofrango.firebook.visits.RecommendedAction
+import com.ricardofrango.firebook.visits.VisitBlockerKind
+import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
+import com.ricardofrango.firebook.visits.VisitOperation
+import com.ricardofrango.firebook.visits.VisitResult
+import com.ricardofrango.firebook.visits.VisitStatus
+import com.ricardofrango.firebook.visits.WorkshopKind
+import kotlin.time.Instant
+
+data class Workshop(val id: String, val kind: WorkshopKind, val name: String, val address: String?, val licensePlate: String?)
+
+data class VisitInstallation(val id: String, val name: String, val customerId: String, val customerName: String, val customerNumber: String)
+
+data class VisitContact(val name: String, val role: String?, val phone: String?)
+
+/** An extinguisher in a preparation list, with the date that put it there. */
+data class PlannedExtinguisher(val id: String, val number: String, val lastOn: CalendarDate?)
+
+/** What a visit will involve (REQUIREMENTS section 6.1): totals by operation, not summed. */
+data class VisitPreparation(
+    val installation: VisitInstallation,
+    val extinguisherCount: Int,
+    val annualMaintenance: List<PlannedExtinguisher>,
+    val charges: List<PlannedExtinguisher>,
+    val hydraulicTests: List<PlannedExtinguisher>,
+    val newForecast: List<PlannedExtinguisher>,
+    val workshops: List<Workshop>,
+    val contacts: List<VisitContact>,
+    val visitInProgressId: String?,
+)
+
+data class RejectionReason(val code: String, val name: String, val component: String?, val blocking: Boolean)
+
+data class Rejection(val reasonCode: String, val component: String? = null, val description: String? = null, val action: RecommendedAction? = null)
+
+/** What one extinguisher recorded in a visit. */
+data class VisitRecord(
+    val pressureBar: Double? = null,
+    val finalWeightKg: Double? = null,
+    val powderBatch: String? = null,
+    val lastHydraulicTestOn: CalendarDate? = null,
+    val lastChargeOn: CalendarDate? = null,
+    val checks: Map<CheckCode, CheckValue> = emptyMap(),
+    val conditions: Map<ConditionCode, CheckValue> = emptyMap(),
+    val conditionsNote: String? = null,
+    val operations: Set<VisitOperation> = emptySet(),
+    val replacedParts: String? = null,
+    val observations: String? = null,
+    val result: VisitResult? = null,
+    val rejections: List<Rejection> = emptyList(),
+    val operationalOnSite: Boolean? = null,
+    val outcome: QuickOutcome? = null,
+    val replacedById: String? = null,
+)
+
+/** What the extinguisher got in the previous visit, shown as a reference. */
+data class PreviousRecord(val visitDate: CalendarDate, val result: VisitResult?, val pressureBar: Double?, val finalWeightKg: Double?, val powderBatch: String?)
+
+data class VisitExtinguisher(
+    val id: String,
+    val number: String,
+    val serialNumber: String?,
+    val brand: String?,
+    val agent: ExtinguisherAgent,
+    val agentDescription: String?,
+    val capacity: Double?,
+    val capacityUnit: CapacityUnit?,
+    val building: String?,
+    val block: String?,
+    val floor: String?,
+    val zone: String?,
+    val locationDetail: String?,
+    val registryLastHydraulicTestOn: CalendarDate?,
+    val registryLastChargeOn: CalendarDate?,
+    val addedOnSite: Boolean,
+    val plannedOperations: Set<VisitOperation>,
+    val status: VisitExtinguisherStatus,
+    val record: VisitRecord,
+    val previous: PreviousRecord?,
+    val updatedAt: Instant?,
+)
+
+data class VisitBlocker(val extinguisherId: String, val kind: VisitBlockerKind, val count: Int)
+
+/** A maintenance visit (REQUIREMENTS section 7). */
+data class Visit(
+    val id: String,
+    val installation: VisitInstallation,
+    val status: VisitStatus,
+    val workshop: Workshop,
+    val technician: UserRef,
+    val openedAt: Instant,
+    val visitDate: CalendarDate,
+    val submittedAt: Instant?,
+    val extinguishers: List<VisitExtinguisher>,
+    val blockers: List<VisitBlocker>,
+    val rejectionReasons: List<RejectionReason>,
+) {
+    /** Extinguishers with a result or a quick outcome. */
+    val verifiedCount: Int get() = extinguishers.count { !it.status.pending }
+
+    /** Verifications left unanswered on extinguishers that have a result. */
+    val missingChecks: Int get() = blockers.filter { it.kind == VisitBlockerKind.MISSING_CHECKS }.sumOf { it.count }
+}
+
+/** Signatures as SVG path data, drawn in a [SIGNATURE_WIDTH]×[SIGNATURE_HEIGHT] box. */
+data class VisitSignatures(
+    val technician: String,
+    val coordinator: String?,
+    val coordinatorName: String?,
+    val customer: String,
+    val customerName: String,
+) {
+    companion object {
+        const val SIGNATURE_WIDTH = 600f
+        const val SIGNATURE_HEIGHT = 200f
+    }
+}
+
+/** An extinguisher registered on site, from the "Adicionar extintor" sheet. */
+data class NewVisitExtinguisher(
+    val number: String,
+    val serialNumber: String?,
+    val agent: ExtinguisherAgent,
+    val capacity: Double?,
+    val capacityUnit: CapacityUnit?,
+    val floor: String?,
+    val locationDetail: String?,
+)
+
+/** The extinguisher found in another installation when adding one on site ("Extintor de outra instalação"). */
+data class ExtinguisherElsewhere(
+    val extinguisherId: String,
+    val number: String,
+    val agent: ExtinguisherAgent,
+    val capacity: Double?,
+    val capacityUnit: CapacityUnit?,
+    val installationName: String,
+    val customerName: String,
+    val city: String?,
+)
+
+enum class VisitError {
+    NO_CONNECTION,
+
+    /** Another visit is already in progress for the installation. */
+    VISIT_IN_PROGRESS,
+
+    /** Submitted already: nothing can change. */
+    NOT_IN_PROGRESS,
+
+    /** What was recorded contradicts itself (APV with a blocking reason). */
+    INVALID_RECORD,
+    INVALID_REPLACEMENT,
+    INCOMPLETE,
+    MISSING_SIGNATURE,
+    NUMBER_IN_USE,
+    MISSING_NUMBER,
+    NOT_FOUND,
+    UNEXPECTED,
+}
+
+sealed interface VisitChangeResult {
+    data class Changed(val visit: Visit) : VisitChangeResult
+    data class Failed(val error: VisitError) : VisitChangeResult
+}
+
+sealed interface AddToVisitResult {
+    data class Added(val visit: Visit) : AddToVisitResult
+    data class Elsewhere(val extinguisher: ExtinguisherElsewhere) : AddToVisitResult
+    data class Failed(val error: VisitError) : AddToVisitResult
+}

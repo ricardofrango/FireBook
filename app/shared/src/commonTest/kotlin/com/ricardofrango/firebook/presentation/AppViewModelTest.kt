@@ -32,7 +32,7 @@ class AppViewModelTest : ViewModelTest() {
 
         repository.signIn()
         testScheduler.advanceUntilIdle()
-        assertEquals(AppUiState.SignedIn(isAdministrator = false), viewModel.uiState.value)
+        assertEquals(AppUiState.SignedIn(isAdministrator = false, canDoMaintenance = true), viewModel.uiState.value)
 
         repository.isSignedIn.value = false
         testScheduler.advanceUntilIdle()
@@ -52,15 +52,15 @@ class AppViewModelTest : ViewModelTest() {
         repository.signIn(testUser.copy(role = Role.ADMINISTRATOR))
         testScheduler.advanceUntilIdle()
 
-        assertEquals(AppUiState.SignedIn(isAdministrator = true, canManageCustomers = true, canManageExtinguishers = true), viewModel.uiState.value)
+        assertEquals(AppUiState.SignedIn(isAdministrator = true, canManageCustomers = true, canManageExtinguishers = true, canDoMaintenance = true), viewModel.uiState.value)
     }
 
     @Test
-    fun onlyTheOfficeProfilesManageCustomers_andOnlyCoordinatorsManageExtinguishers() = runTest(dispatcher) {
+    fun onlyTheOfficeProfilesManageCustomers_onlyCoordinatorsManageExtinguishers_andTheOfficeDoesNoMaintenance() = runTest(dispatcher) {
         val viewModel = viewModel()
         repository.signIn(testUser.copy(role = Role.MAINTENANCE_TECHNICIAN))
         testScheduler.advanceUntilIdle()
-        assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = false), viewModel.uiState.value)
+        assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = false, canDoMaintenance = true), viewModel.uiState.value)
 
         repository.signedInUser.value = testUser.copy(role = Role.ADMINISTRATIVE)
         testScheduler.advanceUntilIdle()
@@ -68,7 +68,7 @@ class AppViewModelTest : ViewModelTest() {
 
         repository.signedInUser.value = testUser.copy(role = Role.COORDINATOR_TECHNICIAN)
         testScheduler.advanceUntilIdle()
-        assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = true, canManageExtinguishers = true), viewModel.uiState.value)
+        assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = true, canManageExtinguishers = true, canDoMaintenance = true), viewModel.uiState.value)
     }
 
     @Test
@@ -80,6 +80,6 @@ class AppViewModelTest : ViewModelTest() {
 
         repository.signedInUser.value = testUser
         testScheduler.advanceUntilIdle()
-        assertEquals(AppUiState.SignedIn(isAdministrator = false), viewModel.uiState.value)
+        assertEquals(AppUiState.SignedIn(isAdministrator = false, canDoMaintenance = true), viewModel.uiState.value)
     }
 }

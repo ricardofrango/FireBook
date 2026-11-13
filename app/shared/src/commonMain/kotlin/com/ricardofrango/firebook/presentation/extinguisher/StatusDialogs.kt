@@ -54,6 +54,10 @@ import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
 import com.ricardofrango.firebook.extinguishers.domain.StatusChangeError
 import com.ricardofrango.firebook.presentation.common.locationLine
 import com.ricardofrango.firebook.presentation.common.typeLine
+import com.ricardofrango.firebook.presentation.components.CenteredDialog
+import com.ricardofrango.firebook.presentation.components.DialogBody
+import com.ricardofrango.firebook.presentation.components.DialogButtons
+import com.ricardofrango.firebook.presentation.components.DialogTitle
 import com.ricardofrango.firebook.presentation.components.ErrorAlert
 import com.ricardofrango.firebook.presentation.components.FireBookTextField
 import com.ricardofrango.firebook.presentation.components.LinkButton
@@ -286,61 +290,6 @@ private fun ReasonDialog(
         }
     } else {
         CenteredDialog(onDismiss, dialog.working, content = content)
-    }
-}
-
-/** A dialog in the middle of the screen: 460dp wide on wide screens, with margins on phones. */
-@Composable
-private fun CenteredDialog(onDismiss: () -> Unit, working: Boolean, width: androidx.compose.ui.unit.Dp = 460.dp, content: @Composable ColumnScope.() -> Unit) {
-    val wide = LocalWideLayout.current
-    Dialog(onDismissRequest = { if (!working) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface,
-            modifier = if (wide) Modifier.width(width) else Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-        ) {
-            Column(modifier = Modifier.padding(if (wide) 28.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-        }
-    }
-}
-
-@Composable
-private fun DialogTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() })
-}
-
-@Composable
-private fun DialogBody(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/** "Cancelar" and the confirmation, on the right. [destructive] uses the error container, as for "Abater". */
-@Composable
-private fun DialogButtons(confirmText: String, destructive: Boolean, working: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit, enabled: Boolean = true) {
-    Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onDismiss, enabled = !working, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(Res.string.action_cancel), style = MaterialTheme.typography.labelLarge)
-        }
-        Button(
-            onClick = { if (!working) onConfirm() },
-            enabled = enabled,
-            shape = MaterialTheme.shapes.medium,
-            colors = if (destructive) {
-                ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)
-            } else {
-                ButtonDefaults.buttonColors()
-            },
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-            if (working) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
-                Box(modifier = Modifier.width(8.dp))
-            } else if (destructive) {
-                Icon(FireBookIcons.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                Box(modifier = Modifier.width(6.dp))
-            }
-            Text(confirmText, style = MaterialTheme.typography.labelLarge)
-        }
     }
 }
 

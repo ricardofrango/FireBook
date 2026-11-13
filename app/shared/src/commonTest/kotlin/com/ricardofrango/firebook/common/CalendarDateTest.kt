@@ -60,4 +60,12 @@ class CalendarMonthTest {
         assertNull(CalendarMonth.parse("2026-13"))
         assertNull(CalendarMonth.parse("novembro"))
     }
+
+    @Test
+    fun timeInPortugalFollowsSummerTime() {
+        // Winter: UTC; summer: UTC+1
+        assertEquals("09:40", timeInPortugal(Instant.parse("2026-11-11T09:40:00Z")))
+        assertEquals("10:05", timeInPortugal(Instant.parse("2026-07-01T09:05:00Z")))
+        assertEquals("00:30", timeInPortugal(Instant.parse("2026-07-01T23:30:00Z")))
+    }
 }
