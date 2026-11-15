@@ -54,10 +54,11 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: The apps send an app session ID (`X-Session-Id`, one per app run) and the server writes one log line per request with the request ID, app session, sign-in session (`sid`), user, method, path, status, and duration; JSON in stg and prod (see TECHNICAL.md, Session ID header and API logs). Changed from the plan: the header is not checked against the JWT `sid` claim. It cannot match, because the app ID exists before login, and the server already takes `sid` from the signed token; both IDs are logged instead. Tests: `RequestLoggingTest` (fields, request ID, invalid header, no secrets in logs), app `AuthRepositoryImplTest` and `AppSessionTest`.
 
 ### [FOUND-005] Forgot password
-**Status**: Planned
+**Status**: On hold (2026-11-15): waiting for an email provider (REQUIREMENTS section 21, decisions 9 and 16)
 **Depends on**: FOUND-003, decision 9 and 16 (email or SMS provider) in REQUIREMENTS section 21
 **Scope**: Request a reset, receive a single-use expiring token, and set a new password. The "Esqueceu-se da palavra-passe?" link on the login screen already exists and opens a temporary "not available yet" screen (`ForgotPasswordRoute` in `App.kt`); replace it with the real screen.
 **Done when**: The full reset works in stg, and expired or used tokens are rejected.
+**Notes**: Deferred by the client until an email provider is set up. Until then, an administrator resets the password and hands the user a temporary one (MVP-001), which must be changed at the next login.
 
 ### [FOUND-006] Push notifications
 **Status**: Planned
