@@ -12,6 +12,7 @@ import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
 import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
 import com.ricardofrango.firebook.extinguishers.routes.respondError
 import com.ricardofrango.firebook.extinguishers.routes.toInput
+import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
 import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
 import com.ricardofrango.firebook.visits.api.PlannedExtinguisherDto
@@ -21,15 +22,21 @@ import com.ricardofrango.firebook.visits.api.RejectionReasonDto
 import com.ricardofrango.firebook.visits.api.SubmitVisitRequest
 import com.ricardofrango.firebook.visits.api.VisitBlockerDto
 import com.ricardofrango.firebook.visits.api.VisitContactDto
+import com.ricardofrango.firebook.visits.api.VisitCorrectionDto
 import com.ricardofrango.firebook.visits.api.VisitExtinguisherDto
 import com.ricardofrango.firebook.visits.api.VisitInstallationDto
+import com.ricardofrango.firebook.visits.api.VisitListResponse
 import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
 import com.ricardofrango.firebook.visits.api.VisitRecordDto
 import com.ricardofrango.firebook.visits.api.VisitResponse
+import com.ricardofrango.firebook.visits.api.VisitSignaturesDto
+import com.ricardofrango.firebook.visits.api.VisitSummaryDto
 import com.ricardofrango.firebook.visits.api.WorkshopDto
 import com.ricardofrango.firebook.visits.domain.AddExtinguisherToVisitUseCase
 import com.ricardofrango.firebook.visits.domain.AddToVisitResult
+import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
+import com.ricardofrango.firebook.visits.domain.ListVisitsAwaitingValidationUseCase
 import com.ricardofrango.firebook.visits.domain.OpenVisitResult
 import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
 import com.ricardofrango.firebook.visits.domain.PlannedExtinguisher
@@ -37,12 +44,15 @@ import com.ricardofrango.firebook.visits.domain.PrepareVisitUseCase
 import com.ricardofrango.firebook.visits.domain.Rejection
 import com.ricardofrango.firebook.visits.domain.SaveVisitRecordUseCase
 import com.ricardofrango.firebook.visits.domain.SubmitVisitUseCase
+import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
+import com.ricardofrango.firebook.visits.domain.VisitDetails
 import com.ricardofrango.firebook.visits.domain.VisitError
 import com.ricardofrango.firebook.visits.domain.VisitRecord
 import com.ricardofrango.firebook.visits.domain.VisitRepository
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
 import com.ricardofrango.firebook.visits.domain.Workshop
+import com.ricardofrango.firebook.visits.VisitResult
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.authenticate
@@ -65,6 +75,9 @@ private val READ_ROLES = Role.entries.toTypedArray()
 /** Those who carry out maintenance: technicians, their coordinators, and administrators. */
 private val VISIT_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.MAINTENANCE_TECHNICIAN)
 
+/** Those who validate visits (REQUIREMENTS sections 3.1 and 3.2). */
+val VALIDATION_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN)
+
 class VisitUseCases(
     val prepare: PrepareVisitUseCase,
     val open: OpenVisitUseCase,
@@ -72,6 +85,9 @@ class VisitUseCases(
     val saveRecord: SaveVisitRecordUseCase,
     val addExtinguisher: AddExtinguisherToVisitUseCase,
     val submit: SubmitVisitUseCase,
+    val awaitingValidation: ListVisitsAwaitingValidationUseCase,
+    val correct: CorrectVisitRecordUseCase,
+    val validate: ValidateVisitUseCase,
     val visits: VisitRepository,
 )
 
@@ -86,6 +102,10 @@ class VisitUseCases(
  *   when its serial number is registered elsewhere), and `POST /visits/{id}/extinguishers/{extinguisherId}/move` to
  *   bring that one here;
  * - `POST /visits/{id}/submit`: conclude with the signatures.
+ * Validation, for coordinators and administrators:
+ * - `GET /visits?status=submitted`: the visits awaiting validation, oldest submission first;
+ * - `PUT /visits/{id}/extinguishers/{extinguisherId}/correction`: correct one extinguisher's record, with a reason;
+ * - `POST /visits/{id}/validate`: validate the visit; the registry follows it.
  * Changes return the whole visit.
  */
 fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
@@ -117,6 +137,29 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
             get("/visits/{id}") {
                 val id = call.idParameter() ?: return@get call.respondNotFound()
                 call.respondVisit(id, useCases, users, HttpStatusCode.OK)
+            }
+        }
+
+        withRoles(*VALIDATION_ROLES) {
+            get("/visits") {
+                if (call.request.queryParameters["status"] != "submitted") {
+                    return@get call.respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorCodes.INVALID_REQUEST, "Only status=submitted is supported"))
+                }
+                val items = withContext(Dispatchers.IO) { useCases.awaitingValidation().map { it.toSummary(users) } }
+                call.respond(VisitListResponse(items))
+            }
+            put("/visits/{id}/extinguishers/{extinguisherId}/correction") {
+                val id = call.idParameter() ?: return@put call.respondNotFound()
+                val extinguisherId = call.parameters["extinguisherId"]?.toUuidOrNull() ?: return@put call.respondNotFound()
+                val request = call.receive<CorrectVisitRecordRequest>()
+                val record = request.record.toDomain() ?: return@put call.respondVisitError(VisitError.INVALID_RECORD)
+                val result = withContext(Dispatchers.IO) { useCases.correct(call.actorId(), id, extinguisherId, record, request.reason) }
+                call.respondChange(result, id, useCases, users)
+            }
+            post("/visits/{id}/validate") {
+                val id = call.idParameter() ?: return@post call.respondNotFound()
+                val result = withContext(Dispatchers.IO) { useCases.validate(call.actorId(), id) }
+                call.respondChange(result, id, useCases, users)
             }
         }
 
@@ -173,6 +216,8 @@ private suspend fun ApplicationCall.respondVisit(id: UUID, useCases: VisitUseCas
     val details = withContext(Dispatchers.IO) { useCases.get(id) } ?: return respondNotFound()
     val visit = details.visit
     val response = withContext(Dispatchers.IO) {
+        fun userRef(userId: UUID) = UserRefDto(userId.toString(), users.findById(userId)?.name.orEmpty())
+        val numbers = details.extinguishers.associate { (_, e) -> e.id to e.number }
         VisitResponse(
             id = visit.id.toString(),
             installation = details.installation.toDto(),
@@ -182,6 +227,9 @@ private suspend fun ApplicationCall.respondVisit(id: UUID, useCases: VisitUseCas
             openedAt = visit.openedAt.toString(),
             visitDate = visit.visitDate.toString(),
             submittedAt = visit.submittedAt?.toString(),
+            validatedAt = visit.validatedAt?.toString(),
+            validatedBy = visit.validatedBy?.let(::userRef),
+            signatures = visit.signatures?.let { VisitSignaturesDto(it.technician, it.coordinator, it.coordinatorName, it.customer, it.customerName) },
             extinguishers = details.extinguishers.map { (row, e) ->
                 VisitExtinguisherDto(
                     id = e.id.toString(), number = e.number, serialNumber = e.serialNumber, brand = e.brand, agent = e.agent,
@@ -198,6 +246,9 @@ private suspend fun ApplicationCall.respondVisit(id: UUID, useCases: VisitUseCas
             },
             blockers = details.blockers.map { (extinguisherId, kind, count) -> VisitBlockerDto(extinguisherId.toString(), kind, count) },
             rejectionReasons = details.rejectionReasons.map { RejectionReasonDto(it.code, it.name, it.component, it.blocking) },
+            corrections = details.corrections.map {
+                VisitCorrectionDto(it.extinguisherId.toString(), numbers[it.extinguisherId].orEmpty(), it.reason, it.correctedAt.toString(), userRef(it.correctedBy))
+            },
         )
     }
     respond(status, response)
@@ -225,8 +276,26 @@ private suspend fun ApplicationCall.respondVisitError(error: VisitError, invalid
         VisitError.INVALID_REPLACEMENT -> Triple(HttpStatusCode.BadRequest, ErrorCodes.INVALID_REPLACEMENT, "Choose another active extinguisher of this visit")
         VisitError.INCOMPLETE -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_INCOMPLETE, "Some extinguishers are still to verify")
         VisitError.MISSING_SIGNATURE -> Triple(HttpStatusCode.BadRequest, ErrorCodes.MISSING_SIGNATURE, "The technician's and the customer's signatures are required")
+        VisitError.NOT_SUBMITTED -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_NOT_SUBMITTED, "The visit is not awaiting validation")
+        VisitError.MISSING_REASON -> Triple(HttpStatusCode.BadRequest, ErrorCodes.MISSING_REASON, "A correction needs its reason")
     }
     respond(status, ErrorResponse(code, message))
+}
+
+private fun VisitDetails.toSummary(users: UserRepository): VisitSummaryDto {
+    val records = extinguishers.map { it.first.record }
+    return VisitSummaryDto(
+        id = visit.id.toString(),
+        installation = installation.toDto(),
+        technician = UserRefDto(visit.technicianId.toString(), users.findById(visit.technicianId)?.name.orEmpty()),
+        visitDate = visit.visitDate.toString(),
+        submittedAt = visit.submittedAt.toString(),
+        extinguisherCount = records.size,
+        approved = records.count { it.result == VisitResult.APPROVED },
+        rejected = records.count { it.result == VisitResult.REJECTED },
+        notVerified = records.count { it.outcome != null },
+        corrections = corrections.size,
+    )
 }
 
 private fun InstallationDetails.toDto() =

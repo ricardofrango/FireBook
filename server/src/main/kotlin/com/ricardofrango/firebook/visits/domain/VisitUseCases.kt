@@ -125,6 +125,8 @@ data class VisitDetails(
     val extinguishers: List<Pair<VisitExtinguisher, Extinguisher>>,
     val previous: Map<UUID, PreviousRecord>,
     val rejectionReasons: List<RejectionReason>,
+    /** Corrections made after the visit was submitted, oldest first. */
+    val corrections: List<VisitCorrection> = emptyList(),
 ) {
     /** What keeps the visit from concluding, per extinguisher. */
     val blockers: List<Triple<UUID, VisitBlockerKind, Int>>
@@ -143,7 +145,8 @@ class GetVisitUseCase(
         val rows = visits.extinguishers(id).mapNotNull { row -> extinguishers.findById(row.extinguisherId)?.let { row to it } }
         // The reference values are those of the visit before this one
         val previous = if (visit.status == VisitStatus.IN_PROGRESS) visits.previousRecords(rows.map { it.first.extinguisherId }) else emptyMap()
-        return VisitDetails(visit, installation, workshop, rows, previous, visits.rejectionReasons())
+        val corrections = if (visit.status == VisitStatus.IN_PROGRESS) emptyList() else visits.corrections(id)
+        return VisitDetails(visit, installation, workshop, rows, previous, visits.rejectionReasons(), corrections)
     }
 }
 
@@ -157,6 +160,12 @@ enum class VisitError {
     INVALID_REPLACEMENT,
     INCOMPLETE,
     MISSING_SIGNATURE,
+
+    /** Validating or correcting a visit that is not awaiting validation. */
+    NOT_SUBMITTED,
+
+    /** A correction after submission without its reason. */
+    MISSING_REASON,
 }
 
 sealed interface VisitChangeResult {
@@ -180,12 +189,7 @@ class SaveVisitRecordUseCase(
         val rows = visits.extinguishers(visitId)
         val row = rows.firstOrNull { it.extinguisherId == extinguisherId } ?: return VisitChangeResult.NotFound
         if (row.record.outcome == QuickOutcome.REPLACED) return VisitChangeResult.Invalid(VisitError.INVALID_RECORD)
-        val reasons = visits.rejectionReasons().associateBy { it.code }
-        val valid = (record.result == null || record.outcome == null) &&
-            record.rejections.all { it.reasonCode in reasons } &&
-            !(record.result == VisitResult.APPROVED && record.rejections.any { reasons[it.reasonCode]?.blocking == true }) &&
-            (record.outcome == QuickOutcome.REPLACED) == (record.replacedById != null)
-        if (!valid) return VisitChangeResult.Invalid(VisitError.INVALID_RECORD)
+        if (!record.isConsistent(visits.rejectionReasons())) return VisitChangeResult.Invalid(VisitError.INVALID_RECORD)
         if (record.outcome == QuickOutcome.REPLACED) {
             val replacementId = record.replacedById!!
             if (replacementId == extinguisherId || rows.none { it.extinguisherId == replacementId }) {
@@ -198,17 +202,26 @@ class SaveVisitRecordUseCase(
         visits.saveRecord(visitId, extinguisherId, record.cleaned(), clock.instant(), actorId)
         return VisitChangeResult.Changed
     }
-
-    private fun VisitRecord.cleaned() = copy(
-        powderBatch = powderBatch.clean(),
-        conditionsNote = conditionsNote.clean(),
-        replacedParts = replacedParts.clean(),
-        observations = observations.clean(),
-        rejections = rejections.map { it.copy(component = it.component.clean(), description = it.description.clean()) },
-        // Only a rejection says whether the extinguisher stayed operational on site
-        operationalOnSite = operationalOnSite.takeIf { result == VisitResult.REJECTED },
-    )
 }
+
+/** False for APV with a blocking rejection reason, a result together with a quick outcome, or an unknown reason. */
+private fun VisitRecord.isConsistent(catalog: List<RejectionReason>): Boolean {
+    val reasons = catalog.associateBy { it.code }
+    return (result == null || outcome == null) &&
+        rejections.all { it.reasonCode in reasons } &&
+        !(result == VisitResult.APPROVED && rejections.any { reasons[it.reasonCode]?.blocking == true }) &&
+        (outcome == QuickOutcome.REPLACED) == (replacedById != null)
+}
+
+private fun VisitRecord.cleaned() = copy(
+    powderBatch = powderBatch.clean(),
+    conditionsNote = conditionsNote.clean(),
+    replacedParts = replacedParts.clean(),
+    observations = observations.clean(),
+    rejections = rejections.map { it.copy(component = it.component.clean(), description = it.description.clean()) },
+    // Only a rejection says whether the extinguisher stayed operational on site
+    operationalOnSite = operationalOnSite.takeIf { result == VisitResult.REJECTED },
+)
 
 sealed interface AddToVisitResult {
     data object Added : AddToVisitResult
@@ -275,17 +288,12 @@ class AddExtinguisherToVisitUseCase(
 }
 
 /**
- * Concludes a visit on site with its signatures (REQUIREMENTS section 7.7) and submits it for validation. Until
- * validation exists, submitting also updates the registry: the installation's last maintenance becomes the visit's
- * date; charges and hydraulic tests set the extinguishers' dates (as recorded, or the visit's date); extinguishers
- * taken to the workshop are removed from service.
+ * Concludes a visit on site with its signatures (REQUIREMENTS section 7.7) and submits it for validation. The registry
+ * follows only once the visit is validated ([ValidateVisitUseCase]).
  */
 class SubmitVisitUseCase(
     private val getVisit: GetVisitUseCase,
     private val visits: VisitRepository,
-    private val installations: InstallationRepository,
-    private val extinguishers: ExtinguisherRepository,
-    private val changeStatus: ChangeExtinguisherStatusUseCase,
     private val clock: Clock,
 ) {
     operator fun invoke(actorId: UUID, visitId: UUID, signatures: VisitSignatures): VisitChangeResult {
@@ -301,18 +309,71 @@ class SubmitVisitUseCase(
             return VisitChangeResult.Invalid(VisitError.MISSING_SIGNATURE)
         }
         val now = clock.instant()
+        visits.update(visit.copy(status = VisitStatus.SUBMITTED, submittedAt = now, submittedBy = actorId, signatures = cleaned, updatedAt = now, updatedBy = actorId))
+        return VisitChangeResult.Changed
+    }
+}
+
+/** The visits awaiting validation, oldest submission first, with what their list shows. */
+class ListVisitsAwaitingValidationUseCase(private val visits: VisitRepository, private val getVisit: GetVisitUseCase) {
+    operator fun invoke(): List<VisitDetails> = visits.findSubmitted().mapNotNull { getVisit(it.id) }
+}
+
+/**
+ * A coordinator's or an administrator's correction of one extinguisher's record in a submitted visit, before validating
+ * it (REQUIREMENTS sections 3.2 and 9): the reason is required and kept with who, when, and the record as it was. The
+ * corrected record must be complete, as on site. Replacements changed the registry when they were recorded, so a
+ * correction can neither make nor undo one.
+ */
+class CorrectVisitRecordUseCase(private val visits: VisitRepository, private val clock: Clock) {
+    operator fun invoke(actorId: UUID, visitId: UUID, extinguisherId: UUID, record: VisitRecord, reason: String): VisitChangeResult {
+        val visit = visits.findById(visitId) ?: return VisitChangeResult.NotFound
+        if (visit.status != VisitStatus.SUBMITTED) return VisitChangeResult.Invalid(VisitError.NOT_SUBMITTED)
+        val row = visits.extinguishers(visitId).firstOrNull { it.extinguisherId == extinguisherId } ?: return VisitChangeResult.NotFound
+        val cleanedReason = reason.trim()
+        if (cleanedReason.isEmpty()) return VisitChangeResult.Invalid(VisitError.MISSING_REASON)
+        val replacement = row.record.outcome == QuickOutcome.REPLACED || record.outcome == QuickOutcome.REPLACED
+        if (replacement || !record.isConsistent(visits.rejectionReasons())) return VisitChangeResult.Invalid(VisitError.INVALID_RECORD)
+        val corrected = record.cleaned()
+        if (corrected.blockers().isNotEmpty()) return VisitChangeResult.Invalid(VisitError.INCOMPLETE)
+        if (corrected == row.record) return VisitChangeResult.Changed
+        visits.correctRecord(VisitCorrection(UUID.randomUUID(), visitId, extinguisherId, cleanedReason, clock.instant(), actorId, previous = row.record), corrected)
+        return VisitChangeResult.Changed
+    }
+}
+
+/**
+ * Validates a submitted visit (REQUIREMENTS sections 5.1 and 13). The registry follows it: the installation's last
+ * maintenance becomes the visit's date; charges and hydraulic tests set the extinguishers' dates (as recorded, or the
+ * visit's date); extinguishers taken to the workshop are removed from service. Nothing in the visit can change afterwards.
+ */
+class ValidateVisitUseCase(
+    private val getVisit: GetVisitUseCase,
+    private val visits: VisitRepository,
+    private val installations: InstallationRepository,
+    private val extinguishers: ExtinguisherRepository,
+    private val changeStatus: ChangeExtinguisherStatusUseCase,
+    private val clock: Clock,
+) {
+    operator fun invoke(actorId: UUID, visitId: UUID): VisitChangeResult {
+        val details = getVisit(visitId) ?: return VisitChangeResult.NotFound
+        val visit = details.visit
+        if (visit.status != VisitStatus.SUBMITTED) return VisitChangeResult.Invalid(VisitError.NOT_SUBMITTED)
+        val now = clock.instant()
         details.extinguishers.forEach { (row, extinguisher) -> applyToRegistry(actorId, visit, row.record, extinguisher, now) }
         val installation = details.installation.installation
         if (installation.lastMaintenanceOn == null || installation.lastMaintenanceOn.isBefore(visit.visitDate)) {
             installations.update(installation.copy(lastMaintenanceOn = visit.visitDate, audit = installation.audit.copy(updatedAt = now, updatedBy = actorId)))
         }
-        visits.update(visit.copy(status = VisitStatus.SUBMITTED, submittedAt = now, submittedBy = actorId, signatures = cleaned, updatedAt = now, updatedBy = actorId))
+        visits.update(visit.copy(status = VisitStatus.VALIDATED, validatedAt = now, validatedBy = actorId, updatedAt = now, updatedBy = actorId))
         return VisitChangeResult.Changed
     }
 
     private fun applyToRegistry(actorId: UUID, visit: Visit, record: VisitRecord, extinguisher: Extinguisher, now: java.time.Instant) {
         if (record.outcome == QuickOutcome.REMOVED_TO_WORKSHOP) {
-            changeStatus.remove(actorId, extinguisher.id, "Retirado para oficina na manutenção de ${visit.visitDate.format(PT_DATE)}")
+            if (extinguisher.status == RegistryStatus.ACTIVE) {
+                changeStatus.remove(actorId, extinguisher.id, "Retirado para oficina na manutenção de ${visit.visitDate.format(PT_DATE)}")
+            }
             return
         }
         if (record.result == null) return

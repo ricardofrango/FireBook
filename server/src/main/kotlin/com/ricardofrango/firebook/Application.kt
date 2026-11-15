@@ -63,7 +63,10 @@ import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
 import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
 import com.ricardofrango.firebook.visits.domain.PrepareVisitUseCase
 import com.ricardofrango.firebook.visits.domain.SaveVisitRecordUseCase
+import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
+import com.ricardofrango.firebook.visits.domain.ListVisitsAwaitingValidationUseCase
 import com.ricardofrango.firebook.visits.domain.SubmitVisitUseCase
+import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
 import com.ricardofrango.firebook.visits.routes.VisitUseCases
 import com.ricardofrango.firebook.visits.routes.visitsRoutes
 import com.ricardofrango.firebook.users.domain.CreateUserUseCase
@@ -211,7 +214,10 @@ fun Application.module() {
                 get = getVisit,
                 saveRecord = SaveVisitRecordUseCase(visits, changeExtinguisherStatus, clock),
                 addExtinguisher = AddExtinguisherToVisitUseCase(visits, createExtinguisher, extinguishers, getInstallation, changeExtinguisherStatus),
-                submit = SubmitVisitUseCase(getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock),
+                submit = SubmitVisitUseCase(getVisit, visits, clock),
+                awaitingValidation = ListVisitsAwaitingValidationUseCase(visits, getVisit),
+                correct = CorrectVisitRecordUseCase(visits, clock),
+                validate = ValidateVisitUseCase(getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock),
                 visits = visits,
             ),
             users,
@@ -222,6 +228,7 @@ fun Application.module() {
             list = ListPlanningUseCase(planning, schedule, clock),
             summary = PlanningSummaryUseCase(planning, schedule, dueExtinguishers, clock),
             dueExtinguishers = dueExtinguishers,
+            visits = visits,
             users = users,
             clock = clock,
         )

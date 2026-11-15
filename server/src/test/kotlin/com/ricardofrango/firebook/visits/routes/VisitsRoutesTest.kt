@@ -31,7 +31,10 @@ import com.ricardofrango.firebook.visits.VisitOperation
 import com.ricardofrango.firebook.visits.VisitResult
 import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
+import com.ricardofrango.firebook.planning.api.PlanningSummaryResponse
+import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
+import com.ricardofrango.firebook.visits.api.VisitListResponse
 import com.ricardofrango.firebook.visits.api.RejectionDto
 import com.ricardofrango.firebook.visits.api.SubmitVisitRequest
 import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
@@ -199,10 +202,58 @@ class VisitsRoutesTest {
         assertEquals(ErrorCodes.VISIT_NOT_IN_PROGRESS, client.save(technician, visit.id, ids[1], VisitRecordDto()).errorCode())
         assertEquals(HttpStatusCode.NotFound, client.get("/installations/$forno/visit") { bearerAuth(admin) }.status)
 
-        // The registry follows: the charge date, and the installation's last maintenance
+        // Nothing reaches the registry until the visit is validated
         val today = LocalDate.now(ZoneId.of("Europe/Lisbon")).toString()
+        assertEquals("2020-01-01", client.get("/extinguishers/${ids[0]}") { bearerAuth(admin) }.body<ExtinguisherResponse>().lastChargeOn)
+        assertNull(client.get("/installations/$forno") { bearerAuth(admin) }.body<InstallationResponse>().lastMaintenanceOn)
+
+        // Technicians neither list, correct, nor validate
+        val coordinator = client.userToken(admin, Role.COORDINATOR_TECHNICIAN)
+        suspend fun awaiting(token: String) = client.get("/visits?status=submitted") { bearerAuth(token) }
+        suspend fun correct(token: String, extinguisherId: String, record: VisitRecordDto, reason: String) =
+            client.put("/visits/${visit.id}/extinguishers/$extinguisherId/correction") {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(CorrectVisitRecordRequest(record, reason))
+            }
+        suspend fun validate(token: String) = client.post("/visits/${visit.id}/validate") { bearerAuth(token) }
+        assertEquals(HttpStatusCode.Forbidden, awaiting(technician).status)
+        assertEquals(HttpStatusCode.Forbidden, validate(technician).status)
+        assertEquals(HttpStatusCode.Forbidden, correct(technician, ids[0], row.record, "Engano").status)
+        assertEquals(HttpStatusCode.BadRequest, client.get("/visits") { bearerAuth(coordinator) }.status)
+
+        val listed = awaiting(coordinator).body<VisitListResponse>().items.single()
+        assertEquals(visit.id, listed.id)
+        assertEquals("Padaria — Forno", listed.installation.name)
+        assertEquals("Ana Mendes", listed.technician.name)
+        assertEquals(listOf(2, 0, 1, 1, 0), listOf(listed.extinguisherCount, listed.approved, listed.rejected, listed.notVerified, listed.corrections))
+        assertEquals(1, client.get("/planning/summary") { bearerAuth(coordinator) }.body<PlanningSummaryResponse>().visitsAwaitingValidation)
+        assertEquals(0, client.get("/planning/summary") { bearerAuth(technician) }.body<PlanningSummaryResponse>().visitsAwaitingValidation)
+
+        // The coordinator sees the signatures and corrects the weight, with a reason
+        assertEquals("Sofia Silva", submitted.signatures?.customerName)
+        val fixed = row.record.copy(finalWeightKg = 9.8)
+        assertEquals(ErrorCodes.MISSING_REASON, correct(coordinator, ids[0], fixed, "  ").errorCode())
+        assertEquals(ErrorCodes.VISIT_INCOMPLETE, correct(coordinator, ids[0], fixed.copy(checks = emptyMap()), "Engano").errorCode())
+        assertEquals(ErrorCodes.INVALID_VISIT_RECORD, correct(coordinator, ids[0], fixed.copy(result = VisitResult.APPROVED), "Engano").errorCode())
+        val corrected = correct(coordinator, ids[0], fixed, " Peso trocado com o do nº 02 ").body<VisitResponse>()
+        assertEquals(9.8, corrected.extinguishers[0].record.finalWeightKg)
+        val correction = corrected.corrections.single()
+        assertEquals(listOf(ids[0], "01", "Peso trocado com o do nº 02"), listOf(correction.extinguisherId, correction.extinguisherNumber, correction.reason))
+        assertEquals("Ana Mendes", correction.correctedBy.name)
+        // Sending the same record again is not another correction
+        assertEquals(1, correct(coordinator, ids[0], fixed, "Outra vez").body<VisitResponse>().corrections.size)
+
+        // Validating: the registry follows, with the charge date and the installation's last maintenance
+        val validated = validate(coordinator).body<VisitResponse>()
+        assertEquals(VisitStatus.VALIDATED, validated.status)
+        assertNotNull(validated.validatedAt)
+        assertEquals("Ana Mendes", validated.validatedBy?.name)
         assertEquals(today, client.get("/extinguishers/${ids[0]}") { bearerAuth(admin) }.body<ExtinguisherResponse>().lastChargeOn)
         assertEquals(today, client.get("/installations/$forno") { bearerAuth(admin) }.body<InstallationResponse>().lastMaintenanceOn)
+        assertEquals(ErrorCodes.VISIT_NOT_SUBMITTED, validate(coordinator).errorCode())
+        assertEquals(ErrorCodes.VISIT_NOT_SUBMITTED, correct(coordinator, ids[0], fixed.copy(finalWeightKg = 9.9), "Engano").errorCode())
+        assertTrue(awaiting(admin).body<VisitListResponse>().items.isEmpty())
 
         // The next visit shows this one's values as the reference, and forecasts a new extinguisher for the rejected one
         val next = client.get("/installations/$forno/visit-preparation") { bearerAuth(technician) }.body<VisitPreparationResponse>()
@@ -210,7 +261,7 @@ class VisitsRoutesTest {
         val second = client.open(technician, forno, preparation.workshops[1].id).body<VisitResponse>()
         val previous = assertNotNull(second.extinguishers[0].previous)
         assertEquals(today, previous.visitDate)
-        assertEquals(9.6, previous.finalWeightKg)
+        assertEquals(9.8, previous.finalWeightKg)
         assertEquals(VisitResult.REJECTED, previous.result)
     }
 
