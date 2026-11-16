@@ -5,6 +5,8 @@ import com.ricardofrango.firebook.extinguishers.domain.parseDecimal
 import com.ricardofrango.firebook.presentation.common.formatDecimal
 import com.ricardofrango.firebook.presentation.customers.LoadError
 import com.ricardofrango.firebook.visits.CheckCode
+import com.ricardofrango.firebook.visits.QuickOutcome
+import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.VisitResult
 import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitError
@@ -58,6 +60,7 @@ sealed interface VisitRecordUiState {
     /**
      * One extinguisher of [visit] being filled in: [draft] and [measures] are what is on screen; [savedAt] when it was
      * last saved; [unsent] when the last save could not reach the server and the changes are only on this screen.
+     * [canCorrect] is for coordinators and administrators, who correct a submitted visit before validating it.
      */
     data class Content(
         val visit: Visit,
@@ -69,8 +72,20 @@ sealed interface VisitRecordUiState {
         val savedAt: Instant? = null,
         val unsent: Boolean = false,
         val error: VisitError? = null,
+        val canCorrect: Boolean = false,
     ) : VisitRecordUiState {
         val extinguisher: VisitExtinguisher get() = visit.extinguishers.first { it.id == extinguisherId }
+
+        /** The visit awaits validation and this user may correct it. */
+        val correcting: Boolean get() = canCorrect && visit.status == VisitStatus.SUBMITTED
+
+        /** A replacement changed the registry when it was recorded, so its record stays as it is. */
+        val replaced: Boolean get() = extinguisher.record.outcome == QuickOutcome.REPLACED
+
+        val editable: Boolean get() = visit.status == VisitStatus.IN_PROGRESS || (correcting && !replaced)
+
+        /** What is on screen, as it would be saved. */
+        val record: VisitRecord get() = measures.applyTo(draft)
 
         /** The steps for this extinguisher: the rejection reasons only after REJ. */
         val steps: List<RecordStep>

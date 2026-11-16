@@ -92,6 +92,23 @@ data class VisitExtinguisher(
 
 data class VisitBlocker(val extinguisherId: String, val kind: VisitBlockerKind, val count: Int)
 
+/** A change a coordinator made to an extinguisher's record after the visit was submitted, with its reason. */
+data class VisitCorrection(val extinguisherId: String, val extinguisherNumber: String, val reason: String, val correctedAt: Instant, val correctedBy: UserRef)
+
+/** A visit in the list of those awaiting validation. [notVerified]: not found, inaccessible, taken to the workshop, or replaced. */
+data class VisitSummary(
+    val id: String,
+    val installation: VisitInstallation,
+    val technician: UserRef,
+    val visitDate: CalendarDate,
+    val submittedAt: Instant,
+    val extinguisherCount: Int,
+    val approved: Int,
+    val rejected: Int,
+    val notVerified: Int,
+    val corrections: Int,
+)
+
 /** A maintenance visit (REQUIREMENTS section 7). */
 data class Visit(
     val id: String,
@@ -105,6 +122,12 @@ data class Visit(
     val extinguishers: List<VisitExtinguisher>,
     val blockers: List<VisitBlocker>,
     val rejectionReasons: List<RejectionReason>,
+    val validatedAt: Instant? = null,
+    val validatedBy: UserRef? = null,
+    /** Set once the visit is submitted. */
+    val signatures: VisitSignatures? = null,
+    /** Corrections made after the visit was submitted, oldest first. */
+    val corrections: List<VisitCorrection> = emptyList(),
 ) {
     /** Extinguishers with a result or a quick outcome. */
     val verifiedCount: Int get() = extinguishers.count { !it.status.pending }
@@ -164,6 +187,12 @@ enum class VisitError {
     INVALID_REPLACEMENT,
     INCOMPLETE,
     MISSING_SIGNATURE,
+
+    /** Validated already, or not submitted yet: it cannot be corrected or validated. */
+    NOT_SUBMITTED,
+
+    /** A correction after submission without its reason. */
+    MISSING_REASON,
     NUMBER_IN_USE,
     MISSING_NUMBER,
     NOT_FOUND,

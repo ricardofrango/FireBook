@@ -139,6 +139,10 @@ import firebook.app.shared.generated.resources.visit_result_rej
 import firebook.app.shared.generated.resources.visit_result_rej_long
 import firebook.app.shared.generated.resources.visit_answer_no_long
 import firebook.app.shared.generated.resources.visit_answer_yes_long
+import firebook.app.shared.generated.resources.visit_correct_banner
+import firebook.app.shared.generated.resources.visit_correct_replaced
+import firebook.app.shared.generated.resources.visit_correct_save
+import firebook.app.shared.generated.resources.visit_correct_title
 import firebook.app.shared.generated.resources.visit_quick_outcome
 import firebook.app.shared.generated.resources.visit_save
 import firebook.app.shared.generated.resources.visit_save_next
@@ -174,17 +178,21 @@ fun VisitRecordScreen(viewModel: VisitRecordViewModel, onBack: () -> Unit, onNex
         viewModel.doneHandled()
     }
     var quickOutcome by remember { mutableStateOf(false) }
+    var askReason by remember { mutableStateOf(false) }
     val content = uiState as? VisitRecordUiState.Content
+    val editable = content?.editable == true
+    val correcting = content?.correcting == true
+    // A correction shows every step at once, as wide screens do
     val wide = LocalWideLayout.current
-    val editable = content?.visit?.status == VisitStatus.IN_PROGRESS
+    val allAtOnce = wide || correcting
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
         DetailsTopBar(
-            title = content?.let { stepTitle(it, it.step.takeUnless { wide }) }.orEmpty(),
+            title = content?.let { if (correcting) stringResource(Res.string.visit_correct_title, it.extinguisher.number) else stepTitle(it, it.step.takeUnless { allAtOnce }) }.orEmpty(),
             backDescription = stringResource(Res.string.action_back),
-            onBack = { if (wide || !viewModel.previousStep()) onBack() },
+            onBack = { if (allAtOnce || !viewModel.previousStep()) onBack() },
         ) {
-            if (editable) {
+            if (editable && !correcting) {
                 TextButton(onClick = { quickOutcome = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(Res.string.visit_quick_outcome), style = MaterialTheme.typography.labelLarge)
                 }
@@ -204,7 +212,7 @@ fun VisitRecordScreen(viewModel: VisitRecordViewModel, onBack: () -> Unit, onNex
                 modifier = Modifier.padding(20.dp),
             )
             is VisitRecordUiState.Content -> {
-                if (!wide) {
+                if (!allAtOnce) {
                     val index = state.steps.indexOf(state.step)
                     Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         LinearProgressIndicator(progress = { (index + 1f) / state.steps.size }, modifier = Modifier.fillMaxWidth())
@@ -221,11 +229,17 @@ fun VisitRecordScreen(viewModel: VisitRecordViewModel, onBack: () -> Unit, onNex
                 ) {
                     val column = if (wide) Modifier.widthIn(max = 760.dp) else Modifier
                     Column(modifier = column, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (wide) RecordSections(state, viewModel, editable) else StepContent(state, viewModel, editable)
+                        if (state.correcting) HintText(stringResource(if (state.replaced) Res.string.visit_correct_replaced else Res.string.visit_correct_banner))
+                        if (allAtOnce) RecordSections(state, viewModel, editable) else StepContent(state, viewModel, editable)
                     }
                 }
-                RecordFooter(state, editable, primary = if (!wide && state.isLastStep) Res.string.visit_save else Res.string.visit_save_next, onRetrySave = viewModel::retrySave) {
-                    if (wide) viewModel.saveAll() else viewModel.saveAndNext()
+                if (state.correcting) {
+                    // Nothing changed: there is nothing to give a reason for
+                    RecordFooter(state, editable, primary = Res.string.visit_correct_save, onRetrySave = {}) { if (viewModel.hasChanges()) askReason = true else onBack() }
+                } else {
+                    RecordFooter(state, editable, primary = if (!wide && state.isLastStep) Res.string.visit_save else Res.string.visit_save_next, onRetrySave = viewModel::retrySave) {
+                        if (wide) viewModel.saveAll() else viewModel.saveAndNext()
+                    }
                 }
             }
         }
@@ -234,6 +248,12 @@ fun VisitRecordScreen(viewModel: VisitRecordViewModel, onBack: () -> Unit, onNex
         QuickOutcomeDialog(content, onDismiss = { quickOutcome = false }) { outcome, replacedBy ->
             quickOutcome = false
             viewModel.quickOutcome(outcome, replacedBy)
+        }
+    }
+    if (askReason) {
+        CorrectionReasonDialog(onDismiss = { askReason = false }) { reason ->
+            askReason = false
+            viewModel.saveCorrection(reason)
         }
     }
 }

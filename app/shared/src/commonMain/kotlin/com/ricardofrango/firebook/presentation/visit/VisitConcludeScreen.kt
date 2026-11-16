@@ -175,7 +175,7 @@ fun VisitConcludeScreen(
                         state.step == ConcludeStep.SUBMITTED -> Submitted(state.visit)
                         state.step == ConcludeStep.SIGNATURES -> Signatures(state, viewModel)
                         state.blocked -> Blocked(state.visit, onOpenExtinguisher)
-                        else -> Summary(state.visit)
+                        else -> VisitOutcomeSummary(state.visit)
                     }
                 }
             }
@@ -262,7 +262,7 @@ private fun plural(count: Int, one: StringResource, other: StringResource): Stri
 /** The totals by outcome, then each rejection and anomaly. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.Summary(visit: Visit) {
+internal fun ColumnScope.VisitOutcomeSummary(visit: Visit) {
     val count = { status: VisitExtinguisherStatus -> visit.extinguishers.count { it.status == status } }
     val totals = listOf(
         count(VisitExtinguisherStatus.APPROVED) to Res.string.visit_summary_approved,

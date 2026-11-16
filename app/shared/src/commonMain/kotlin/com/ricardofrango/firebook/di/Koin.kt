@@ -61,10 +61,15 @@ import com.ricardofrango.firebook.users.domain.UpdateUserUseCase
 import com.ricardofrango.firebook.users.domain.UsersRepository
 import com.ricardofrango.firebook.presentation.visit.VisitConcludeViewModel
 import com.ricardofrango.firebook.presentation.visit.VisitRecordViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitReviewViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitValidationViewModel
 import com.ricardofrango.firebook.presentation.visit.VisitStartViewModel
 import com.ricardofrango.firebook.presentation.visit.VisitViewModel
 import com.ricardofrango.firebook.visits.data.VisitsRepositoryImpl
 import com.ricardofrango.firebook.visits.domain.AddVisitExtinguisherUseCase
+import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
+import com.ricardofrango.firebook.visits.domain.ListVisitsAwaitingValidationUseCase
+import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitInProgressUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
 import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
@@ -125,6 +130,9 @@ private val useCaseModule = module {
     factory { SaveVisitRecordUseCase(get()) }
     factory { AddVisitExtinguisherUseCase(get()) }
     factory { SubmitVisitUseCase(get()) }
+    factory { ListVisitsAwaitingValidationUseCase(get()) }
+    factory { CorrectVisitRecordUseCase(get()) }
+    factory { ValidateVisitUseCase(get()) }
 }
 
 private val viewModelModule = module {
@@ -149,8 +157,10 @@ private val viewModelModule = module {
     viewModel { params -> InstallationFormViewModel(params.get(), params.get(), params.getOrNull(), get(), get()) }
     viewModel { params -> VisitStartViewModel(params.get(), get(), get()) }
     viewModel { params -> VisitViewModel(params.get(), get(), get()) }
-    // Visit id and extinguisher id
-    viewModel { params -> VisitRecordViewModel(params[0], params[1], get(), get()) }
+    // Visit id, extinguisher id, and whether the user may correct a submitted visit
+    viewModel { params -> VisitRecordViewModel(params[0], params[1], get(), get(), get(), canCorrect = params[2]) }
+    viewModel { VisitValidationViewModel(get()) }
+    viewModel { params -> VisitReviewViewModel(params.get(), get(), get()) }
     viewModel { params -> VisitConcludeViewModel(params.get(), get(), get()) }
 }
 

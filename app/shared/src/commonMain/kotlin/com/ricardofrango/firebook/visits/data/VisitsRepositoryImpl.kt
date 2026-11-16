@@ -8,12 +8,14 @@ import com.ricardofrango.firebook.customers.domain.UserRef
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
 import com.ricardofrango.firebook.network.bodyOrNull
 import com.ricardofrango.firebook.network.sendOrNull
+import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
 import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
 import com.ricardofrango.firebook.visits.api.PlannedExtinguisherDto
 import com.ricardofrango.firebook.visits.api.RejectionDto
 import com.ricardofrango.firebook.visits.api.SubmitVisitRequest
 import com.ricardofrango.firebook.visits.api.VisitInstallationDto
+import com.ricardofrango.firebook.visits.api.VisitListResponse
 import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
 import com.ricardofrango.firebook.visits.api.VisitRecordDto
 import com.ricardofrango.firebook.visits.api.VisitResponse
@@ -30,17 +32,20 @@ import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitBlocker
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
 import com.ricardofrango.firebook.visits.domain.VisitContact
+import com.ricardofrango.firebook.visits.domain.VisitCorrection
 import com.ricardofrango.firebook.visits.domain.VisitError
 import com.ricardofrango.firebook.visits.domain.VisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.VisitInstallation
 import com.ricardofrango.firebook.visits.domain.VisitPreparation
 import com.ricardofrango.firebook.visits.domain.VisitRecord
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.VisitSummary
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import com.ricardofrango.firebook.visits.domain.Workshop
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -88,6 +93,22 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
         }
     }
 
+    override suspend fun awaitingValidation(): LoadResult<List<VisitSummary>> =
+        load<VisitListResponse, List<VisitSummary>>({ client.get("visits") { parameter("status", "submitted") } }) { response ->
+            response.items.map {
+                VisitSummary(
+                    id = it.id, installation = it.installation.toDomain(), technician = UserRef(it.technician.id, it.technician.name),
+                    visitDate = it.visitDate.toDate() ?: CalendarDate.inPortugal(Instant.parse(it.submittedAt)), submittedAt = Instant.parse(it.submittedAt),
+                    extinguisherCount = it.extinguisherCount, approved = it.approved, rejected = it.rejected, notVerified = it.notVerified, corrections = it.corrections,
+                )
+            }
+        }
+
+    override suspend fun correctRecord(visitId: String, extinguisherId: String, record: VisitRecord, reason: String) =
+        change { client.put("visits/$visitId/extinguishers/$extinguisherId/correction") { json(CorrectVisitRecordRequest(record.toDto(), reason)) } }
+
+    override suspend fun validate(visitId: String) = change { client.post("visits/$visitId/validate") }
+
     private suspend fun change(request: suspend () -> HttpResponse): VisitChangeResult {
         val response = sendOrNull(request) ?: return VisitChangeResult.Failed(VisitError.NO_CONNECTION)
         if (response.status == HttpStatusCode.OK || response.status == HttpStatusCode.Created) {
@@ -118,6 +139,8 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
         ErrorCodes.INVALID_REPLACEMENT -> VisitError.INVALID_REPLACEMENT
         ErrorCodes.VISIT_INCOMPLETE -> VisitError.INCOMPLETE
         ErrorCodes.MISSING_SIGNATURE -> VisitError.MISSING_SIGNATURE
+        ErrorCodes.VISIT_NOT_SUBMITTED -> VisitError.NOT_SUBMITTED
+        ErrorCodes.MISSING_REASON -> VisitError.MISSING_REASON
         ErrorCodes.EXTINGUISHER_NUMBER_IN_USE -> VisitError.NUMBER_IN_USE
         ErrorCodes.INVALID_EXTINGUISHER_NUMBER -> VisitError.MISSING_NUMBER
         ErrorCodes.NOT_FOUND -> VisitError.NOT_FOUND
@@ -199,4 +222,8 @@ private fun VisitResponse.toDomain() = Visit(
     },
     blockers = blockers.map { VisitBlocker(it.extinguisherId, it.kind, it.count) },
     rejectionReasons = rejectionReasons.map { RejectionReason(it.code, it.name, it.component, it.blocking) },
+    validatedAt = validatedAt?.let(Instant::parse),
+    validatedBy = validatedBy?.let { UserRef(it.id, it.name) },
+    signatures = signatures?.let { VisitSignatures(it.technician, it.coordinator, it.coordinatorName, it.customer, it.customerName) },
+    corrections = corrections.map { VisitCorrection(it.extinguisherId, it.extinguisherNumber, it.reason, Instant.parse(it.correctedAt), UserRef(it.correctedBy.id, it.correctedBy.name)) },
 )

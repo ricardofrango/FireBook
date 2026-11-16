@@ -241,7 +241,7 @@ private fun ColumnScope.ListBody(uiState: VisitUiState, selectedId: String?, vie
                         .padding(1.dp),
                 ) {
                     items(shown, key = { it.id }) { e ->
-                        ExtinguisherRow(e, selected = e.id == selectedId, divider = e != shown.last()) { onOpen(e.id) }
+                        VisitExtinguisherRow(e, selected = e.id == selectedId, divider = e != shown.last()) { onOpen(e.id) }
                     }
                 }
             }
@@ -339,7 +339,7 @@ private fun StatusOption(text: String, checked: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ExtinguisherRow(e: VisitExtinguisher, selected: Boolean, divider: Boolean, onClick: () -> Unit) {
+internal fun VisitExtinguisherRow(e: VisitExtinguisher, selected: Boolean, divider: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

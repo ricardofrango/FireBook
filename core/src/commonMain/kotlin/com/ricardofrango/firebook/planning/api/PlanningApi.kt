@@ -93,8 +93,8 @@ data class PlanningSummaryResponse(
     val unscheduled: Int,
     /** Extinguishers in service whose hydraulic test or charge is due soon or overdue. */
     val extinguishersDue: Int,
-    /** Visits submitted and not yet validated; 0 for profiles that do not validate. */
-    val visitsAwaitingValidation: Int = 0,
     /** Installations with an alert, most urgent first. */
     val alerts: List<PlanningEntryResponse>,
+    /** Visits submitted and not yet validated; 0 for profiles that do not validate. */
+    val visitsAwaitingValidation: Int = 0,
 )

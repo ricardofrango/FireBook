@@ -13,6 +13,10 @@ import com.ricardofrango.firebook.presentation.visit.VisitConcludeViewModel
 import com.ricardofrango.firebook.presentation.visit.VisitFilter
 import com.ricardofrango.firebook.presentation.visit.VisitRecordUiState
 import com.ricardofrango.firebook.presentation.visit.VisitRecordViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitReviewUiState
+import com.ricardofrango.firebook.presentation.visit.VisitReviewViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitValidationUiState
+import com.ricardofrango.firebook.presentation.visit.VisitValidationViewModel
 import com.ricardofrango.firebook.presentation.visit.VisitStartUiState
 import com.ricardofrango.firebook.presentation.visit.VisitStartViewModel
 import com.ricardofrango.firebook.presentation.visit.VisitUiState
@@ -29,8 +33,15 @@ import com.ricardofrango.firebook.visits.VisitResult
 import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.domain.AddToVisitResult
 import com.ricardofrango.firebook.visits.domain.AddVisitExtinguisherUseCase
+import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
+import com.ricardofrango.firebook.visits.domain.ListVisitsAwaitingValidationUseCase
+import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
 import com.ricardofrango.firebook.visits.domain.ExtinguisherElsewhere
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
+import com.ricardofrango.firebook.presentation.customers.LoadError
+import com.ricardofrango.firebook.visits.domain.VisitChangeResult
+import com.ricardofrango.firebook.visits.domain.Rejection
+import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
 import com.ricardofrango.firebook.visits.domain.PrepareVisitUseCase
 import com.ricardofrango.firebook.visits.domain.SaveVisitRecordUseCase
@@ -61,7 +72,17 @@ class VisitViewModelsTest : ViewModelTest() {
 
     private fun startViewModel() = VisitStartViewModel("i1", PrepareVisitUseCase(repository), OpenVisitUseCase(repository))
     private fun listViewModel() = VisitViewModel("v1", GetVisitUseCase(repository), AddVisitExtinguisherUseCase(repository))
-    private fun recordViewModel(extinguisherId: String = "e1") = VisitRecordViewModel("v1", extinguisherId, GetVisitUseCase(repository), SaveVisitRecordUseCase(repository))
+    private fun recordViewModel(extinguisherId: String = "e1", canCorrect: Boolean = false) = VisitRecordViewModel(
+        "v1", extinguisherId, GetVisitUseCase(repository), SaveVisitRecordUseCase(repository), CorrectVisitRecordUseCase(repository), canCorrect,
+    )
+    private fun reviewViewModel() = VisitReviewViewModel("v1", GetVisitUseCase(repository), ValidateVisitUseCase(repository))
+
+    /** A visit awaiting validation: both extinguishers approved, the second one a replacement recorded on site. */
+    private fun submittedVisit() = testVisit(
+        testVisitExtinguisher("e1", VisitExtinguisherStatus.APPROVED, VisitRecord(finalWeightKg = 9.6, result = VisitResult.APPROVED)),
+        testVisitExtinguisher("e2", VisitExtinguisherStatus.REPLACED, VisitRecord(outcome = QuickOutcome.REPLACED, replacedById = "e1")),
+        status = VisitStatus.SUBMITTED, blockers = emptyList(),
+    )
     private fun concludeViewModel() = VisitConcludeViewModel("v1", GetVisitUseCase(repository), SubmitVisitUseCase(repository))
 
     private fun VisitRecordViewModel.content() = uiState.value as VisitRecordUiState.Content
@@ -269,6 +290,133 @@ class VisitViewModelsTest : ViewModelTest() {
         viewModel.visitChanged(testVisit(testVisitExtinguisher("e1"), testVisitExtinguisher("e2"), testVisitExtinguisher("e3"), testVisitExtinguisher("e4", addedOnSite = true)))
         assertEquals(4, viewModel.content().visit.extinguishers.size)
         assertEquals("Nota", viewModel.content().draft.observations)
+    }
+
+    @Test
+    fun correction_onASubmittedVisit_needsAChangeAndAReason() = runTest(dispatcher) {
+        repository.visit = submittedVisit()
+        val viewModel = recordViewModel(canCorrect = true)
+        var shown: Visit? = null
+        viewModel.onSaved = { shown = it }
+        testScheduler.advanceUntilIdle()
+        assertTrue(viewModel.content().correcting)
+        assertTrue(viewModel.content().editable)
+        assertFalse(viewModel.hasChanges())
+
+        viewModel.updateMeasures { it.copy(finalWeightKg = "9,8") }
+        assertTrue(viewModel.hasChanges())
+        // The usual save does nothing: a submitted visit changes only through a correction
+        viewModel.saveAll()
+        testScheduler.advanceUntilIdle()
+        assertTrue(repository.saved.isEmpty())
+
+        viewModel.saveCorrection("  ")
+        testScheduler.advanceUntilIdle()
+        assertEquals(VisitError.MISSING_REASON, viewModel.content().error)
+        assertNull(viewModel.done.value)
+
+        viewModel.saveCorrection(" Peso trocado com o do nº 02 ")
+        testScheduler.advanceUntilIdle()
+        val correction = repository.visit.corrections.single()
+        assertEquals("Peso trocado com o do nº 02", correction.reason)
+        assertEquals(9.8, repository.visit.extinguishers.first().record.finalWeightKg)
+        assertEquals(RecordDone.BackToList, viewModel.done.value)
+        assertEquals(1, shown?.corrections?.size)
+    }
+
+    @Test
+    fun correction_isForThoseWhoValidate_andNeverForAReplacement() = runTest(dispatcher) {
+        repository.visit = submittedVisit()
+        val technician = recordViewModel()
+        val replaced = recordViewModel("e2", canCorrect = true)
+        testScheduler.advanceUntilIdle()
+        assertFalse(technician.content().correcting)
+        assertFalse(technician.content().editable)
+        assertTrue(replaced.content().correcting)
+        assertFalse(replaced.content().editable)
+
+        // Once validated nobody corrects it
+        repository.visit = repository.visit.copy(status = VisitStatus.VALIDATED)
+        val afterwards = recordViewModel(canCorrect = true)
+        testScheduler.advanceUntilIdle()
+        assertFalse(afterwards.content().editable)
+    }
+
+    @Test
+    fun correction_refusedByTheServer_staysOnScreenWithTheError() = runTest(dispatcher) {
+        repository.visit = submittedVisit()
+        val viewModel = recordViewModel(canCorrect = true)
+        testScheduler.advanceUntilIdle()
+        viewModel.setObservations("Selo novo")
+        repository.failNext = VisitError.NOT_SUBMITTED
+        viewModel.saveCorrection("Faltava a observação")
+        testScheduler.advanceUntilIdle()
+        assertEquals(VisitError.NOT_SUBMITTED, viewModel.content().error)
+        assertEquals("Selo novo", viewModel.content().draft.observations)
+        assertNull(viewModel.done.value)
+    }
+
+    @Test
+    fun validationList_showsTheVisitsAwaiting_andKeepsThemThroughAFailedReload() = runTest(dispatcher) {
+        val viewModel = VisitValidationViewModel(ListVisitsAwaitingValidationUseCase(repository))
+        assertEquals(VisitValidationUiState.Loading, viewModel.uiState.value)
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("v1"), (viewModel.uiState.value as VisitValidationUiState.Content).visits.map { it.id })
+
+        repository.awaiting = LoadResult.NoConnection
+        viewModel.load(quietly = true)
+        testScheduler.advanceUntilIdle()
+        assertIs<VisitValidationUiState.Content>(viewModel.uiState.value)
+
+        viewModel.load()
+        testScheduler.advanceUntilIdle()
+        assertEquals(VisitValidationUiState.Error(LoadError.NO_CONNECTION), viewModel.uiState.value)
+    }
+
+    @Test
+    fun review_validatesTheVisit_once() = runTest(dispatcher) {
+        repository.visit = submittedVisit()
+        val viewModel = reviewViewModel()
+        testScheduler.advanceUntilIdle()
+        fun content() = viewModel.uiState.value as VisitReviewUiState.Content
+        assertTrue(content().canValidate)
+
+        repository.failNext = VisitError.NO_CONNECTION
+        viewModel.validate()
+        testScheduler.advanceUntilIdle()
+        assertEquals(VisitError.NO_CONNECTION, content().error)
+        assertTrue(content().canValidate)
+
+        viewModel.validate()
+        testScheduler.advanceUntilIdle()
+        assertEquals(VisitStatus.VALIDATED, content().visit.status)
+        assertTrue(content().justValidated)
+        assertFalse(content().canValidate)
+        assertEquals("Rui Costa", content().visit.validatedBy?.name)
+        viewModel.validate()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, repository.validated)
+    }
+
+    @Test
+    fun review_showsACorrectionMadeInAnExtinguisherOpenedFromIt() = runTest(dispatcher) {
+        repository.visit = submittedVisit()
+        val review = reviewViewModel()
+        val record = recordViewModel(canCorrect = true)
+        record.onSaved = review::show
+        testScheduler.advanceUntilIdle()
+        record.setObservations("Selo novo")
+        record.saveCorrection("Faltava a observação")
+        testScheduler.advanceUntilIdle()
+        assertEquals("Faltava a observação", (review.uiState.value as VisitReviewUiState.Content).visit.corrections.single().reason)
+    }
+
+    @Test
+    fun correctUseCase_refusesApvWithABlockingReason() = runTest(dispatcher) {
+        val visit = submittedVisit()
+        val contradictory = VisitRecord(result = VisitResult.APPROVED, rejections = listOf(Rejection("corrosion")))
+        val result = CorrectVisitRecordUseCase(repository)(visit, "e1", contradictory, "Engano")
+        assertEquals(VisitChangeResult.Failed(VisitError.INVALID_RECORD), result)
     }
 
     @Test

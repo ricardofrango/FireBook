@@ -52,7 +52,7 @@ class AppViewModelTest : ViewModelTest() {
         repository.signIn(testUser.copy(role = Role.ADMINISTRATOR))
         testScheduler.advanceUntilIdle()
 
-        assertEquals(AppUiState.SignedIn(isAdministrator = true, canManageCustomers = true, canManageExtinguishers = true, canDoMaintenance = true), viewModel.uiState.value)
+        assertEquals(AppUiState.SignedIn(isAdministrator = true, canManageCustomers = true, canManageExtinguishers = true, canDoMaintenance = true, canValidateVisits = true), viewModel.uiState.value)
     }
 
     @Test
@@ -68,7 +68,7 @@ class AppViewModelTest : ViewModelTest() {
 
         repository.signedInUser.value = testUser.copy(role = Role.COORDINATOR_TECHNICIAN)
         testScheduler.advanceUntilIdle()
-        assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = true, canManageExtinguishers = true, canDoMaintenance = true), viewModel.uiState.value)
+        assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = true, canManageExtinguishers = true, canDoMaintenance = true, canValidateVisits = true), viewModel.uiState.value)
     }
 
     @Test

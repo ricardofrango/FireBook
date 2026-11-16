@@ -58,6 +58,7 @@ class PlanningRepositoryImpl(private val client: HttpClient) : PlanningRepositor
                 unscheduled = s.unscheduled,
                 extinguishersDue = s.extinguishersDue,
                 alerts = s.alerts.map { it.toDomain() },
+                visitsAwaitingValidation = s.visitsAwaitingValidation,
             )
         }
 

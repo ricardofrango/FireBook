@@ -53,6 +53,8 @@ data class PlanningSummary(
     val unscheduled: Int,
     val extinguishersDue: Int,
     val alerts: List<PlanningEntry>,
+    /** Visits submitted and not yet validated; 0 for profiles that do not validate. */
+    val visitsAwaitingValidation: Int = 0,
 )
 
 /** Which usual technician to show: any, none, or one (by user ID). */

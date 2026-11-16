@@ -21,4 +21,12 @@ interface VisitsRepository {
     suspend fun moveExtinguisher(visitId: String, extinguisherId: String): AddToVisitResult
 
     suspend fun submit(visitId: String, signatures: VisitSignatures): VisitChangeResult
+
+    /** The visits submitted and not yet validated, oldest submission first. */
+    suspend fun awaitingValidation(): LoadResult<List<VisitSummary>>
+
+    /** A coordinator's change to one extinguisher of a submitted visit, with its [reason]. */
+    suspend fun correctRecord(visitId: String, extinguisherId: String, record: VisitRecord, reason: String): VisitChangeResult
+
+    suspend fun validate(visitId: String): VisitChangeResult
 }

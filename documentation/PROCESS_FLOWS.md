@@ -257,7 +257,9 @@ A technician carries out an installation's yearly maintenance (MVP-007, REQUIREM
 5. Or a quick outcome: "Não encontrado", "Inacessível", "Retirado para oficina", or "Substituir por outro", which links both extinguishers in the registry at once.
 6. "Adicionar extintor" registers one missing from the registry; if its serial number belongs to another installation, "Mover para aqui" transfers it.
 7. "Concluir manutenção" lists what still blocks it; then the summary, the signatures, and "Submeter para validação".
-8. Submitting updates the registry (until validation exists): the installation's last maintenance, the charge and hydraulic test dates, and extinguishers taken to the workshop go out of service.
+8. A submitted visit waits for validation; nothing reaches the registry yet.
+9. A Coordinator Technician or an Administrator opens "Validação de manutenções" from the dashboard, reviews the visit (what was recorded, the rejections, the signatures), and corrects an extinguisher's record if needed, giving a reason that is kept with who and when (MVP-009, REQUIREMENTS section 21, decision 27).
+10. "Validar manutenção" updates the registry: the installation's last maintenance, the charge and hydraulic test dates, and extinguishers taken to the workshop go out of service. A validated visit no longer changes, and the next visit shows its values as the reference.
 
 ### Business Rules
 - One visit in progress per installation.
