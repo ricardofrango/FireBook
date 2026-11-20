@@ -58,6 +58,7 @@ class PlanningRepositoryImpl(private val client: HttpClient) : PlanningRepositor
                 unscheduled = s.unscheduled,
                 extinguishersDue = s.extinguishersDue,
                 alerts = s.alerts.map { it.toDomain() },
+                visitsAwaitingValidation = s.visitsAwaitingValidation,
             )
         }
 
@@ -120,4 +121,5 @@ private fun PlanningEntryResponse.toDomain() = PlanningEntry(
     nextMaintenance = nextMaintenance.toDomain(),
     alert = alert?.let { MaintenanceAlert(it.kind, it.daysBefore) },
     activeExtinguishers = activeExtinguishers,
+    visitStatus = visitStatus,
 )

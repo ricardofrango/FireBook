@@ -41,6 +41,8 @@ data class Visit(
     val submittedAt: Instant? = null,
     val submittedBy: UUID? = null,
     val signatures: VisitSignatures? = null,
+    val validatedAt: Instant? = null,
+    val validatedBy: UUID? = null,
     val updatedAt: Instant,
     val updatedBy: UUID,
 )
@@ -108,7 +110,18 @@ data class VisitExtinguisher(
     val updatedBy: UUID? = null,
 )
 
-/** The values an extinguisher got in the last submitted visit, shown as a reference in the next one. */
+/** A change to an extinguisher's record after the visit was submitted (REQUIREMENTS section 9). [previous] is the record before it. */
+data class VisitCorrection(
+    val id: UUID,
+    val visitId: UUID,
+    val extinguisherId: UUID,
+    val reason: String,
+    val correctedAt: Instant,
+    val correctedBy: UUID,
+    val previous: VisitRecord,
+)
+
+/** The values an extinguisher got in the last validated visit, shown as a reference in the next one. */
 data class PreviousRecord(val visitDate: LocalDate, val record: VisitRecord)
 
 interface VisitRepository {
@@ -120,10 +133,15 @@ interface VisitRepository {
 
     fun findInProgress(installationId: UUID): Visit?
 
+    /** The visits awaiting validation, oldest submission first. */
+    fun findSubmitted(): List<Visit>
+
+    fun countSubmitted(): Int
+
     /** The extinguishers of [visitId], in their order. */
     fun extinguishers(visitId: UUID): List<VisitExtinguisher>
 
-    /** For each of [extinguisherIds], what it got in its latest submitted visit. */
+    /** For each of [extinguisherIds], what it got in its latest validated visit. */
     fun previousRecords(extinguisherIds: Collection<UUID>): Map<UUID, PreviousRecord>
 
     /** Saves a new visit with its extinguishers. @throws VisitInProgressException if the installation already has one. */
@@ -132,6 +150,12 @@ interface VisitRepository {
     fun addExtinguisher(extinguisher: VisitExtinguisher)
 
     fun saveRecord(visitId: UUID, extinguisherId: UUID, record: VisitRecord, at: Instant, by: UUID)
+
+    /** Replaces an extinguisher's record in a submitted visit, keeping [correction] in its history. */
+    fun correctRecord(correction: VisitCorrection, record: VisitRecord)
+
+    /** The corrections of [visitId], oldest first. */
+    fun corrections(visitId: UUID): List<VisitCorrection>
 
     fun update(visit: Visit)
 }

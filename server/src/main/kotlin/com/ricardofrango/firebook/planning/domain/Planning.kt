@@ -10,6 +10,7 @@ import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherRepository
 import com.ricardofrango.firebook.extinguishers.domain.today
 import com.ricardofrango.firebook.planning.AlertKind
 import com.ricardofrango.firebook.planning.MaintenanceStatus
+import com.ricardofrango.firebook.planning.PlanningVisitStatus
 import com.ricardofrango.firebook.planning.PlanningView
 import java.time.Clock
 import java.time.LocalDate
@@ -28,6 +29,12 @@ data class PlannableInstallation(
 
 interface PlanningRepository {
     fun plannable(): List<PlannableInstallation>
+
+    /**
+     * The latest visit of each installation this [month]: being carried out, awaiting validation, or validated. An
+     * installation with several keeps the most advanced one of these, in that order of precedence.
+     */
+    fun visitStatuses(month: YearMonth): Map<UUID, PlanningVisitStatus>
 }
 
 /** Which usual technician to show: any, none, or one. */
@@ -47,7 +54,12 @@ data class PlanningFilter(
 )
 
 /** An installation in the listing, with its next maintenance and alert. */
-data class PlanningEntry(val plannable: PlannableInstallation, val next: NextMaintenance, val alert: Alert?)
+data class PlanningEntry(
+    val plannable: PlannableInstallation,
+    val next: NextMaintenance,
+    val alert: Alert?,
+    val visitStatus: PlanningVisitStatus? = null,
+)
 
 private fun PlannableInstallation.matches(filter: PlanningFilter): Boolean {
     val i = installation
@@ -82,11 +94,16 @@ class ListPlanningUseCase(private val planning: PlanningRepository, private val 
     operator fun invoke(view: PlanningView, month: YearMonth, filter: PlanningFilter): PlanningPage {
         val today = clock.today()
         val all = planning.plannable()
+        val visits = planning.visitStatuses(YearMonth.from(today))
         val entries = all.filter { it.matches(filter) }.map { p ->
             val next = schedule.next(p.installation, today)
-            PlanningEntry(p, next, schedule.alert(next, today))
+            PlanningEntry(p, next, schedule.alert(next, today), visits[p.installation.id])
         }
-        val inMonth = entries.filter { schedule.isDueIn(it.plannable.installation, it.next, month) }.sortedWith(byCustomerThenInstallation)
+        // Validated this month, the installation's next maintenance is in a later year, but the month still shows it
+        val validatedThisMonth = month == YearMonth.from(today)
+        val inMonth = entries.filter {
+            schedule.isDueIn(it.plannable.installation, it.next, month) || (validatedThisMonth && it.visitStatus == PlanningVisitStatus.VALIDATED)
+        }.sortedWith(byCustomerThenInstallation)
         val overdue = entries.filter { it.next.status == MaintenanceStatus.OVERDUE }
             .sortedWith(compareBy<PlanningEntry> { it.next.month }.then(byCustomerThenInstallation))
         val unscheduled = entries.filter { it.next.status == MaintenanceStatus.UNSCHEDULED }.sortedWith(byCustomerThenInstallation)

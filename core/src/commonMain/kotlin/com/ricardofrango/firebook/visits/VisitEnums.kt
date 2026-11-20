@@ -9,8 +9,11 @@ enum class VisitStatus {
     /** Open: the technician is verifying the extinguishers. */
     @SerialName("in_progress") IN_PROGRESS,
 
-    /** Concluded and signed on site; the coordinator validates it next (validation is a later item). */
+    /** Concluded and signed on site; a coordinator or an administrator validates it next. */
     @SerialName("submitted") SUBMITTED,
+
+    /** Validated: the registry follows it, and nothing in it can change. */
+    @SerialName("validated") VALIDATED,
 }
 
 @Serializable

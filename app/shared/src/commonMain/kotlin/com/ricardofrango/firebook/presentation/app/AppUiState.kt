@@ -15,11 +15,14 @@ sealed interface AppUiState {
      * everyone else only looks them up (REQUIREMENTS section 21, decision 23, to confirm). False until the user is loaded.
      * @property canDoMaintenance Administrators, coordinators, and maintenance technicians start and record maintenance
      * visits; administrative staff do not (REQUIREMENTS section 7). False until the user is loaded.
+     * @property canValidateVisits Administrators and coordinators correct and validate submitted visits (REQUIREMENTS
+     * sections 3.1 and 3.2). False until the user is loaded.
      */
     data class SignedIn(
         val isAdministrator: Boolean,
         val canManageCustomers: Boolean = false,
         val canManageExtinguishers: Boolean = false,
         val canDoMaintenance: Boolean = false,
+        val canValidateVisits: Boolean = false,
     ) : AppUiState
 }

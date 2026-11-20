@@ -86,6 +86,9 @@ import com.ricardofrango.firebook.presentation.visit.VisitConcludeScreen
 import com.ricardofrango.firebook.presentation.visit.VisitRecordPanel
 import com.ricardofrango.firebook.presentation.visit.VisitRecordScreen
 import com.ricardofrango.firebook.presentation.visit.VisitRecordViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitReviewScreen
+import com.ricardofrango.firebook.presentation.visit.VisitReviewViewModel
+import com.ricardofrango.firebook.presentation.visit.VisitValidationScreen
 import com.ricardofrango.firebook.presentation.visit.VisitScreen
 import com.ricardofrango.firebook.presentation.visit.VisitStartScreen
 import com.ricardofrango.firebook.presentation.visit.VisitUiState
@@ -196,6 +199,16 @@ private data class VisitRecordRoute(val visitId: String, val extinguisherId: Str
 @SerialName("manutencao-concluir")
 private data class VisitConcludeRoute(val visitId: String)
 
+/** "Validação de manutenções": the visits awaiting validation, for coordinators and administrators. */
+@Serializable
+@SerialName("validacao")
+private data object VisitValidationRoute
+
+/** A submitted visit under review, where it is corrected and validated. */
+@Serializable
+@SerialName("validacao-manutencao")
+private data class VisitReviewRoute(val visitId: String)
+
 /**
  * Root of the app on Android, iOS, and the web. Platform entry points call [initKoin] first.
  *
@@ -230,6 +243,7 @@ fun App() {
                                     canManageCustomers = state.canManageCustomers,
                                     canManageExtinguishers = state.canManageExtinguishers,
                                     canDoMaintenance = state.canDoMaintenance,
+                                    canValidateVisits = state.canValidateVisits,
                                 )
                             }
                         }
@@ -270,12 +284,22 @@ private fun SignedOutNavigation() {
 
 /** The signed-in app: home, "Clientes", and "Utilizadores" for administrators, inside the navigation shell. */
 @Composable
-private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boolean, canManageExtinguishers: Boolean, canDoMaintenance: Boolean) {
+private fun SignedInNavigation(
+    isAdministrator: Boolean,
+    canManageCustomers: Boolean,
+    canManageExtinguishers: Boolean,
+    canDoMaintenance: Boolean,
+    canValidateVisits: Boolean,
+) {
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
+    // An extinguisher opened from the validation review belongs to the dashboard, not to the customers
+    val openedFromReview = destination?.hasRoute<VisitRecordRoute>() == true &&
+        navController.previousBackStackEntry?.destination?.hasRoute<VisitReviewRoute>() == true
     val selectedTab = when {
         destination?.hasRoute<UsersRoute>() == true || destination?.hasRoute<UserFormRoute>() == true -> MainTab.USERS
+        destination?.hasRoute<VisitValidationRoute>() == true || destination?.hasRoute<VisitReviewRoute>() == true || openedFromReview -> MainTab.HOME
         destination?.isCustomersSection() == true -> MainTab.CUSTOMERS
         destination?.hasRoute<PlanningRoute>() == true -> MainTab.PLANNING
         destination?.hasRoute<HomeRoute>() == true || destination?.hasRoute<DueExtinguishersRoute>() == true -> MainTab.HOME
@@ -338,6 +362,7 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                                 }
                             },
                             onOpenDueExtinguishers = { navController.navigate(DueExtinguishersRoute) },
+                            onOpenValidation = { navController.navigate(VisitValidationRoute) },
                             onOpenInstallation = { navController.navigate(InstallationRoute(it)) },
                             onChangePassword = onChangePassword,
                             onLogout = accountViewModel::logout,
@@ -484,7 +509,7 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                     onConclude = { navController.navigate(VisitConcludeRoute(visitId)) },
                     recordPanel = { extinguisherId, onDone ->
                         // One ViewModel per extinguisher, kept with the visit's screen while it is open
-                        val recordViewModel = koinViewModel<VisitRecordViewModel>(key = "visit-record-$extinguisherId") { parametersOf(visitId, extinguisherId) }
+                        val recordViewModel = koinViewModel<VisitRecordViewModel>(key = "visit-record-$extinguisherId") { parametersOf(visitId, extinguisherId, canValidateVisits) }
                         val visitState by visitViewModel.uiState.collectAsStateWithLifecycle()
                         LaunchedEffect(recordViewModel) { recordViewModel.onSaved = visitViewModel::show }
                         LaunchedEffect(recordViewModel, visitState) { (visitState as? VisitUiState.Content)?.visit?.let(recordViewModel::visitChanged) }
@@ -494,16 +519,19 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
             }
             composable<VisitRecordRoute> { recordEntry ->
                 val route = recordEntry.toRoute<VisitRecordRoute>()
-                val recordViewModel = koinViewModel<VisitRecordViewModel> { parametersOf(route.visitId, route.extinguisherId) }
-                // The list and "Concluir manutenção" behind it show each save at once, without waiting to be shown again
+                val recordViewModel = koinViewModel<VisitRecordViewModel> { parametersOf(route.visitId, route.extinguisherId, canValidateVisits) }
+                // The list, "Concluir manutenção", or the review behind it show each save at once, without waiting to be shown again
                 val listEntry = navController.rememberEntry<VisitRoute>(recordEntry)
                 val concludeEntry = navController.rememberEntry<VisitConcludeRoute>(recordEntry)
+                val reviewEntry = navController.rememberEntry<VisitReviewRoute>(recordEntry)
                 val listViewModel = listEntry?.let { koinViewModel<VisitViewModel>(viewModelStoreOwner = it) { parametersOf(route.visitId) } }
                 val concludeViewModel = concludeEntry?.let { koinViewModel<VisitConcludeViewModel>(viewModelStoreOwner = it) { parametersOf(route.visitId) } }
-                LaunchedEffect(recordViewModel, listViewModel, concludeViewModel) {
+                val reviewViewModel = reviewEntry?.let { koinViewModel<VisitReviewViewModel>(viewModelStoreOwner = it) { parametersOf(route.visitId) } }
+                LaunchedEffect(recordViewModel, listViewModel, concludeViewModel, reviewViewModel) {
                     recordViewModel.onSaved = { visit ->
                         listViewModel?.show(visit)
                         concludeViewModel?.show(visit)
+                        reviewViewModel?.show(visit)
                     }
                 }
                 VisitRecordScreen(
@@ -512,6 +540,21 @@ private fun SignedInNavigation(isAdministrator: Boolean, canManageCustomers: Boo
                     // The next one replaces this one, so "back" returns to the list rather than through each extinguisher
                     onNext = { next -> navController.navigate(VisitRecordRoute(route.visitId, next)) { popUpTo<VisitRecordRoute> { inclusive = true } } },
                     onBackToList = { navController.popBackStack() },
+                )
+            }
+            composable<VisitValidationRoute> {
+                VisitValidationScreen(
+                    viewModel = koinViewModel(),
+                    onBack = { navController.popBackStack() },
+                    onOpen = { navController.navigate(VisitReviewRoute(it)) },
+                )
+            }
+            composable<VisitReviewRoute> { reviewEntry ->
+                val visitId = reviewEntry.toRoute<VisitReviewRoute>().visitId
+                VisitReviewScreen(
+                    viewModel = koinViewModel { parametersOf(visitId) },
+                    onBack = { navController.popBackStack() },
+                    onOpenExtinguisher = { navController.navigate(VisitRecordRoute(visitId, it)) },
                 )
             }
             composable<VisitConcludeRoute> { concludeEntry ->

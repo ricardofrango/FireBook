@@ -10,6 +10,7 @@ import com.ricardofrango.firebook.extinguishers.api.DueDto
 import com.ricardofrango.firebook.extinguishers.api.InstallationRefDto
 import com.ricardofrango.firebook.planning.AlertKind
 import com.ricardofrango.firebook.planning.MaintenanceStatus
+import com.ricardofrango.firebook.planning.PlanningVisitStatus
 import kotlinx.serialization.Serializable
 
 // Bodies of the planning endpoints, shared by the server and the apps. Months are "2026-11"; dates "2026-11-10".
@@ -42,6 +43,8 @@ data class PlanningEntryResponse(
     val alert: AlertDto?,
     /** Extinguishers in service there. */
     val activeExtinguishers: Int,
+    /** The latest visit this month, if any. */
+    val visitStatus: PlanningVisitStatus? = null,
 )
 
 /** How many installations each view of the listing has, with the same filters. */
@@ -95,4 +98,6 @@ data class PlanningSummaryResponse(
     val extinguishersDue: Int,
     /** Installations with an alert, most urgent first. */
     val alerts: List<PlanningEntryResponse>,
+    /** Visits submitted and not yet validated; 0 for profiles that do not validate. */
+    val visitsAwaitingValidation: Int = 0,
 )

@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook.presentation.home
 
+import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.domain.AuthUser
 import com.ricardofrango.firebook.planning.domain.PlanningSummary
 
@@ -18,7 +19,10 @@ sealed interface HomeUiState {
         val mine: Boolean,
         val canChooseMine: Boolean,
         val refreshing: Boolean = false,
-    ) : HomeUiState
+    ) : HomeUiState {
+        /** Coordinators and administrators validate submitted visits, and see how many await them. */
+        val canValidateVisits: Boolean get() = user.role == Role.ADMINISTRATOR || user.role == Role.COORDINATOR_TECHNICIAN
+    }
 
     data class Error(val error: HomeError) : HomeUiState
 }

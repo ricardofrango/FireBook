@@ -76,7 +76,7 @@ data class VisitRecordDto(
     val pressureBar: Double? = null,
     val finalWeightKg: Double? = null,
     val powderBatch: String? = null,
-    /** ISO dates, as recorded in this visit; they update the registry when the visit is submitted. */
+    /** ISO dates, as recorded in this visit; they update the registry when the visit is validated. */
     val lastHydraulicTestOn: String? = null,
     val lastChargeOn: String? = null,
     val checks: Map<CheckCode, CheckValue> = emptyMap(),
@@ -93,7 +93,7 @@ data class VisitRecordDto(
     val replacedById: String? = null,
 )
 
-/** The values of the last submitted visit, shown as a reference ("Anterior: 9,8 kg · 14/09/2025"). */
+/** The values of the last validated visit, shown as a reference ("Anterior: 9,8 kg · 14/09/2025"). */
 @Serializable
 data class PreviousRecordDto(
     val visitDate: String,
@@ -143,6 +143,16 @@ data class VisitSignaturesDto(
     val customerName: String,
 )
 
+/** A change a coordinator made to an extinguisher's record after the visit was submitted, with its reason. */
+@Serializable
+data class VisitCorrectionDto(
+    val extinguisherId: String,
+    val extinguisherNumber: String,
+    val reason: String,
+    val correctedAt: String,
+    val correctedBy: UserRefDto,
+)
+
 /** A maintenance visit with its extinguishers, what still blocks concluding it, and the rejection reasons to pick. */
 @Serializable
 data class VisitResponse(
@@ -154,10 +164,40 @@ data class VisitResponse(
     val openedAt: String,
     val visitDate: String,
     val submittedAt: String? = null,
+    val validatedAt: String? = null,
+    val validatedBy: UserRefDto? = null,
+    /** Set once the visit is submitted. */
+    val signatures: VisitSignaturesDto? = null,
     val extinguishers: List<VisitExtinguisherDto>,
     val blockers: List<VisitBlockerDto>,
     val rejectionReasons: List<RejectionReasonDto>,
+    /** Corrections made after the visit was submitted, oldest first. */
+    val corrections: List<VisitCorrectionDto> = emptyList(),
 )
+
+/** A visit in the list of those awaiting validation. */
+@Serializable
+data class VisitSummaryDto(
+    val id: String,
+    val installation: VisitInstallationDto,
+    val technician: UserRefDto,
+    val visitDate: String,
+    val submittedAt: String,
+    val extinguisherCount: Int,
+    val approved: Int,
+    val rejected: Int,
+    /** Not found, inaccessible, taken to the workshop, or replaced. */
+    val notVerified: Int,
+    val corrections: Int,
+)
+
+/** `GET /visits?status=submitted`: the visits awaiting validation, oldest submission first. */
+@Serializable
+data class VisitListResponse(val items: List<VisitSummaryDto>)
+
+/** `PUT /visits/{id}/extinguishers/{extinguisherId}/correction`: a coordinator's change to a submitted visit. */
+@Serializable
+data class CorrectVisitRecordRequest(val record: VisitRecordDto, val reason: String)
 
 /** `POST /visits/{id}/submit`. */
 @Serializable

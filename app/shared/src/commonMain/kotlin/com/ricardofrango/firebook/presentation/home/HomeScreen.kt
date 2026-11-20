@@ -61,7 +61,9 @@ import firebook.app.shared.generated.resources.action_retry
 import firebook.app.shared.generated.resources.dashboard_alerts
 import firebook.app.shared.generated.resources.dashboard_alerts_order
 import firebook.app.shared.generated.resources.dashboard_all
+import firebook.app.shared.generated.resources.dashboard_awaiting_validation
 import firebook.app.shared.generated.resources.dashboard_due_this_month
+import firebook.app.shared.generated.resources.dashboard_view_validation
 import firebook.app.shared.generated.resources.dashboard_error_load
 import firebook.app.shared.generated.resources.dashboard_extinguishers_due
 import firebook.app.shared.generated.resources.dashboard_mine
@@ -83,10 +85,11 @@ import firebook.app.shared.generated.resources.planning_no_technician
 import firebook.app.shared.generated.resources.due_extinguishers_column_alert
 import org.jetbrains.compose.resources.stringResource
 
-/** Where the dashboard leads: the planning views, "Extintores a vencer", and an installation. */
+/** Where the dashboard leads: the planning views, "Extintores a vencer", the visits to validate, and an installation. */
 class HomeActions(
     val onOpenPlanning: (PlanningView) -> Unit,
     val onOpenDueExtinguishers: () -> Unit,
+    val onOpenValidation: () -> Unit = {},
     val onOpenInstallation: (installationId: String) -> Unit,
     val onChangePassword: () -> Unit,
     val onLogout: () -> Unit,
@@ -160,11 +163,17 @@ private fun ColumnScope.Dashboard(state: HomeUiState.Content, wide: Boolean, act
             modifier = if (wide) Modifier.width(320.dp) else Modifier.fillMaxWidth(),
         )
     }
-    val cards: List<@Composable (Modifier) -> Unit> = listOf(
+    val cards: List<@Composable (Modifier) -> Unit> = listOfNotNull(
         { m -> SummaryCard(summary.dueThisMonth, stringResource(Res.string.dashboard_due_this_month), stringResource(Res.string.dashboard_view_list), wide, m) { actions.onOpenPlanning(PlanningView.MONTH) } },
         { m -> SummaryCard(summary.overdue, stringResource(Res.string.dashboard_overdue), stringResource(Res.string.dashboard_view_list), wide, m, emphasis = summary.overdue > 0) { actions.onOpenPlanning(PlanningView.OVERDUE) } },
         { m -> SummaryCard(summary.unscheduled, stringResource(Res.string.dashboard_unscheduled), stringResource(Res.string.dashboard_view_list), wide, m) { actions.onOpenPlanning(PlanningView.UNSCHEDULED) } },
         { m -> SummaryCard(summary.extinguishersDue, stringResource(Res.string.dashboard_extinguishers_due), stringResource(Res.string.dashboard_view_extinguishers), wide, m) { actions.onOpenDueExtinguishers() } },
+        // Coordinators and administrators: the visits submitted and waiting for them
+        if (state.canValidateVisits) {
+            { m -> SummaryCard(summary.visitsAwaitingValidation, stringResource(Res.string.dashboard_awaiting_validation), stringResource(Res.string.dashboard_view_validation), wide, m) { actions.onOpenValidation() } }
+        } else {
+            null
+        },
     )
     if (wide) {
         Row(modifier = Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) { cards.forEach { it(Modifier.weight(1f).fillMaxHeight()) } }

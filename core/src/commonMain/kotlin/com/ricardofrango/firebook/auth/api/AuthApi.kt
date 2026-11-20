@@ -154,6 +154,9 @@ object ErrorCodes {
     /** The maintenance technician's or the customer's signature, or the customer's name, is missing. */
     const val MISSING_SIGNATURE = "missing_signature"
 
+    /** Validating or correcting a visit that is not awaiting validation. */
+    const val VISIT_NOT_SUBMITTED = "visit_not_submitted"
+
     /** The extinguisher is registered in another installation (see ExtinguisherElsewhereResponse). */
     const val EXTINGUISHER_IN_OTHER_INSTALLATION = "extinguisher_in_other_installation"
 }

@@ -4,7 +4,10 @@ import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.api.ErrorCodes
 import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.domain.UserRepository
+import com.ricardofrango.firebook.auth.routes.UserPrincipal
 import com.ricardofrango.firebook.auth.routes.withRoles
+import com.ricardofrango.firebook.visits.domain.VisitRepository
+import com.ricardofrango.firebook.visits.routes.VALIDATION_ROLES
 import com.ricardofrango.firebook.customers.api.UserRefDto
 import com.ricardofrango.firebook.extinguishers.domain.today
 import com.ricardofrango.firebook.planning.PlanningView
@@ -42,13 +45,15 @@ import java.util.UUID
  * Maintenance planning (REQUIREMENTS section 5), for every profile:
  * - `GET /planning?view=month|overdue|unscheduled&year=&month=&query=&city=&municipality=&technician=`: the monthly
  *   listing; `year` and `month` (1 to 12) default to the current month, `technician` is a user ID or `none`;
- * - `GET /planning/summary?technician=`: the dashboard counts for the current month and the alerts;
+ * - `GET /planning/summary?technician=`: the dashboard counts for the current month, the alerts, and, for those who
+ *   validate visits, how many await validation;
  * - `GET /planning/extinguishers?view=due_soon|overdue&technician=`: "Extintores a vencer".
  */
 fun Route.planningRoutes(
     list: ListPlanningUseCase,
     summary: PlanningSummaryUseCase,
     dueExtinguishers: ListDueExtinguishersUseCase,
+    visits: VisitRepository,
     users: UserRepository,
     clock: Clock,
 ) {
@@ -77,6 +82,7 @@ fun Route.planningRoutes(
             }
             get("/planning/summary") {
                 val technician = call.request.queryParameters.technician() ?: return@get call.respondInvalidRequest("Invalid technician")
+                val validates = call.principal<UserPrincipal>()?.role in VALIDATION_ROLES
                 val response = withContext(Dispatchers.IO) {
                     val result = summary(technician)
                     PlanningSummaryResponse(
@@ -85,6 +91,7 @@ fun Route.planningRoutes(
                         overdue = result.overdue,
                         unscheduled = result.unscheduled,
                         extinguishersDue = result.extinguishersDue,
+                        visitsAwaitingValidation = if (validates) visits.countSubmitted() else 0,
                         alerts = result.alerts.map { it.toResponse(users) },
                     )
                 }
@@ -155,5 +162,6 @@ private fun PlanningEntry.toResponse(users: UserRepository): PlanningEntryRespon
         nextMaintenance = NextMaintenanceDto(next.month?.toString(), next.status),
         alert = alert?.let { AlertDto(it.kind, it.daysBefore) },
         activeExtinguishers = plannable.activeExtinguishers,
+        visitStatus = visitStatus,
     )
 }

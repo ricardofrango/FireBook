@@ -23,6 +23,9 @@ private val EXTINGUISHER_MANAGERS = setOf(Role.ADMINISTRATOR, Role.COORDINATOR_T
 /** Profiles that carry out maintenance visits, as the server allows (REQUIREMENTS section 7). */
 private val MAINTENANCE_PROFILES = setOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.MAINTENANCE_TECHNICIAN)
 
+/** Profiles that correct and validate submitted visits, as the server allows (REQUIREMENTS sections 3.1 and 3.2). */
+private val VALIDATION_PROFILES = setOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN)
+
 class AppViewModel(
     observeSignedInUseCase: ObserveSignedInUseCase,
     observeSignedInUserUseCase: ObserveSignedInUserUseCase,
@@ -43,6 +46,7 @@ class AppViewModel(
             canManageCustomers = user?.role in CUSTOMER_MANAGERS,
             canManageExtinguishers = user?.role in EXTINGUISHER_MANAGERS,
             canDoMaintenance = user?.role in MAINTENANCE_PROFILES,
+            canValidateVisits = user?.role in VALIDATION_PROFILES,
         )
     }
 }

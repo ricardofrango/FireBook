@@ -17,6 +17,7 @@ import com.ricardofrango.firebook.visits.domain.PreviousRecord
 import com.ricardofrango.firebook.visits.domain.Rejection
 import com.ricardofrango.firebook.visits.domain.RejectionReason
 import com.ricardofrango.firebook.visits.domain.Visit
+import com.ricardofrango.firebook.visits.domain.VisitCorrection
 import com.ricardofrango.firebook.visits.domain.VisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.VisitInProgressException
 import com.ricardofrango.firebook.visits.domain.VisitRecord
@@ -44,9 +45,10 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
-/** Exposed mappings of V8__maintenance_visits.sql. */
+/** Exposed mappings of V8__maintenance_visits.sql and V9__visit_validation.sql. */
 object WorkshopsTable : Table("workshops") {
     val id = javaUUID("id")
     val kind = text("kind")
@@ -84,8 +86,21 @@ object VisitsTable : Table("maintenance_visits") {
     val coordinatorName = text("coordinator_name").nullable()
     val customerSignature = text("customer_signature").nullable()
     val customerName = text("customer_name").nullable()
+    val validatedAt = timestampWithTimeZone("validated_at").nullable()
+    val validatedBy = javaUUID("validated_by").references(UsersTable.id).nullable()
     val updatedAt = timestampWithTimeZone("updated_at")
     val updatedBy = javaUUID("updated_by").references(UsersTable.id)
+    override val primaryKey = PrimaryKey(id)
+}
+
+object VisitCorrectionsTable : Table("visit_corrections") {
+    val id = javaUUID("id")
+    val visitId = javaUUID("visit_id").references(VisitsTable.id)
+    val extinguisherId = javaUUID("extinguisher_id").references(ExtinguishersTable.id)
+    val reason = text("reason")
+    val correctedAt = timestampWithTimeZone("corrected_at")
+    val correctedBy = javaUUID("corrected_by").references(UsersTable.id)
+    val previousRecord = text("previous_record")
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -120,6 +135,39 @@ object VisitExtinguishersTable : Table("visit_extinguishers") {
 @Serializable
 private data class StoredRejection(val reasonCode: String, val component: String? = null, val description: String? = null, val action: RecommendedAction? = null)
 
+/** How the record before a correction is kept in `visit_corrections.previous_record`. */
+@Serializable
+private data class StoredRecord(
+    val pressureBar: Double? = null,
+    val finalWeightKg: Double? = null,
+    val powderBatch: String? = null,
+    val lastHydraulicTestOn: String? = null,
+    val lastChargeOn: String? = null,
+    val checks: Map<CheckCode, CheckValue> = emptyMap(),
+    val conditions: Map<ConditionCode, CheckValue> = emptyMap(),
+    val conditionsNote: String? = null,
+    val operations: Set<VisitOperation> = emptySet(),
+    val replacedParts: String? = null,
+    val observations: String? = null,
+    val result: VisitResult? = null,
+    val rejections: List<StoredRejection> = emptyList(),
+    val operationalOnSite: Boolean? = null,
+    val outcome: QuickOutcome? = null,
+    val replacedById: String? = null,
+)
+
+private fun VisitRecord.stored() = StoredRecord(
+    pressureBar, finalWeightKg, powderBatch, lastHydraulicTestOn?.toString(), lastChargeOn?.toString(), checks, conditions, conditionsNote,
+    operations, replacedParts, observations, result, rejections.map { StoredRejection(it.reasonCode, it.component, it.description, it.action) },
+    operationalOnSite, outcome, replacedById?.toString(),
+)
+
+private fun StoredRecord.toRecord() = VisitRecord(
+    pressureBar, finalWeightKg, powderBatch, lastHydraulicTestOn?.let(LocalDate::parse), lastChargeOn?.let(LocalDate::parse), checks, conditions,
+    conditionsNote, operations, replacedParts, observations, result, rejections.map { Rejection(it.reasonCode, it.component, it.description, it.action) },
+    operationalOnSite, outcome, replacedById?.let(UUID::fromString),
+)
+
 private val json = Json { ignoreUnknownKeys = true }
 
 class PostgresVisitRepository(private val database: Database) : VisitRepository {
@@ -148,6 +196,14 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
             .singleOrNull()?.toVisit()
     }
 
+    override fun findSubmitted(): List<Visit> = transaction(database) {
+        VisitsTable.selectAll().where { VisitsTable.status eq STATUS_SUBMITTED }.orderBy(VisitsTable.submittedAt).map { it.toVisit() }
+    }
+
+    override fun countSubmitted(): Int = transaction(database) {
+        VisitsTable.selectAll().where { VisitsTable.status eq STATUS_SUBMITTED }.count().toInt()
+    }
+
     override fun extinguishers(visitId: UUID): List<VisitExtinguisher> = transaction(database) {
         VisitExtinguishersTable.selectAll().where { VisitExtinguishersTable.visitId eq visitId }
             .orderBy(VisitExtinguishersTable.sortOrder).map { it.toVisitExtinguisher() }
@@ -156,8 +212,8 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
     override fun previousRecords(extinguisherIds: Collection<UUID>): Map<UUID, PreviousRecord> = transaction(database) {
         if (extinguisherIds.isEmpty()) return@transaction emptyMap()
         (VisitExtinguishersTable innerJoin VisitsTable).selectAll()
-            .where { (VisitExtinguishersTable.extinguisherId inList extinguisherIds) and (VisitsTable.status eq STATUS_SUBMITTED) }
-            .orderBy(VisitsTable.visitDate to SortOrder.DESC, VisitsTable.submittedAt to SortOrder.DESC)
+            .where { (VisitExtinguishersTable.extinguisherId inList extinguisherIds) and (VisitsTable.status eq STATUS_VALIDATED) }
+            .orderBy(VisitsTable.visitDate to SortOrder.DESC, VisitsTable.validatedAt to SortOrder.DESC)
             .map { it[VisitExtinguishersTable.extinguisherId] to PreviousRecord(it[VisitsTable.visitDate], it.toRecord()) }
             // The first row of each extinguisher is its latest visit
             .distinctBy { it.first }
@@ -191,6 +247,35 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
         }
     }
 
+    override fun correctRecord(correction: VisitCorrection, record: VisitRecord) {
+        transaction(database) {
+            VisitCorrectionsTable.insert {
+                it[id] = correction.id
+                it[visitId] = correction.visitId
+                it[extinguisherId] = correction.extinguisherId
+                it[reason] = correction.reason
+                it[correctedAt] = correction.correctedAt.toUtc()
+                it[correctedBy] = correction.correctedBy
+                it[previousRecord] = json.encodeToString(correction.previous.stored())
+            }
+            VisitExtinguishersTable.update({ (VisitExtinguishersTable.visitId eq correction.visitId) and (VisitExtinguishersTable.extinguisherId eq correction.extinguisherId) }) {
+                it.fillRecord(record)
+                it[updatedAt] = correction.correctedAt.toUtc()
+                it[updatedBy] = correction.correctedBy
+            }
+        }
+    }
+
+    override fun corrections(visitId: UUID): List<VisitCorrection> = transaction(database) {
+        VisitCorrectionsTable.selectAll().where { VisitCorrectionsTable.visitId eq visitId }.orderBy(VisitCorrectionsTable.correctedAt).map {
+            VisitCorrection(
+                id = it[VisitCorrectionsTable.id], visitId = it[VisitCorrectionsTable.visitId], extinguisherId = it[VisitCorrectionsTable.extinguisherId],
+                reason = it[VisitCorrectionsTable.reason], correctedAt = it[VisitCorrectionsTable.correctedAt].toInstant(),
+                correctedBy = it[VisitCorrectionsTable.correctedBy], previous = json.decodeFromString<StoredRecord>(it[VisitCorrectionsTable.previousRecord]).toRecord(),
+            )
+        }
+    }
+
     override fun update(visit: Visit) {
         transaction(database) { VisitsTable.update({ VisitsTable.id eq visit.id }) { it.fill(visit) } }
     }
@@ -198,7 +283,7 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
     private fun UpdateBuilder<*>.fill(visit: Visit) {
         this[VisitsTable.id] = visit.id
         this[VisitsTable.installationId] = visit.installationId
-        this[VisitsTable.status] = if (visit.status == VisitStatus.SUBMITTED) STATUS_SUBMITTED else STATUS_IN_PROGRESS
+        this[VisitsTable.status] = STATUSES.getValue(visit.status)
         this[VisitsTable.workshopId] = visit.workshopId
         this[VisitsTable.technicianId] = visit.technicianId
         this[VisitsTable.openedAt] = visit.openedAt.toUtc()
@@ -211,6 +296,8 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
         this[VisitsTable.coordinatorName] = visit.signatures?.coordinatorName
         this[VisitsTable.customerSignature] = visit.signatures?.customer
         this[VisitsTable.customerName] = visit.signatures?.customerName
+        this[VisitsTable.validatedAt] = visit.validatedAt?.toUtc()
+        this[VisitsTable.validatedBy] = visit.validatedBy
         this[VisitsTable.updatedAt] = visit.updatedAt.toUtc()
         this[VisitsTable.updatedBy] = visit.updatedBy
     }
@@ -248,7 +335,7 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
     private fun ResultRow.toVisit() = Visit(
         id = this[VisitsTable.id],
         installationId = this[VisitsTable.installationId],
-        status = if (this[VisitsTable.status] == STATUS_SUBMITTED) VisitStatus.SUBMITTED else VisitStatus.IN_PROGRESS,
+        status = STATUSES.entries.first { it.value == this[VisitsTable.status] }.key,
         workshopId = this[VisitsTable.workshopId],
         technicianId = this[VisitsTable.technicianId],
         openedAt = this[VisitsTable.openedAt].toInstant(),
@@ -262,6 +349,8 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
                 this[VisitsTable.customerSignature].orEmpty(), this[VisitsTable.customerName].orEmpty(),
             )
         },
+        validatedAt = this[VisitsTable.validatedAt]?.toInstant(),
+        validatedBy = this[VisitsTable.validatedBy],
         updatedAt = this[VisitsTable.updatedAt].toInstant(),
         updatedBy = this[VisitsTable.updatedBy],
     )
@@ -300,6 +389,8 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
     private companion object {
         const val STATUS_IN_PROGRESS = "in_progress"
         const val STATUS_SUBMITTED = "submitted"
+        const val STATUS_VALIDATED = "validated"
+        val STATUSES = mapOf(VisitStatus.IN_PROGRESS to STATUS_IN_PROGRESS, VisitStatus.SUBMITTED to STATUS_SUBMITTED, VisitStatus.VALIDATED to STATUS_VALIDATED)
         val OUTCOMES = mapOf(
             QuickOutcome.NOT_FOUND to "not_found",
             QuickOutcome.INACCESSIBLE to "inaccessible",

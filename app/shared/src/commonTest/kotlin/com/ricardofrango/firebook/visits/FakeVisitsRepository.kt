@@ -14,12 +14,14 @@ import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitBlocker
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
 import com.ricardofrango.firebook.visits.domain.VisitContact
+import com.ricardofrango.firebook.visits.domain.VisitCorrection
 import com.ricardofrango.firebook.visits.domain.VisitError
 import com.ricardofrango.firebook.visits.domain.VisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.VisitInstallation
 import com.ricardofrango.firebook.visits.domain.VisitPreparation
 import com.ricardofrango.firebook.visits.domain.VisitRecord
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.VisitSummary
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import com.ricardofrango.firebook.visits.domain.Workshop
 import kotlin.time.Instant
@@ -81,6 +83,11 @@ fun testVisit(
     rejectionReasons = testRejectionReasons,
 )
 
+fun testVisitSummary(id: String = "v1") = VisitSummary(
+    id = id, installation = testVisitInstallation, technician = UserRef("u1", "Ana Mendes"), visitDate = CalendarDate(2026, 11, 11),
+    submittedAt = Instant.parse("2026-11-11T12:00:00Z"), extinguisherCount = 3, approved = 2, rejected = 1, notVerified = 0, corrections = 0,
+)
+
 /** Visits in memory. Saving a record marks the extinguisher approved, rejected, or verified, as the server would. */
 class FakeVisitsRepository : VisitsRepository {
     var preparationResult: LoadResult<VisitPreparation> = LoadResult.Loaded(testPreparation())
@@ -93,6 +100,8 @@ class FakeVisitsRepository : VisitsRepository {
     val added = mutableListOf<NewVisitExtinguisher>()
     val moved = mutableListOf<String>()
     val submitted = mutableListOf<VisitSignatures>()
+    var awaiting: LoadResult<List<VisitSummary>> = LoadResult.Loaded(listOf(testVisitSummary()))
+    var validated = 0
 
     data class OpenCall(val installationId: String, val workshopId: String, val contactsConfirmed: Boolean, val charges: Set<String>, val hydraulicTests: Set<String>)
 
@@ -140,6 +149,25 @@ class FakeVisitsRepository : VisitsRepository {
         failure()?.let { return it }
         submitted += signatures
         visit = visit.copy(status = VisitStatus.SUBMITTED, submittedAt = Instant.parse("2026-11-11T12:00:00Z"))
+        return VisitChangeResult.Changed(visit)
+    }
+
+    override suspend fun awaitingValidation(): LoadResult<List<VisitSummary>> = awaiting
+
+    override suspend fun correctRecord(visitId: String, extinguisherId: String, record: VisitRecord, reason: String): VisitChangeResult {
+        failure()?.let { return it }
+        val corrected = visit.extinguishers.first { it.id == extinguisherId }
+        visit = visit.copy(
+            extinguishers = visit.extinguishers.map { if (it.id == extinguisherId) it.copy(record = record) else it },
+            corrections = visit.corrections + VisitCorrection(extinguisherId, corrected.number, reason, Instant.parse("2026-11-12T10:00:00Z"), UserRef("u2", "Rui Costa")),
+        )
+        return VisitChangeResult.Changed(visit)
+    }
+
+    override suspend fun validate(visitId: String): VisitChangeResult {
+        failure()?.let { return it }
+        validated++
+        visit = visit.copy(status = VisitStatus.VALIDATED, validatedAt = Instant.parse("2026-11-12T10:30:00Z"), validatedBy = UserRef("u2", "Rui Costa"))
         return VisitChangeResult.Changed(visit)
     }
 

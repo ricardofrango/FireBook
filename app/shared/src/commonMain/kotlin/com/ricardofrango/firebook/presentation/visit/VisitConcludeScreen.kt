@@ -107,6 +107,7 @@ import firebook.app.shared.generated.resources.visit_summary_not_operational
 import firebook.app.shared.generated.resources.visit_summary_operational
 import firebook.app.shared.generated.resources.visit_summary_rejected
 import firebook.app.shared.generated.resources.visit_summary_rejections
+import firebook.app.shared.generated.resources.visit_summary_reason_recorded
 import firebook.app.shared.generated.resources.visit_summary_replaced
 import firebook.app.shared.generated.resources.visit_summary_title
 import firebook.app.shared.generated.resources.visit_summary_workshop
@@ -175,7 +176,7 @@ fun VisitConcludeScreen(
                         state.step == ConcludeStep.SUBMITTED -> Submitted(state.visit)
                         state.step == ConcludeStep.SIGNATURES -> Signatures(state, viewModel)
                         state.blocked -> Blocked(state.visit, onOpenExtinguisher)
-                        else -> Summary(state.visit)
+                        else -> VisitOutcomeSummary(state.visit)
                     }
                 }
             }
@@ -262,7 +263,7 @@ private fun plural(count: Int, one: StringResource, other: StringResource): Stri
 /** The totals by outcome, then each rejection and anomaly. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.Summary(visit: Visit) {
+internal fun ColumnScope.VisitOutcomeSummary(visit: Visit) {
     val count = { status: VisitExtinguisherStatus -> visit.extinguishers.count { it.status == status } }
     val totals = listOf(
         count(VisitExtinguisherStatus.APPROVED) to Res.string.visit_summary_approved,
@@ -285,17 +286,9 @@ private fun ColumnScope.Summary(visit: Visit) {
     val lines = buildList {
         visit.extinguishers.forEach { e ->
             val number = stringResource(Res.string.extinguisher_number, e.number)
-            e.record.rejections.forEach { r ->
-                val reason = visit.rejectionReasons.firstOrNull { it.code == r.reasonCode }?.name ?: r.reasonCode
-                val detail = listOfNotNull(
-                    r.action?.let { stringResource(it.label()) },
-                    when (e.record.operationalOnSite) {
-                        true -> stringResource(Res.string.visit_summary_operational)
-                        false -> stringResource(Res.string.visit_summary_not_operational)
-                        null -> null
-                    },
-                ).joinToString(" · ")
-                add("$number · $reason" to detail)
+            // One row per rejected extinguisher, as the design shows; the reasons are on its record
+            if (e.record.rejections.isNotEmpty()) {
+                add("$number · " + stringResource(e.status.label()) to stringResource(Res.string.visit_summary_reason_recorded))
             }
             val failing = ConditionCode.entries.filter { code -> e.record.conditions[code]?.let(code::isNonConforming) == true }
             if (failing.isNotEmpty()) {

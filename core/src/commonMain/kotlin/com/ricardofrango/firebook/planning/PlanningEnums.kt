@@ -34,6 +34,19 @@ enum class AlertKind {
     @SerialName("overdue") OVERDUE,
 }
 
+/** Where the installation's latest maintenance visit stands, when it has one this month (REQUIREMENTS section 5.3). */
+@Serializable
+enum class PlanningVisitStatus {
+    /** Being carried out: the technician is verifying the extinguishers. */
+    @SerialName("in_progress") IN_PROGRESS,
+
+    /** Concluded on site, waiting for a coordinator's validation. */
+    @SerialName("awaiting_validation") AWAITING_VALIDATION,
+
+    /** Validated this month; the registry follows it. */
+    @SerialName("validated") VALIDATED,
+}
+
 /** Which installations the monthly listing shows (REQUIREMENTS section 5.3). */
 @Serializable
 enum class PlanningView(val id: String) {

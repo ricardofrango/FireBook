@@ -11,6 +11,8 @@ import com.ricardofrango.firebook.visits.QuickOutcome
 import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
 import com.ricardofrango.firebook.visits.VisitOperation
 import com.ricardofrango.firebook.visits.VisitResult
+import com.ricardofrango.firebook.visits.VisitStatus
+import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
 import com.ricardofrango.firebook.visits.domain.Rejection
 import com.ricardofrango.firebook.visits.domain.SaveVisitRecordUseCase
@@ -30,12 +32,17 @@ import kotlin.time.Clock
  * One extinguisher of a visit: measures, the 13 verifications, installation conditions, operation and result, and
  * rejection reasons, or a quick outcome. "Guardar e seguinte" saves and moves to the next step; after the last one,
  * [done] says which extinguisher comes next. [onSaved] tells the list beside it on wide screens.
+ *
+ * With [canCorrect] (coordinators and administrators) and a submitted visit, it corrects the record instead: every
+ * step at once, saved with a reason ([saveCorrection]).
  */
 class VisitRecordViewModel(
     private val visitId: String,
     private val extinguisherId: String,
     private val getVisitUseCase: GetVisitUseCase,
     private val saveRecordUseCase: SaveVisitRecordUseCase,
+    private val correctRecordUseCase: CorrectVisitRecordUseCase,
+    private val canCorrect: Boolean = false,
     private val clock: Clock = Clock.System,
 ) : ViewModel() {
 
@@ -71,7 +78,7 @@ class VisitRecordViewModel(
         } else {
             extinguisher.record
         }
-        return VisitRecordUiState.Content(visit, extinguisherId, draft, MeasureTexts.of(extinguisher.record))
+        return VisitRecordUiState.Content(visit, extinguisherId, draft, MeasureTexts.of(extinguisher.record), canCorrect = canCorrect)
     }
 
     /**
@@ -166,12 +173,13 @@ class VisitRecordViewModel(
 
     private fun save(finish: Boolean) {
         val state = _uiState.value as? VisitRecordUiState.Content ?: return
-        if (state.saving) return
+        // A submitted visit changes only through a correction with its reason
+        if (state.saving || state.visit.status != VisitStatus.IN_PROGRESS) return
         if (!state.measures.valid) {
             _uiState.value = state.copy(step = RecordStep.MEASURES)
             return
         }
-        val record = state.measures.applyTo(state.draft)
+        val record = state.record
         val changed = record != state.extinguisher.record || state.unsent
         if (!changed) {
             advance(state, finish)
@@ -190,6 +198,28 @@ class VisitRecordViewModel(
                     val unsent = result.error == VisitError.NO_CONNECTION
                     _uiState.value = (_uiState.value as? VisitRecordUiState.Content)?.copy(saving = false, unsent = unsent, error = result.error) ?: return@launch
                 }
+            }
+        }
+    }
+
+    /** True when what is on screen differs from what is saved, so a correction has something to save. */
+    fun hasChanges(): Boolean = (_uiState.value as? VisitRecordUiState.Content)?.let { it.measures.valid && it.record != it.extinguisher.record } == true
+
+    /** "Guardar correção" on a submitted visit, with its [reason]; then back to the visit being validated. */
+    fun saveCorrection(reason: String) {
+        val state = _uiState.value as? VisitRecordUiState.Content ?: return
+        if (state.saving || !state.correcting || !state.editable) return
+        if (!state.measures.valid) return
+        _uiState.value = state.copy(saving = true, error = null)
+        viewModelScope.launch {
+            when (val result = correctRecordUseCase(state.visit, extinguisherId, state.record, reason)) {
+                is VisitChangeResult.Changed -> {
+                    onSaved(result.visit)
+                    _uiState.value = state.copy(visit = result.visit, saving = false, savedAt = clock.now())
+                    _done.value = RecordDone.BackToList
+                }
+                is VisitChangeResult.Failed ->
+                    _uiState.value = (_uiState.value as? VisitRecordUiState.Content)?.copy(saving = false, error = result.error) ?: return@launch
             }
         }
     }

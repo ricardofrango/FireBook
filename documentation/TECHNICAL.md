@@ -1098,11 +1098,29 @@ MVP-007, REQUIREMENTS sections 6 and 7. Server in `server/.../visits` (domain, d
 
 **Tables** (migration `V8__maintenance_visits.sql`): `workshops` (the client's fixed and mobile workshops), `rejection_reasons` (a starting list, to confirm; blocking ones make APV unavailable), `maintenance_visits` (a unique index allows one visit in progress per installation), and `visit_extinguishers`, one row per extinguisher of a visit, with the checks, conditions, operations, and rejections as JSON text.
 
-**Rules** (`VisitRecord`): an extinguisher's status in the visit (planned, verified, APV, REJ, or a quick outcome) comes from what was recorded; the planned operations alone do not make it verified. `blockers()` says what keeps the visit from concluding. A replacement is applied to the registry at once and is final. Submitting, until validation exists, updates the installation's `last_maintenance_on`, the charge and hydraulic test dates (as recorded, or the visit's date for those operations), and removes from service the extinguishers taken to the workshop.
+**Rules** (`VisitRecord`): an extinguisher's status in the visit (planned, verified, APV, REJ, or a quick outcome) comes from what was recorded; the planned operations alone do not make it verified. `blockers()` says what keeps the visit from concluding. A replacement is applied to the registry at once and is final. Submitting needs every extinguisher accounted for and the technician's and the customer's signatures; the registry follows only when the visit is validated (see Visit validation).
 
 **Routes**: `GET /installations/{id}/visit-preparation`, `POST /installations/{id}/visits` (`409 visit_in_progress`), `GET /installations/{id}/visit`, `GET /visits/{id}`, `PUT /visits/{id}/extinguishers/{extinguisherId}`, `POST /visits/{id}/extinguishers` (`409 extinguisher_in_other_installation` with `ExtinguisherElsewhereResponse`), `POST /visits/{id}/extinguishers/{extinguisherId}/move`, `POST /visits/{id}/submit` (`409 visit_incomplete`, `400 missing_signature`). Every profile reads; administrators, coordinators, and maintenance technicians carry out visits. Changes return the whole visit.
 
 **Apps**: `VisitStartScreen` (preparation, then opening), `VisitScreen` (the list; on wide screens the selected extinguisher is edited beside it), `VisitRecordScreen` (one extinguisher, a step at a time on phones), `VisitConcludeScreen` (blockers, summary, signatures, submitted). Each save is handed to the screens behind (`VisitViewModel.show`, `VisitConcludeViewModel.show`), so they are up to date when shown again. Signatures are drawn on `SignaturePad` and sent as SVG path data in a 600×200 box.
+
+### Visit validation
+MVP-009, REQUIREMENTS sections 3.2, 5.1, 9, and 13, and decision 27. Same packages as maintenance visits.
+
+**Tables** (migration `V9__visit_validation.sql`): `maintenance_visits` gains the `validated` status with `validated_at` and `validated_by`; `visit_corrections` keeps each change made after submission: the visit, the extinguisher, the reason, who, when, and the record as it was (`previous_record`, JSON).
+
+**Rules**:
+- A visit goes `in_progress` → `submitted` → `validated`. Administrators and Coordinator Technicians validate (`VALIDATION_ROLES`); the server refuses everyone else with `403`;
+- `CorrectVisitRecordUseCase` changes one extinguisher's record in a submitted visit. The reason is required (`400 missing_reason`); the corrected record must be consistent (`400 invalid_visit_record`) and complete, as on site (`409 visit_incomplete`); sending the same record again is not a correction. A replacement changed the registry when it was recorded, so a correction can neither make nor undo one;
+- `ValidateVisitUseCase` updates the registry: the installation's `last_maintenance_on`, the charge and hydraulic test dates (as recorded, or the visit's date for those operations), and it removes from service the extinguishers taken to the workshop. Afterwards the visit cannot be corrected or validated again (`409 visit_not_submitted`);
+- The reference values of the next visit ("Anterior") and the forecast of new extinguishers come from the last validated visit;
+- Visits submitted before this item already updated the registry; they still wait for validation, and validating them changes nothing that is already up to date.
+
+**Routes**: `GET /visits?status=submitted` (the visits awaiting validation, oldest submission first, as `VisitSummaryDto`), `PUT /visits/{id}/extinguishers/{extinguisherId}/correction` (`CorrectVisitRecordRequest`: the record and the reason), `POST /visits/{id}/validate`. `VisitResponse` now carries `validatedAt`, `validatedBy`, the `signatures`, and the `corrections`. `GET /planning/summary` returns `visitsAwaitingValidation` (0 for profiles that do not validate).
+
+**Apps**: the dashboard shows "Manutenções a aguardar validação" to coordinators and administrators (`AppUiState.SignedIn.canValidateVisits`), which opens `VisitValidationScreen` (the list). A visit opens `VisitReviewScreen`: who did it and when, the totals, rejections and anomalies, the extinguishers, the corrections, the signatures, and "Validar manutenção" with a confirmation. An extinguisher opens `VisitRecordScreen`; for a submitted visit and a user who may validate it is in correction mode (`VisitRecordUiState.Content.correcting`): every step at once, "Guardar correção", and a dialog for the reason. The screens were built from the existing components; they are not in the Claude Design canvas yet.
+
+**Not yet**: the planning listing's statuses that depend on visits (in progress, awaiting validation, validated), sending a visit back to the technician, reopening a validated visit, and the report number and PDF.
 
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.

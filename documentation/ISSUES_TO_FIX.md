@@ -54,10 +54,11 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: The apps send an app session ID (`X-Session-Id`, one per app run) and the server writes one log line per request with the request ID, app session, sign-in session (`sid`), user, method, path, status, and duration; JSON in stg and prod (see TECHNICAL.md, Session ID header and API logs). Changed from the plan: the header is not checked against the JWT `sid` claim. It cannot match, because the app ID exists before login, and the server already takes `sid` from the signed token; both IDs are logged instead. Tests: `RequestLoggingTest` (fields, request ID, invalid header, no secrets in logs), app `AuthRepositoryImplTest` and `AppSessionTest`.
 
 ### [FOUND-005] Forgot password
-**Status**: Planned
+**Status**: On hold (2026-11-15): waiting for an email provider (REQUIREMENTS section 21, decisions 9 and 16)
 **Depends on**: FOUND-003, decision 9 and 16 (email or SMS provider) in REQUIREMENTS section 21
 **Scope**: Request a reset, receive a single-use expiring token, and set a new password. The "Esqueceu-se da palavra-passe?" link on the login screen already exists and opens a temporary "not available yet" screen (`ForgotPasswordRoute` in `App.kt`); replace it with the real screen.
 **Done when**: The full reset works in stg, and expired or used tokens are rejected.
+**Notes**: Deferred by the client until an email provider is set up. Until then, an administrator resets the password and hands the user a temporary one (MVP-001), which must be changed at the next login.
 
 ### [FOUND-006] Push notifications
 **Status**: Planned
@@ -118,6 +119,13 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Scope**: The visit itself (REQUIREMENTS sections 6 and 7): preparing it (totals by operation), opening it with the workshop and contacts, recording each extinguisher (measures with the previous values, the 13 verifications, installation conditions, operations, APV or REJ with rejection reasons, or a quick outcome), adding extinguishers on site or moving one from another installation, and concluding with the signatures and "Submeter para validação". Apps: the "Manutenção" screens of the Claude Design canvas, on Android, iOS, and the web.
 **Done when**: A technician can carry out and submit a visit on all three platforms, the registry follows, and use cases, repositories, routes, and ViewModels have tests.
 **Notes**: Server: migration V8, `GET /installations/{id}/visit-preparation`, `POST /installations/{id}/visits`, `GET /installations/{id}/visit`, `GET /visits/{id}`, `PUT /visits/{id}/extinguishers/{extinguisherId}`, `POST /visits/{id}/extinguishers` (and `/move`), `POST /visits/{id}/submit`. Defaults to confirm with the client: all 13 verifications for every type, the starting list of rejection reasons, and the coordinator's signature optional on site. Until validation exists, submitting updates the registry. Not yet: photos in conditions and rejections, offline work, validation, and the PDF. Deviation from the design: with no connection the app says the changes are not sent (offline work is later), instead of "Guardado no dispositivo". See TECHNICAL.md, Maintenance visits.
+
+### [MVP-009] Visit validation
+**Status**: In Review
+**Depends on**: MVP-007
+**Scope**: "Validation" of REQUIREMENTS section 20, Phase 1 (sections 3.2, 5.1, 9, and 13). A Coordinator Technician or an Administrator sees the visits awaiting validation, reviews one (what was recorded, the rejections, the signatures), corrects an extinguisher's record with a mandatory reason, and validates it. The registry follows a visit when it is validated, no longer when it is submitted. Apps: the "Manutenções a aguardar validação" card on the dashboard, "Validação de manutenções", "Validar manutenção", and the correction of an extinguisher, on Android, iOS, and the web.
+**Done when**: A coordinator can correct and validate a submitted visit on all three platforms, the registry follows the validated visit, technicians cannot validate, and use cases, repositories, routes, and ViewModels have tests.
+**Notes**: Decision 27 (REQUIREMENTS section 21): the coordinator corrects the visit themselves; sending it back to the technician may come later. Server: migration V9, `GET /visits?status=submitted`, `PUT /visits/{id}/extinguishers/{extinguisherId}/correction`, `POST /visits/{id}/validate`, and `visitsAwaitingValidation` in `GET /planning/summary`. To confirm with the client: a coordinator may validate their own visit; a validated visit cannot be reopened. Not yet: the planning listing's statuses that depend on visits, the report number and the PDF (decision 5), and the screens in the Claude Design canvas (they reuse the existing components). See TECHNICAL.md, Visit validation.
 
 ### [MVP-008] Charge and hydraulic test rules per NP 4413
 **Status**: Planned (waiting for the norm's rules from the company)

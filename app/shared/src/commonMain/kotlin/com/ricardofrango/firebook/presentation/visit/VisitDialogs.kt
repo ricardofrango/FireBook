@@ -59,7 +59,15 @@ import firebook.app.shared.generated.resources.extinguisher_form_unit
 import firebook.app.shared.generated.resources.extinguisher_number
 import firebook.app.shared.generated.resources.extinguisher_serial_number
 import firebook.app.shared.generated.resources.loading
+import firebook.app.shared.generated.resources.review_validate
+import firebook.app.shared.generated.resources.review_validate_confirm_body
+import firebook.app.shared.generated.resources.review_validate_confirm_title
 import firebook.app.shared.generated.resources.visit_add_body
+import firebook.app.shared.generated.resources.visit_correct_reason_body
+import firebook.app.shared.generated.resources.visit_correct_reason_hint
+import firebook.app.shared.generated.resources.visit_correct_reason_label
+import firebook.app.shared.generated.resources.visit_correct_reason_title
+import firebook.app.shared.generated.resources.visit_correct_save
 import firebook.app.shared.generated.resources.visit_add_capacity_invalid
 import firebook.app.shared.generated.resources.visit_add_floor
 import firebook.app.shared.generated.resources.visit_add_location
@@ -311,5 +319,34 @@ internal fun ElsewhereDialog(state: AddExtinguisherState, onDismiss: () -> Unit,
         HintText(stringResource(Res.string.visit_elsewhere_hint))
         state.error?.let { ErrorAlert(stringResource(it.message()), icon = it.icon()) }
         DialogButtons(stringResource(Res.string.visit_elsewhere_move), destructive = false, working = state.working, onDismiss = onDismiss, onConfirm = onMove)
+    }
+}
+
+/** "Motivo da correção": required to change a visit that was already submitted (REQUIREMENTS section 9). */
+@Composable
+internal fun CorrectionReasonDialog(onDismiss: () -> Unit, onConfirm: (reason: String) -> Unit) {
+    var reason by remember { mutableStateOf("") }
+    VisitSheet(onDismiss, working = false) {
+        DialogTitle(stringResource(Res.string.visit_correct_reason_title))
+        DialogBody(stringResource(Res.string.visit_correct_reason_body))
+        FireBookTextField(
+            value = reason,
+            onValueChange = { reason = it },
+            label = stringResource(Res.string.visit_correct_reason_label),
+            placeholder = stringResource(Res.string.visit_correct_reason_hint),
+            singleLine = false,
+            minLines = 2,
+        )
+        SheetButtons(stringResource(Res.string.visit_correct_save), working = false, enabled = reason.isNotBlank(), onDismiss = onDismiss) { onConfirm(reason) }
+    }
+}
+
+/** "Validar esta manutenção?": says what follows, since it cannot be undone. */
+@Composable
+internal fun ValidateVisitDialog(working: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    VisitSheet(onDismiss, working = working) {
+        DialogTitle(stringResource(Res.string.review_validate_confirm_title))
+        DialogBody(stringResource(Res.string.review_validate_confirm_body))
+        SheetButtons(stringResource(Res.string.review_validate), working = working, enabled = true, onDismiss = onDismiss, onConfirm = onConfirm)
     }
 }

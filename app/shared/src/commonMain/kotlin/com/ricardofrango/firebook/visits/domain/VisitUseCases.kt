@@ -67,3 +67,27 @@ class SubmitVisitUseCase(private val repository: VisitsRepository) {
 
 /** "Tudo S": answers yes to every verification still unanswered, keeping the ones already answered. */
 fun VisitRecord.allChecksYes(): VisitRecord = copy(checks = CheckCode.entries.associateWith { checks[it] ?: CheckValue.YES })
+
+class ListVisitsAwaitingValidationUseCase(private val repository: VisitsRepository) {
+    suspend operator fun invoke(): LoadResult<List<VisitSummary>> = repository.awaitingValidation()
+}
+
+/**
+ * A coordinator's or an administrator's correction of one extinguisher in a submitted visit. The reason is required,
+ * and, as on site, APV cannot go with a blocking rejection reason.
+ */
+class CorrectVisitRecordUseCase(private val repository: VisitsRepository) {
+    suspend operator fun invoke(visit: Visit, extinguisherId: String, record: VisitRecord, reason: String): VisitChangeResult {
+        if (reason.isBlank()) return VisitChangeResult.Failed(VisitError.MISSING_REASON)
+        val blocking = visit.rejectionReasons.filter { it.blocking }.map { it.code }.toSet()
+        if (record.result == VisitResult.APPROVED && record.rejections.any { it.reasonCode in blocking }) {
+            return VisitChangeResult.Failed(VisitError.INVALID_RECORD)
+        }
+        return repository.correctRecord(visit.id, extinguisherId, record, reason.trim())
+    }
+}
+
+/** Validates a submitted visit: the registry follows it, and nothing in it can change afterwards. */
+class ValidateVisitUseCase(private val repository: VisitsRepository) {
+    suspend operator fun invoke(visitId: String): VisitChangeResult = repository.validate(visitId)
+}

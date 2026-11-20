@@ -35,7 +35,7 @@ class VisitConcludeViewModel(
             _uiState.value = when (val result = getVisitUseCase(visitId)) {
                 is LoadResult.Loaded -> {
                     val visit = result.value
-                    val step = if (visit.status == VisitStatus.SUBMITTED) ConcludeStep.SUBMITTED else ConcludeStep.SUMMARY
+                    val step = if (visit.status == VisitStatus.IN_PROGRESS) ConcludeStep.SUMMARY else ConcludeStep.SUBMITTED
                     // The technician's name is known; the customer's comes from the contact confirmed at opening
                     VisitConcludeUiState.Content(visit, step)
                 }
