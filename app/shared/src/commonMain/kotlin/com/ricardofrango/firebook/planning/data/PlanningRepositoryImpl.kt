@@ -121,4 +121,5 @@ private fun PlanningEntryResponse.toDomain() = PlanningEntry(
     nextMaintenance = nextMaintenance.toDomain(),
     alert = alert?.let { MaintenanceAlert(it.kind, it.daysBefore) },
     activeExtinguishers = activeExtinguishers,
+    visitStatus = visitStatus,
 )

@@ -162,5 +162,6 @@ private fun PlanningEntry.toResponse(users: UserRepository): PlanningEntryRespon
         nextMaintenance = NextMaintenanceDto(next.month?.toString(), next.status),
         alert = alert?.let { AlertDto(it.kind, it.daysBefore) },
         activeExtinguishers = plannable.activeExtinguishers,
+        visitStatus = visitStatus,
     )
 }

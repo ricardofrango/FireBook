@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ricardofrango.firebook.common.CalendarMonth
 import com.ricardofrango.firebook.customers.CustomerStatus
 import com.ricardofrango.firebook.customers.domain.Technician
+import com.ricardofrango.firebook.planning.PlanningVisitStatus
 import com.ricardofrango.firebook.planning.domain.PlanningEntry
 import com.ricardofrango.firebook.planning.domain.PlanningFilter
 import com.ricardofrango.firebook.planning.domain.PlanningPage
@@ -72,6 +73,10 @@ import com.ricardofrango.firebook.presentation.components.SegmentedControl
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
 import com.ricardofrango.firebook.presentation.customers.LoadError
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
+import firebook.app.shared.generated.resources.visit_validated
+import firebook.app.shared.generated.resources.visit_awaiting_validation
+import firebook.app.shared.generated.resources.visit_in_progress
+import com.ricardofrango.firebook.presentation.common.IconChip
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_cancel
 import firebook.app.shared.generated.resources.action_retry
@@ -459,7 +464,19 @@ private fun extinguishersText(count: Int): String =
 private fun Tags(entry: PlanningEntry, currentMonth: CalendarMonth, modifier: Modifier = Modifier) {
     FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         MaintenanceStatusTag(entry.nextMaintenance, currentMonth)
+        entry.visitStatus?.let { VisitTag(it) }
         if (entry.customerStatus == CustomerStatus.BLOCKED) CustomerStatusChip(entry.customerStatus)
+    }
+}
+
+/** The latest visit this month: being carried out, awaiting validation, or validated (REQUIREMENTS section 5.3). */
+@Composable
+private fun VisitTag(status: PlanningVisitStatus) {
+    val colors = MaterialTheme.colorScheme
+    when (status) {
+        PlanningVisitStatus.IN_PROGRESS -> IconChip(stringResource(Res.string.visit_in_progress), FireBookIcons.Clock, colors.tertiaryContainer, colors.onTertiaryContainer)
+        PlanningVisitStatus.AWAITING_VALIDATION -> IconChip(stringResource(Res.string.visit_awaiting_validation), FireBookIcons.Clock, colors.tertiaryContainer, colors.onTertiaryContainer)
+        PlanningVisitStatus.VALIDATED -> IconChip(stringResource(Res.string.visit_validated), FireBookIcons.Check, colors.primaryContainer, colors.onPrimaryContainer)
     }
 }
 

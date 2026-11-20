@@ -18,6 +18,7 @@ import com.ricardofrango.firebook.customers.domain.Address
 import com.ricardofrango.firebook.planning.AlertKind
 import com.ricardofrango.firebook.planning.MaintenanceStatus
 import com.ricardofrango.firebook.planning.PlanningView
+import com.ricardofrango.firebook.planning.PlanningVisitStatus
 import java.time.Instant
 import java.time.YearMonth
 import java.util.UUID
@@ -25,7 +26,9 @@ import kotlin.test.*
 
 class InMemoryPlanningRepository : PlanningRepository {
     val items = mutableListOf<PlannableInstallation>()
+    val visits = mutableMapOf<UUID, PlanningVisitStatus>()
     override fun plannable() = items
+    override fun visitStatuses(month: YearMonth) = visits
 }
 
 class PlanningUseCasesTest {
@@ -53,6 +56,18 @@ class PlanningUseCasesTest {
         assertEquals(MaintenanceStatus.DUE, november.first().next.status)
         assertEquals(AlertKind.MONTH, november.first().alert?.kind)
         assertEquals(listOf("C"), list(PlanningView.MONTH, YearMonth.of(2027, 9), PlanningFilter()).entries.map { it.plannable.installation.name })
+    }
+
+    @Test
+    fun listing_showsTheLatestVisitOfTheMonth_andAValidatedOneStaysInTheCurrentMonth() {
+        add("Em curso", planned = 11)
+        add("Validada", last = "2026-11-05")
+        add("Sem visita", planned = 11)
+        repository.visits[repository.items[0].installation.id] = PlanningVisitStatus.IN_PROGRESS
+        repository.visits[repository.items[1].installation.id] = PlanningVisitStatus.VALIDATED
+
+        val statuses = list(PlanningView.MONTH, YearMonth.of(2026, 11), PlanningFilter()).entries.associate { it.plannable.installation.name to it.visitStatus }
+        assertEquals(mapOf("Em curso" to PlanningVisitStatus.IN_PROGRESS, "Validada" to PlanningVisitStatus.VALIDATED, "Sem visita" to null), statuses)
     }
 
     @Test

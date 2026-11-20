@@ -294,12 +294,15 @@ private fun SignedInNavigation(
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
+    // An extinguisher opened from the validation review belongs to the dashboard, not to the customers
+    val openedFromReview = destination?.hasRoute<VisitRecordRoute>() == true &&
+        navController.previousBackStackEntry?.destination?.hasRoute<VisitReviewRoute>() == true
     val selectedTab = when {
         destination?.hasRoute<UsersRoute>() == true || destination?.hasRoute<UserFormRoute>() == true -> MainTab.USERS
+        destination?.hasRoute<VisitValidationRoute>() == true || destination?.hasRoute<VisitReviewRoute>() == true || openedFromReview -> MainTab.HOME
         destination?.isCustomersSection() == true -> MainTab.CUSTOMERS
         destination?.hasRoute<PlanningRoute>() == true -> MainTab.PLANNING
-        destination?.hasRoute<HomeRoute>() == true || destination?.hasRoute<DueExtinguishersRoute>() == true ||
-            destination?.hasRoute<VisitValidationRoute>() == true || destination?.hasRoute<VisitReviewRoute>() == true -> MainTab.HOME
+        destination?.hasRoute<HomeRoute>() == true || destination?.hasRoute<DueExtinguishersRoute>() == true -> MainTab.HOME
         else -> null
     }
     val tabs = if (isAdministrator) MainTab.entries.toList() else listOf(MainTab.HOME, MainTab.CUSTOMERS, MainTab.PLANNING)

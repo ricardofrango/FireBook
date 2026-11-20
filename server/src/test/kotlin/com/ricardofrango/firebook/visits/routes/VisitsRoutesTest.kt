@@ -31,6 +31,8 @@ import com.ricardofrango.firebook.visits.VisitOperation
 import com.ricardofrango.firebook.visits.VisitResult
 import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
+import com.ricardofrango.firebook.planning.PlanningVisitStatus
+import com.ricardofrango.firebook.planning.api.PlanningListResponse
 import com.ricardofrango.firebook.planning.api.PlanningSummaryResponse
 import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
@@ -228,6 +230,12 @@ class VisitsRoutesTest {
         assertEquals("Ana Mendes", listed.technician.name)
         assertEquals(listOf(2, 0, 1, 1, 0), listOf(listed.extinguisherCount, listed.approved, listed.rejected, listed.notVerified, listed.corrections))
         assertEquals(1, client.get("/planning/summary") { bearerAuth(coordinator) }.body<PlanningSummaryResponse>().visitsAwaitingValidation)
+        // The installation is in whichever view its plan puts it in
+        // The installation is in whichever view its plan puts it in: unscheduled, then month once validated
+        suspend fun planningStatus(token: String) = listOf("month", "overdue", "unscheduled").firstNotNullOf { view ->
+            client.get("/planning?view=$view") { bearerAuth(token) }.body<PlanningListResponse>().items.firstOrNull { it.installationId == forno }
+        }.visitStatus
+        assertEquals(PlanningVisitStatus.AWAITING_VALIDATION, planningStatus(admin))
         assertEquals(0, client.get("/planning/summary") { bearerAuth(technician) }.body<PlanningSummaryResponse>().visitsAwaitingValidation)
 
         // The coordinator sees the signatures and corrects the weight, with a reason
@@ -252,6 +260,7 @@ class VisitsRoutesTest {
         assertEquals(today, client.get("/extinguishers/${ids[0]}") { bearerAuth(admin) }.body<ExtinguisherResponse>().lastChargeOn)
         assertEquals(today, client.get("/installations/$forno") { bearerAuth(admin) }.body<InstallationResponse>().lastMaintenanceOn)
         assertEquals(ErrorCodes.VISIT_NOT_SUBMITTED, validate(coordinator).errorCode())
+        assertEquals(PlanningVisitStatus.VALIDATED, planningStatus(admin))
         assertEquals(ErrorCodes.VISIT_NOT_SUBMITTED, correct(coordinator, ids[0], fixed.copy(finalWeightKg = 9.9), "Engano").errorCode())
         assertTrue(awaiting(admin).body<VisitListResponse>().items.isEmpty())
 

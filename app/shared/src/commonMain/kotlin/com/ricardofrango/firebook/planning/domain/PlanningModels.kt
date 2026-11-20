@@ -11,6 +11,7 @@ import com.ricardofrango.firebook.extinguishers.domain.Due
 import com.ricardofrango.firebook.extinguishers.domain.InstallationRef
 import com.ricardofrango.firebook.planning.AlertKind
 import com.ricardofrango.firebook.planning.MaintenanceStatus
+import com.ricardofrango.firebook.planning.PlanningVisitStatus
 
 /** When an installation's next maintenance is due ([month] null when unscheduled) and where it stands. */
 data class NextMaintenance(val month: CalendarMonth?, val status: MaintenanceStatus)
@@ -33,6 +34,8 @@ data class PlanningEntry(
     val nextMaintenance: NextMaintenance,
     val alert: MaintenanceAlert?,
     val activeExtinguishers: Int,
+    /** The latest visit this month, if any. */
+    val visitStatus: PlanningVisitStatus? = null,
 )
 
 /** The listing's chosen view, how many each view has, and the cities and municipalities to filter by. */
