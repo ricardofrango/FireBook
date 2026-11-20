@@ -763,6 +763,7 @@
     <string name="visit_summary_workshop">Retirados para oficina</string>
     <string name="visit_summary_new">Novos</string>
     <string name="visit_summary_rejections">Rejeições e anomalias</string>
+    <string name="visit_summary_reason_recorded">Motivo registado no extintor.</string>
     <string name="visit_summary_no_rejections">Sem rejeições nem anomalias.</string>
     <string name="visit_summary_not_operational">não operacional</string>
     <string name="visit_summary_operational">operacional no local</string>
