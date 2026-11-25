@@ -842,4 +842,10 @@
     <string name="visit_correct_reason_hint">Ex.: peso trocado com o de outro extintor</string>
     <string name="visit_error_not_submitted">Esta manutenção já foi validada e não pode ser alterada.</string>
     <string name="visit_error_missing_reason">Indique o motivo da correção.</string>
+    <string name="offline_prepare_action">Preparar para sair</string>
+    <string name="offline_prepare_last">Última preparação: %1$s às %2$s · %3$d instalações</string>
+    <string name="offline_prepare_never">Ainda não preparou os dados para trabalhar sem ligação.</string>
+    <string name="offline_prepare_stale">Dados preparados há mais de 7 dias. Prepare de novo antes de sair.</string>
+    <string name="offline_prepare_error_no_connection">Não foi possível preparar os dados. Verifique a ligação.</string>
+    <string name="offline_prepare_error_failed">Não foi possível preparar os dados. Verifique a ligação.</string>
 </resources>

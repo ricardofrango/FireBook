@@ -55,6 +55,7 @@ import com.ricardofrango.firebook.presentation.components.LoadErrorState
 import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import com.ricardofrango.firebook.presentation.components.SegmentedControl
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
+import com.ricardofrango.firebook.presentation.offline.OfflinePrepareSlot
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_retry
@@ -184,6 +185,7 @@ private fun ColumnScope.Dashboard(state: HomeUiState.Content, wide: Boolean, act
         }
     }
     Alerts(summary, wide, actions)
+    OfflinePrepareSlot()
 }
 
 /** A count with its label; the whole card opens the matching list. */
