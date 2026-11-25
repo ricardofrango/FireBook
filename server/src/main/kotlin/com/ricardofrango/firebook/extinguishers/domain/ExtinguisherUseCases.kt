@@ -94,7 +94,8 @@ class CreateExtinguisherUseCase(
     private val getInstallation: GetInstallationUseCase,
     private val clock: Clock,
 ) {
-    operator fun invoke(actorId: UUID, installationId: UUID, input: ExtinguisherInput): SaveExtinguisherResult {
+    /** [id] is the one a device gave it; a new one otherwise. */
+    operator fun invoke(actorId: UUID, installationId: UUID, input: ExtinguisherInput, id: UUID? = null): SaveExtinguisherResult {
         getInstallation(installationId) ?: return SaveExtinguisherResult.NotFound
         val fields = try {
             input.validated(clock.today())
@@ -103,7 +104,7 @@ class CreateExtinguisherUseCase(
         }
         uniquenessError(extinguishers, installationId, fields, exceptId = null)?.let { return SaveExtinguisherResult.Invalid(it) }
         val now = clock.instant()
-        val extinguisher = fields.toExtinguisher(UUID.randomUUID(), installationId, RegistryStatus.ACTIVE, null, null, AuditInfo(now, actorId, now, actorId))
+        val extinguisher = fields.toExtinguisher(id ?: UUID.randomUUID(), installationId, RegistryStatus.ACTIVE, null, null, AuditInfo(now, actorId, now, actorId))
         extinguishers.create(extinguisher)
         return SaveExtinguisherResult.Saved(extinguisher)
     }

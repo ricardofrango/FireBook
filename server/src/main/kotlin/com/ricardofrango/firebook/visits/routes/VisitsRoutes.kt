@@ -57,6 +57,7 @@ import com.ricardofrango.firebook.visits.domain.VisitRepository
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
 import com.ricardofrango.firebook.visits.domain.Workshop
 import com.ricardofrango.firebook.visits.VisitResult
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.authenticate
@@ -107,6 +108,12 @@ class VisitUseCases(
  *   when its serial number is registered elsewhere), and `POST /visits/{id}/extinguishers/{extinguisherId}/move` to
  *   bring that one here;
  * - `POST /visits/{id}/submit`: conclude with the signatures.
+ * Offline visits (the Android app's outbox may send a write again when it did not hear the answer):
+ * - opening with the device's `visitId` again returns that visit (`201`); its `visitDate` is kept unless after today;
+ * - a save with `If-Match: <version>` equal to the stored record changes nothing (`200`); over another version it is
+ *   refused with `409 visit_changed`;
+ * - `POST /visits/{id}/extinguishers?extinguisherId=<uuid>` registers it with the device's ID, once;
+ * - submitting again with the same signatures returns the visit (`200`).
  * Validation, for coordinators and administrators:
  * - `GET /visits?status=submitted`: the visits awaiting validation, oldest submission first;
  * - `PUT /visits/{id}/extinguishers/{extinguisherId}/correction`: correct one extinguisher's record, with a reason;
@@ -193,10 +200,13 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
                 val installationId = call.idParameter() ?: return@post call.respondNotFound()
                 val request = call.receive<OpenVisitRequest>()
                 val workshopId = request.workshopId.toUuidOrNull() ?: return@post call.respondVisitError(VisitError.INVALID_RECORD, invalidWorkshop = true)
+                val visitId = request.visitId?.let { it.toUuidOrNull() ?: return@post call.respondInvalidRequest("visitId is not a UUID") }
+                val visitDate = request.visitDate?.let { it.toLocalDateOrNull() ?: return@post call.respondInvalidRequest("visitDate is not an ISO date") }
                 val result = withContext(Dispatchers.IO) {
                     useCases.open(
                         call.actorId(), installationId, workshopId, request.contactsConfirmed,
                         request.charges.mapNotNull { it.toUuidOrNull() }.toSet(), request.hydraulicTests.mapNotNull { it.toUuidOrNull() }.toSet(),
+                        visitId, visitDate,
                     )
                 }
                 when (result) {
@@ -204,20 +214,27 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
                     is OpenVisitResult.AlreadyInProgress ->
                         call.respond(HttpStatusCode.Conflict, ErrorResponse(ErrorCodes.VISIT_IN_PROGRESS, "This installation already has a visit in progress"))
                     OpenVisitResult.InvalidWorkshop -> call.respondVisitError(VisitError.INVALID_RECORD, invalidWorkshop = true)
+                    is OpenVisitResult.InvalidRequest -> call.respondInvalidRequest(result.message)
                     OpenVisitResult.NotFound -> call.respondNotFound()
                 }
             }
             put("/visits/{id}/extinguishers/{extinguisherId}") {
                 val id = call.idParameter() ?: return@put call.respondNotFound()
                 val extinguisherId = call.parameters["extinguisherId"]?.toUuidOrNull() ?: return@put call.respondNotFound()
+                // `If-Match: 3` or `If-Match: "3"`; `*` (or none) saves over any version
+                val ifMatch = call.request.headers[HttpHeaders.IfMatch]?.trim()?.removeSurrounding("\"")?.takeIf { it != "*" }
+                val expectedVersion = ifMatch?.let { it.toIntOrNull() ?: return@put call.respondInvalidRequest("If-Match is not a version") }
                 val record = call.receive<VisitRecordDto>().toDomain() ?: return@put call.respondVisitError(VisitError.INVALID_RECORD)
-                val result = withContext(Dispatchers.IO) { useCases.saveRecord(call.actorId(), id, extinguisherId, record) }
+                val result = withContext(Dispatchers.IO) { useCases.saveRecord(call.actorId(), id, extinguisherId, record, expectedVersion) }
                 call.respondChange(result, id, useCases, users)
             }
             post("/visits/{id}/extinguishers") {
                 val id = call.idParameter() ?: return@post call.respondNotFound()
+                val extinguisherId = call.request.queryParameters["extinguisherId"]?.let {
+                    it.toUuidOrNull() ?: return@post call.respondInvalidRequest("extinguisherId is not a UUID")
+                }
                 val request = call.receive<ExtinguisherRequest>()
-                val result = withContext(Dispatchers.IO) { useCases.addExtinguisher(call.actorId(), id, request.toInput()) }
+                val result = withContext(Dispatchers.IO) { useCases.addExtinguisher(call.actorId(), id, request.toInput(), extinguisherId) }
                 call.respondAdded(result, id, useCases, users)
             }
             post("/visits/{id}/extinguishers/{extinguisherId}/move") {
@@ -267,6 +284,7 @@ private suspend fun ApplicationCall.respondVisit(id: UUID, useCases: VisitUseCas
                         PreviousRecordDto(it.visitDate.toString(), it.record.result, it.record.pressureBar, it.record.finalWeightKg, it.record.powderBatch)
                     },
                     updatedAt = row.updatedAt?.toString(),
+                    version = row.version,
                 )
             },
             blockers = details.blockers.map { (extinguisherId, kind, count) -> VisitBlockerDto(extinguisherId.toString(), kind, count) },
@@ -290,6 +308,7 @@ private suspend fun ApplicationCall.respondAdded(result: AddToVisitResult, id: U
     is AddToVisitResult.Invalid -> respondError(result.error)
     is AddToVisitResult.InOtherInstallation -> respond(HttpStatusCode.Conflict, result.extinguisher.elsewhere(result.installation))
     is AddToVisitResult.VisitInvalid -> respondVisitError(result.error)
+    AddToVisitResult.IdInUse -> respondInvalidRequest("This extinguisher ID belongs to another installation")
     AddToVisitResult.NotFound -> respondNotFound()
 }
 
@@ -303,6 +322,7 @@ private suspend fun ApplicationCall.respondVisitError(error: VisitError, invalid
         VisitError.MISSING_SIGNATURE -> Triple(HttpStatusCode.BadRequest, ErrorCodes.MISSING_SIGNATURE, "The technician's and the customer's signatures are required")
         VisitError.NOT_SUBMITTED -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_NOT_SUBMITTED, "The visit is not awaiting validation")
         VisitError.MISSING_REASON -> Triple(HttpStatusCode.BadRequest, ErrorCodes.MISSING_REASON, "A correction needs its reason")
+        VisitError.CHANGED -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED, "The record changed since this version")
     }
     respond(status, ErrorResponse(code, message))
 }
@@ -369,6 +389,15 @@ private fun VisitRecordDto.toDomain(): VisitRecord? {
     } catch (e: DateTimeParseException) {
         null
     }
+}
+
+private suspend fun ApplicationCall.respondInvalidRequest(message: String) =
+    respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorCodes.INVALID_REQUEST, message))
+
+private fun String.toLocalDateOrNull(): LocalDate? = try {
+    LocalDate.parse(this)
+} catch (e: DateTimeParseException) {
+    null
 }
 
 private suspend fun ApplicationCall.respondNotFound() = respond(HttpStatusCode.NotFound, ErrorResponse(ErrorCodes.NOT_FOUND, "Not found"))

@@ -53,13 +53,19 @@ data class VisitPreparationResponse(
     val visitInProgressId: String? = null,
 )
 
-/** `POST /installations/{id}/visits`. [charges] and [hydraulicTests] are the confirmed or corrected forecasts. */
+/**
+ * `POST /installations/{id}/visits`. [charges] and [hydraulicTests] are the confirmed or corrected forecasts.
+ * [visitId] is the ID the device gave the visit (opening again with it returns the same visit), and [visitDate] the ISO
+ * date it was opened on the device (not after today); without them the server picks both.
+ */
 @Serializable
 data class OpenVisitRequest(
     val workshopId: String,
     val contactsConfirmed: Boolean,
     val charges: List<String> = emptyList(),
     val hydraulicTests: List<String> = emptyList(),
+    val visitId: String? = null,
+    val visitDate: String? = null,
 )
 
 @Serializable
@@ -128,6 +134,8 @@ data class VisitExtinguisherDto(
     val record: VisitRecordDto,
     val previous: PreviousRecordDto? = null,
     val updatedAt: String? = null,
+    /** Goes up by one on each change of [record]; send it as `If-Match` to save only over this version. */
+    val version: Int = 0,
 )
 
 @Serializable

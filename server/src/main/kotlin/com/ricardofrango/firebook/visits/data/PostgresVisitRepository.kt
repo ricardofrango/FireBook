@@ -32,6 +32,7 @@ import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.core.java.javaUUID
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
@@ -48,7 +49,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** Exposed mappings of V8__maintenance_visits.sql and V9__visit_validation.sql. */
+/** Exposed mappings of V8__maintenance_visits.sql, V9__visit_validation.sql and V10__offline_visits.sql. */
 object WorkshopsTable : Table("workshops") {
     val id = javaUUID("id")
     val kind = text("kind")
@@ -128,6 +129,7 @@ object VisitExtinguishersTable : Table("visit_extinguishers") {
     val replacedBy = javaUUID("replaced_by").references(ExtinguishersTable.id).nullable()
     val updatedAt = timestampWithTimeZone("updated_at").nullable()
     val updatedBy = javaUUID("updated_by").references(UsersTable.id).nullable()
+    val version = integer("version")
     override val primaryKey = PrimaryKey(visitId, extinguisherId)
 }
 
@@ -244,15 +246,18 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
         transaction(database) { VisitExtinguishersTable.insert { it.fill(extinguisher) } }
     }
 
-    override fun saveRecord(visitId: UUID, extinguisherId: UUID, record: VisitRecord, at: Instant, by: UUID) {
+    override fun saveRecord(visitId: UUID, extinguisherId: UUID, record: VisitRecord, at: Instant, by: UUID, expectedVersion: Int?): Boolean =
         transaction(database) {
-            VisitExtinguishersTable.update({ (VisitExtinguishersTable.visitId eq visitId) and (VisitExtinguishersTable.extinguisherId eq extinguisherId) }) {
+            val row = (VisitExtinguishersTable.visitId eq visitId) and (VisitExtinguishersTable.extinguisherId eq extinguisherId)
+            // The version check and the write are one statement, so two saves over the same version cannot both win
+            val where = if (expectedVersion == null) row else row and (VisitExtinguishersTable.version eq expectedVersion)
+            VisitExtinguishersTable.update({ where }) {
                 it.fillRecord(record)
                 it[updatedAt] = at.toUtc()
                 it[updatedBy] = by
-            }
+                it[version] = version + 1
+            } > 0
         }
-    }
 
     override fun correctRecord(correction: VisitCorrection, record: VisitRecord) {
         transaction(database) {
@@ -269,6 +274,7 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
                 it.fillRecord(record)
                 it[updatedAt] = correction.correctedAt.toUtc()
                 it[updatedBy] = correction.correctedBy
+                it[version] = version + 1
             }
         }
     }
@@ -317,6 +323,7 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
         this[VisitExtinguishersTable.plannedOperations] = json.encodeToString(row.plannedOperations)
         this[VisitExtinguishersTable.updatedAt] = row.updatedAt?.toUtc()
         this[VisitExtinguishersTable.updatedBy] = row.updatedBy
+        this[VisitExtinguishersTable.version] = row.version
         fillRecord(row.record)
     }
 
@@ -371,6 +378,7 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
         record = toRecord(),
         updatedAt = this[VisitExtinguishersTable.updatedAt]?.toInstant(),
         updatedBy = this[VisitExtinguishersTable.updatedBy],
+        version = this[VisitExtinguishersTable.version],
     )
 
     private fun ResultRow.toRecord() = VisitRecord(

@@ -89,6 +89,8 @@ data class VisitExtinguisher(
     val record: VisitRecord,
     val updatedAt: Instant? = null,
     val updatedBy: UUID? = null,
+    /** Goes up by one on each change of [record]. */
+    val version: Int = 0,
 )
 
 /** A change to an extinguisher's record after the visit was submitted (REQUIREMENTS section 9). [previous] is the record before it. */
@@ -133,7 +135,11 @@ interface VisitRepository {
 
     fun addExtinguisher(extinguisher: VisitExtinguisher)
 
-    fun saveRecord(visitId: UUID, extinguisherId: UUID, record: VisitRecord, at: Instant, by: UUID)
+    /**
+     * Replaces an extinguisher's record and adds 1 to its version. With [expectedVersion], only if the stored version is
+     * still that one. @return false if the version had changed (nothing was saved).
+     */
+    fun saveRecord(visitId: UUID, extinguisherId: UUID, record: VisitRecord, at: Instant, by: UUID, expectedVersion: Int? = null): Boolean
 
     /** Replaces an extinguisher's record in a submitted visit, keeping [correction] in its history. */
     fun correctRecord(correction: VisitCorrection, record: VisitRecord)
