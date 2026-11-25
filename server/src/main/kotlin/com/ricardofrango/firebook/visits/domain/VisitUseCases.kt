@@ -220,12 +220,17 @@ class SaveVisitRecordUseCase(
     private val changeStatus: ChangeExtinguisherStatusUseCase,
     private val clock: Clock,
 ) {
-    operator fun invoke(actorId: UUID, visitId: UUID, extinguisherId: UUID, record: VisitRecord, expectedVersion: Int? = null): VisitChangeResult {
+    operator fun invoke(actorId: UUID, visitId: UUID, extinguisherId: UUID, record: VisitRecord, expectedVersion: Int? = null): VisitChangeResult =
+        // Checks, replacement and save as one step per visit: two copies of one save cannot both pass the checks
+        visits.withVisitLocked(visitId) { save(actorId, visitId, extinguisherId, record, expectedVersion) }
+
+    private fun save(actorId: UUID, visitId: UUID, extinguisherId: UUID, record: VisitRecord, expectedVersion: Int?): VisitChangeResult {
         val visit = visits.findById(visitId) ?: return VisitChangeResult.NotFound
         val rows = visits.extinguishers(visitId)
         val row = rows.firstOrNull { it.extinguisherId == extinguisherId }
+        val sent = record.cleaned().asStored()
         // Before any other check: a resend of a replacement, or of a save made before submitting, must not fail
-        if (expectedVersion != null && row != null && row.record == record.cleaned().asStored()) return VisitChangeResult.Changed
+        if (expectedVersion != null && row != null && row.record == sent) return VisitChangeResult.Changed
         if (visit.status != VisitStatus.IN_PROGRESS) return VisitChangeResult.Invalid(VisitError.NOT_IN_PROGRESS)
         row ?: return VisitChangeResult.NotFound
         if (expectedVersion != null && row.version != expectedVersion) return VisitChangeResult.Invalid(VisitError.CHANGED)
@@ -240,9 +245,11 @@ class SaveVisitRecordUseCase(
                 return VisitChangeResult.Invalid(VisitError.INVALID_REPLACEMENT)
             }
         }
-        // The repository checks the version again in the write itself, for a save that raced this one
+        // The repository checks the version again in the write itself; if another write got there first and saved
+        // exactly this record, this one is a repeat and succeeds
         if (!visits.saveRecord(visitId, extinguisherId, record.cleaned(), clock.instant(), actorId, expectedVersion)) {
-            return VisitChangeResult.Invalid(VisitError.CHANGED)
+            val now = visits.extinguishers(visitId).firstOrNull { it.extinguisherId == extinguisherId }
+            return if (now?.record == sent) VisitChangeResult.Changed else VisitChangeResult.Invalid(VisitError.CHANGED)
         }
         return VisitChangeResult.Changed
     }
@@ -299,7 +306,15 @@ class AddExtinguisherToVisitUseCase(
     private val getInstallation: GetInstallationUseCase,
     private val changeStatus: ChangeExtinguisherStatusUseCase,
 ) {
-    operator fun invoke(actorId: UUID, visitId: UUID, input: ExtinguisherInput, id: UUID? = null): AddToVisitResult {
+    operator fun invoke(actorId: UUID, visitId: UUID, input: ExtinguisherInput, id: UUID? = null): AddToVisitResult = try {
+        // The check that the ID is not in the visit yet and the inserts run as one step per visit
+        visits.withVisitLocked(visitId) { add(actorId, visitId, input, id) }
+    } catch (e: DuplicateKeyException) {
+        // Another copy of this add inserted it first (its transaction rolled back this one): a repeat succeeds
+        if (id != null && visits.extinguishers(visitId).any { it.extinguisherId == id }) AddToVisitResult.Added else throw e
+    }
+
+    private fun add(actorId: UUID, visitId: UUID, input: ExtinguisherInput, id: UUID?): AddToVisitResult {
         val visit = visits.findById(visitId) ?: return AddToVisitResult.NotFound
         if (id != null && visits.extinguishers(visitId).any { it.extinguisherId == id }) return AddToVisitResult.Added
         if (visit.status != VisitStatus.IN_PROGRESS) return AddToVisitResult.VisitInvalid(VisitError.NOT_IN_PROGRESS)

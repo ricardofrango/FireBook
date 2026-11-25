@@ -148,7 +148,17 @@ interface VisitRepository {
     fun corrections(visitId: UUID): List<VisitCorrection>
 
     fun update(visit: Visit)
+
+    /**
+     * Runs [block] in one transaction that holds a lock on the visit's row, so that writes to one visit (and what they
+     * change in the registry) happen one at a time and each sees what the one before it saved. Repository calls made in
+     * [block] join that transaction. @throws DuplicateKeyException if [block] inserted a row whose key already exists.
+     */
+    fun <T> withVisitLocked(visitId: UUID, block: () -> T): T
 }
+
+/** An insert hit a unique key; the transaction was rolled back. */
+class DuplicateKeyException(cause: Throwable) : RuntimeException(cause)
 
 /** Another visit was opened for the installation at the same time. */
 class VisitInProgressException : RuntimeException()

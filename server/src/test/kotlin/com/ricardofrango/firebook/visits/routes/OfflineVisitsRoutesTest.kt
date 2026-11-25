@@ -15,6 +15,7 @@ import com.ricardofrango.firebook.customers.api.MainContactDto
 import com.ricardofrango.firebook.database.TestDatabase
 import com.ricardofrango.firebook.extinguishers.CapacityUnit
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
+import com.ricardofrango.firebook.extinguishers.ExtinguisherStatus
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherResponse
 import com.ricardofrango.firebook.module
@@ -36,6 +37,10 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.testing.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
@@ -249,7 +254,57 @@ class OfflineVisitsRoutesTest {
         assertEquals(ErrorCodes.VISIT_NOT_IN_PROGRESS, different.errorCode())
     }
 
+    /** Sends [count] copies of the same request at once, as an outbox retrying before the first answer arrives. */
+    private suspend fun <T> atOnce(count: Int = RACE_COPIES, request: suspend () -> T): List<T> =
+        coroutineScope { (1..count).map { async(Dispatchers.IO) { request() } }.awaitAll() }
+
+    @Test
+    fun identicalSaves_atTheSameTime_allSucceedOnce() = offlineTest {
+        val visit = open(UUID.randomUUID().toString()).body<VisitResponse>()
+        val extinguisherId = extinguisherIds[0]
+        val record = VisitRecordDto(outcome = QuickOutcome.INACCESSIBLE)
+
+        val responses = atOnce { save(visit.id, extinguisherId, record, version = 0) }
+        assertEquals(List(RACE_COPIES) { HttpStatusCode.OK }, responses.map { it.status })
+        val row = client.get("/visits/${visit.id}") { bearerAuth(admin) }.body<VisitResponse>().extinguishers.first { it.id == extinguisherId }
+        assertEquals(1, row.version)
+        assertEquals(QuickOutcome.INACCESSIBLE, row.record.outcome)
+    }
+
+    @Test
+    fun identicalReplacements_atTheSameTime_replaceOnce() = offlineTest {
+        val visit = open(UUID.randomUUID().toString()).body<VisitResponse>()
+        val (old, new) = extinguisherIds
+        val record = VisitRecordDto(outcome = QuickOutcome.REPLACED, replacedById = new)
+
+        val responses = atOnce { save(visit.id, old, record, version = 0) }
+        assertEquals(List(RACE_COPIES) { HttpStatusCode.OK }, responses.map { it.status })
+        val row = client.get("/visits/${visit.id}") { bearerAuth(admin) }.body<VisitResponse>().extinguishers.first { it.id == old }
+        assertEquals(1, row.version)
+        val registry = client.get("/extinguishers/$old") { bearerAuth(admin) }.body<ExtinguisherResponse>()
+        assertEquals(ExtinguisherStatus.REPLACED, registry.status)
+        assertEquals(new, registry.replacedBy?.id)
+    }
+
+    @Test
+    fun identicalAdds_atTheSameTime_addOnce() = offlineTest {
+        val visit = open(UUID.randomUUID().toString()).body<VisitResponse>()
+        val newId = UUID.randomUUID().toString()
+        val responses = atOnce {
+            client.post("/visits/${visit.id}/extinguishers?extinguisherId=$newId") {
+                bearerAuth(technician)
+                contentType(ContentType.Application.Json)
+                setBody(ExtinguisherRequest(number = "03", serialNumber = "SN-3", agent = ExtinguisherAgent.CO2, capacity = 5.0, capacityUnit = CapacityUnit.KG))
+            }
+        }
+        assertEquals(List(RACE_COPIES) { HttpStatusCode.OK }, responses.map { it.status })
+        val extinguishers = client.get("/visits/${visit.id}") { bearerAuth(admin) }.body<VisitResponse>().extinguishers
+        assertEquals(3, extinguishers.size)
+        assertEquals(1, extinguishers.count { it.id == newId })
+    }
+
     private companion object {
+        const val RACE_COPIES = 8
         const val ADMIN_EMAIL = "admin@alarmes24.pt"
         const val ADMIN_PASSWORD = "admin-password-123"
     }

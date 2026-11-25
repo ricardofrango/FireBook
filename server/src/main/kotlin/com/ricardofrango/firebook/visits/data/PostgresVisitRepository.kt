@@ -13,6 +13,7 @@ import com.ricardofrango.firebook.visits.VisitOperation
 import com.ricardofrango.firebook.visits.VisitResult
 import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.WorkshopKind
+import com.ricardofrango.firebook.visits.domain.DuplicateKeyException
 import com.ricardofrango.firebook.visits.domain.PreviousRecord
 import com.ricardofrango.firebook.visits.domain.Rejection
 import com.ricardofrango.firebook.visits.domain.RejectionReason
@@ -41,6 +42,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
@@ -237,7 +239,7 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
             }
         } catch (e: ExposedSQLException) {
             // The unique index on visits in progress: another visit was opened at the same time
-            if (e.sqlState == "23505") throw VisitInProgressException()
+            if (e.sqlState == UNIQUE_VIOLATION) throw VisitInProgressException()
             throw e
         }
     }
@@ -291,6 +293,17 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
 
     override fun update(visit: Visit) {
         transaction(database) { VisitsTable.update({ VisitsTable.id eq visit.id }) { it.fill(visit) } }
+    }
+
+    override fun <T> withVisitLocked(visitId: UUID, block: () -> T): T = try {
+        transaction(database) {
+            // SELECT … FOR UPDATE: a second write to this visit waits here until the first one commits
+            VisitsTable.select(VisitsTable.id).where { VisitsTable.id eq visitId }.forUpdate().toList()
+            block()
+        }
+    } catch (e: ExposedSQLException) {
+        if (e.sqlState == UNIQUE_VIOLATION) throw DuplicateKeyException(e)
+        throw e
     }
 
     private fun UpdateBuilder<*>.fill(visit: Visit) {
@@ -402,6 +415,7 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
     )
 
     private companion object {
+        const val UNIQUE_VIOLATION = "23505"
         const val STATUS_IN_PROGRESS = "in_progress"
         const val STATUS_SUBMITTED = "submitted"
         const val STATUS_VALIDATED = "validated"
