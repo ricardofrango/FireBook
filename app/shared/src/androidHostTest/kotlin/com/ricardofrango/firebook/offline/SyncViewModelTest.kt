@@ -188,4 +188,70 @@ class SyncViewModelTest {
         assertEquals(0, store.pending().size)
         assertNull(model.state.first { it.confirmingDiscard == null }.confirmingDiscard)
     }
+
+    @Test
+    fun confirmation_isDroppedWhenTheEngineMovesOn() = runTest {
+        conflictOn("v1")
+        val model = viewModel()
+        model.askUseServer("v1")
+        model.state.first { it.confirmingDiscard == "v1" }
+
+        // The conflict is settled by someone else (the server's visit is read and applied): the engine goes to Idle
+        server = { visitReply(visit("v1", version = 4, pressure = 4.0)) }
+        engine.useServer("v1")
+        assertEquals(SyncState.Idle, engine.state.value)
+        model.state.first { it.confirmingDiscard == null }
+
+        sent.clear()
+        assertNull(model.confirmUseServer())
+        assertEquals(emptyList(), sent)
+    }
+
+    /** Leaves the engine in Failed for a visit the server no longer has, with its rows kept. */
+    private suspend fun visitGoneOn(visitId: String) {
+        conflictOn(visitId)
+        server = { errorReply(HttpStatusCode.NotFound, "not_found") }
+        engine.useServer(visitId)
+        assertEquals(SyncState.Failed(visitId, VISIT_GONE_MESSAGE), engine.state.value)
+        sent.clear()
+    }
+
+    @Test
+    fun discardLocal_isCalledOnlyAfterTheUserConfirms() = runTest {
+        visitGoneOn("v1")
+        val model = viewModel()
+
+        model.askDiscardLocal("v1")
+        assertEquals("v1", model.state.first { it.confirmingDiscardLocal != null }.confirmingDiscardLocal)
+        assertEquals(1, store.pending().size)
+        assertEquals(true, store.visit("v1") != null)
+
+        model.cancelDiscardLocal()
+        model.state.first { it.confirmingDiscardLocal == null }
+        assertEquals(1, store.pending().size)
+        assertEquals(true, store.visit("v1") != null)
+
+        model.askDiscardLocal("v1")
+        model.state.first { it.confirmingDiscardLocal != null }
+        model.confirmDiscardLocal()?.join()
+        assertEquals(0, store.pending().size)
+        assertNull(store.visit("v1"))
+        assertEquals(SyncState.Idle, engine.state.value)
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test
+    fun discardLocal_isRefusedForAFailureThatIsNotVisitGone() = runTest {
+        enqueue(save("v1", 0, 5.0))
+        server = { errorReply(HttpStatusCode.BadRequest, "invalid_request") }
+        engine.syncOnce()
+        assertEquals(true, engine.state.value is SyncState.Failed)
+        val model = viewModel()
+
+        model.askDiscardLocal("v1")
+        assertNull(model.state.first { it.sync is SyncState.Failed }.confirmingDiscardLocal)
+        assertNull(model.confirmDiscardLocal())
+        assertEquals(1, store.pending().size)
+        assertEquals(true, store.visit("v1") != null)
+    }
 }

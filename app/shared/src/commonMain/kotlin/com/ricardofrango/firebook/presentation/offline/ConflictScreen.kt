@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ricardofrango.firebook.offline.SyncState
+import com.ricardofrango.firebook.offline.VISIT_GONE_MESSAGE
 import com.ricardofrango.firebook.presentation.components.ConfirmDialog
 import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.presentation.components.SecondaryButton
@@ -20,6 +21,8 @@ import firebook.app.shared.generated.resources.loading
 import firebook.app.shared.generated.resources.sync_conflict_message
 import firebook.app.shared.generated.resources.sync_discard_cancel
 import firebook.app.shared.generated.resources.sync_discard_confirm
+import firebook.app.shared.generated.resources.sync_discard_local_confirm
+import firebook.app.shared.generated.resources.sync_discard_local_message
 import firebook.app.shared.generated.resources.sync_discard_message
 import firebook.app.shared.generated.resources.sync_failed
 import firebook.app.shared.generated.resources.sync_keep_mine
@@ -40,6 +43,9 @@ fun ConflictScreen(viewModel: SyncViewModel, state: SyncUiState, modifier: Modif
         onRetry = { viewModel.retry() },
         onConfirmDiscard = { viewModel.confirmUseServer() },
         onCancelDiscard = viewModel::cancelUseServer,
+        onDiscardLocal = viewModel::askDiscardLocal,
+        onConfirmDiscardLocal = { viewModel.confirmDiscardLocal() },
+        onCancelDiscardLocal = viewModel::cancelDiscardLocal,
         modifier = modifier,
     )
 }
@@ -52,6 +58,9 @@ fun ConflictContent(
     onRetry: () -> Unit,
     onConfirmDiscard: () -> Unit,
     onCancelDiscard: () -> Unit,
+    onDiscardLocal: (visitId: String) -> Unit,
+    onConfirmDiscardLocal: () -> Unit,
+    onCancelDiscardLocal: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sync = state.sync
@@ -71,6 +80,10 @@ fun ConflictContent(
             Text(stringResource(Res.string.sync_failed), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Text(sync.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SecondaryButton(stringResource(Res.string.sync_retry), onClick = onRetry, modifier = Modifier.fillMaxWidth())
+            // Only for a visit the server no longer has: retrying cannot help, and the user may drop it
+            if (sync.message == VISIT_GONE_MESSAGE) {
+                SecondaryButton(stringResource(Res.string.sync_discard_local_confirm), onClick = { onDiscardLocal(sync.visitId) }, modifier = Modifier.fillMaxWidth())
+            }
         }
         else -> Unit
     }
@@ -82,6 +95,15 @@ fun ConflictContent(
             dismissText = stringResource(Res.string.sync_discard_cancel),
             onConfirm = onConfirmDiscard,
             onDismiss = onCancelDiscard,
+        )
+    }
+    if (state.confirmingDiscardLocal != null) {
+        ConfirmDialog(
+            message = stringResource(Res.string.sync_discard_local_message),
+            confirmText = stringResource(Res.string.sync_discard_local_confirm),
+            dismissText = stringResource(Res.string.sync_discard_cancel),
+            onConfirm = onConfirmDiscardLocal,
+            onDismiss = onCancelDiscardLocal,
         )
     }
 }

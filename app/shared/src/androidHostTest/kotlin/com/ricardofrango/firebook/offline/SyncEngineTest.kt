@@ -456,4 +456,22 @@ class SyncEngineTest {
         assertEquals(v2Local, store.visit("v2"))
         assertEquals(SyncState.Idle, engine.state.value)
     }
+
+    @Test
+    fun discardLocal_dropsTheVisitAndItsRows_andKeepsTheOthers() = runTest {
+        store.saveVisit(visit("v1"))
+        enqueue(save("v1", "e1", 0, 5.0), save("v2", "e1", 0, 7.0))
+        server = { errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED) }
+        val engine = engine()
+        engine.syncOnce()
+        val v2Before = pendingFor("v2")
+
+        engine.discardLocal("v1")
+
+        assertEquals(emptyList(), pendingFor("v1"))
+        assertEquals(null, store.visit("v1"))
+        assertEquals(v2Before, pendingFor("v2"))
+        assertEquals(true, store.visit("v2") != null)
+        assertEquals(SyncState.Conflict("v2"), engine.state.value)
+    }
 }

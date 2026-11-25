@@ -179,6 +179,14 @@ class OfflineVisitStore(
         }
     }
 
+    /** Drops [visitId] from the device: its queued changes and the local visit. One transaction. */
+    fun discardVisit(visitId: String) {
+        database.transaction {
+            queries.deleteOutboxForVisit(visitId)
+            queries.deleteVisit(visitId)
+        }
+    }
+
     /**
      * Moves by [delta] the `If-Match` of the queued saves of [extinguisherId] in [visitId] after [afterSeq], and the
      * local version of that extinguisher with them, so the next local save follows. One transaction.

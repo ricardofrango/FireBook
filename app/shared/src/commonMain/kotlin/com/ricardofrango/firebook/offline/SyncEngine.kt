@@ -30,6 +30,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
+/** The [SyncState.Failed] message of a visit that the server no longer has (see [SyncEngine.useServer]). */
+const val VISIT_GONE_MESSAGE = "A visita já não existe no servidor; as alterações ficam guardadas no dispositivo"
+
 /** Where the sending of the outbox stands, for the "Sincronização" screens. */
 sealed interface SyncState {
     /** Nothing waiting, or the last pass sent everything it could. */
@@ -172,6 +175,16 @@ class SyncEngine(
         settle()
     }
 
+    /**
+     * Drops [visitId] from the device: its queued changes and the local visit, for a visit the server no longer has.
+     * This loses records made on the device, so callers ask the user first. Then the state moves to the next conflict or
+     * failure left, or [SyncState.Idle].
+     */
+    suspend fun discardLocal(visitId: String) = running.withLock {
+        db { store.discardVisit(visitId) }
+        settle()
+    }
+
     // Sending
 
     private class Progress(val total: Int) {
@@ -309,7 +322,7 @@ class SyncEngine(
         const val OUTCOME_FAILED = "failed"
 
         /** useServer on a visit the server does not have: the device keeps it and its changes. */
-        const val MISSING_ON_SERVER = "A visita já não existe no servidor; as alterações ficam guardadas no dispositivo"
+        const val MISSING_ON_SERVER = VISIT_GONE_MESSAGE
 
         /** The 409 codes that need the user's choice; any other refusal is a failure. */
         val CONFLICT_CODES = setOf(
