@@ -129,14 +129,44 @@ class OfflineVisitStoreTest {
     }
 
     @Test
-    fun dropVisitChanges_leavesOtherVisits() {
-        store.saveAndEnqueue(visit("v1", "i1"), change("v1"))
-        store.saveAndEnqueue(visit("v2", "i1"), change("v2"))
-        store.saveAndEnqueue(visit("v1", "i1"), change("v1", ChangeKind.SUBMIT))
+    fun owner_isWhoQueuedTheFirstChange_andStaysWhileChangesAreQueued() {
+        store.saveAndEnqueue(visit("v1", "i1"), change("v1", ChangeKind.OPEN), owner = "a")
+        // Another user's change does not take over a visit with queued changes
+        store.saveAndEnqueue(visit("v1", "i1"), change("v1"), owner = "b")
+        assertEquals("a", store.visitOwner("v1"))
 
-        store.dropVisitChanges("v1")
+        store.pending().forEach { store.remove(it.seq) }
+        store.saveAndEnqueue(visit("v1", "i1"), change("v1"), owner = "b")
+        assertEquals("b", store.visitOwner("v1"))
 
-        assertEquals(listOf("v2"), store.pending().map { it.change.visitId })
-        assertNotNull(store.visit("v1"))
+        // A visit saved from the server, with nothing queued, belongs to its technician
+        store.saveVisit(visit("v2", "i1"))
+        assertEquals("u1", store.visitOwner("v2"))
+        assertNull(store.visitOwner("v3"))
+    }
+
+    @Test
+    fun dropAddedExtinguisher_dropsOnlyThatAddAndItsSaves() {
+        val added = com.ricardofrango.firebook.visits.api.VisitExtinguisherDto(
+            id = "x1", number = "9", agent = com.ricardofrango.firebook.extinguishers.ExtinguisherAgent.entries.first(),
+            status = com.ricardofrango.firebook.visits.VisitExtinguisherStatus.PLANNED,
+            record = com.ricardofrango.firebook.visits.api.VisitRecordDto(),
+        )
+        val local = visit("v1", "i1").copy(
+            extinguishers = listOf(added, added.copy(id = "e1", number = "1")),
+            blockers = listOf(com.ricardofrango.firebook.visits.api.VisitBlockerDto("x1", com.ricardofrango.firebook.visits.VisitBlockerKind.entries.first())),
+        )
+        store.saveAndEnqueue(local, OutboxChange(ChangeKind.ADD_EXTINGUISHER, "v1", "POST", "visits/v1/extinguishers?extinguisherId=x1", "{}", null), owner = "u1")
+        store.saveAndEnqueue(local, OutboxChange(ChangeKind.SAVE_RECORD, "v1", "PUT", "visits/v1/extinguishers/x1", "{}", 0))
+        store.saveAndEnqueue(local, OutboxChange(ChangeKind.SAVE_RECORD, "v1", "PUT", "visits/v1/extinguishers/e1", "{}", 0))
+        store.saveAndEnqueue(local, OutboxChange(ChangeKind.SUBMIT, "v1", "POST", "visits/v1/submit", "{}", null))
+
+        assertEquals(2, store.dropAddedExtinguisher("v1", "x1"))
+
+        assertEquals(listOf("visits/v1/extinguishers/e1", "visits/v1/submit"), store.pending().map { it.change.path })
+        val after = assertNotNull(store.visit("v1"))
+        assertEquals(listOf("e1"), after.extinguishers.map { it.id })
+        assertEquals(emptyList(), after.blockers)
+        assertEquals("u1", store.visitOwner("v1"))
     }
 }

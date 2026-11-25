@@ -27,6 +27,8 @@ import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
 import com.ricardofrango.firebook.visits.api.VisitRecordDto
 import com.ricardofrango.firebook.visits.api.WorkshopDto
 import com.ricardofrango.firebook.visits.domain.VisitBlocker
+import com.ricardofrango.firebook.visits.domain.AddToVisitResult
+import com.ricardofrango.firebook.visits.domain.NewVisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
 import com.ricardofrango.firebook.visits.domain.VisitError
 import com.ricardofrango.firebook.visits.domain.VisitRecord
@@ -50,7 +52,7 @@ class OfflineVisitsRepositoryTest {
         override fun now() = now
     }
     private var nextId = 0
-    private val technician = UserRef("u1", "Ana Mendes")
+    private var technician = UserRef("u1", "Ana Mendes")
     private val repository = OfflineVisitsRepository(store, online, { technician }, clock, { "id-${++nextId}" })
 
     private val workshop = WorkshopDto(id = "w1", kind = WorkshopKind.FIXED, name = "Oficina")
@@ -246,5 +248,54 @@ class OfflineVisitsRepositoryTest {
         online.preparationResult = LoadResult.NoConnection
 
         assertEquals(LoadResult.NoConnection, repository.preparation("i9"))
+    }
+
+    // I-2: duplicates refused on the device, as the server and the online form do
+
+    private fun newExtinguisher(number: String, serial: String? = null) =
+        NewVisitExtinguisher(number, serial, ExtinguisherAgent.entries.first(), null, null, null, null)
+
+    @Test
+    fun add_numberOrSerialAlreadyInTheInstallation_isRefusedOnTheDevice() = runTest {
+        val visitId = openVisit()
+
+        // A number of the package's extinguishers, whatever the case and spaces
+        assertEquals(AddToVisitResult.Failed(VisitError.NUMBER_IN_USE), repository.addExtinguisher(visitId, newExtinguisher(" n-E1 ")))
+
+        assertIs<AddToVisitResult.Added>(repository.addExtinguisher(visitId, newExtinguisher("9", serial = "S-100")))
+        // One already added in this visit
+        assertEquals(AddToVisitResult.Failed(VisitError.NUMBER_IN_USE), repository.addExtinguisher(visitId, newExtinguisher("9")))
+        assertEquals(AddToVisitResult.Failed(VisitError.SERIAL_NUMBER_IN_USE), repository.addExtinguisher(visitId, newExtinguisher("10", serial = " s-100")))
+
+        assertEquals(listOf(ChangeKind.OPEN, ChangeKind.ADD_EXTINGUISHER), store.pending().map { it.change.kind })
+        assertEquals(emptyList(), online.added)
+    }
+
+    // I-4: the device's open visit comes before the server
+
+    @Test
+    fun open_installationNoLongerInThePackage_withAVisitOnTheDevice_doesNotGoOnline() = runTest {
+        val visitId = openVisit()
+        // A later "Preparar para sair" no longer carries the installation
+        store.replacePackage(OfflinePackageResponse("2026-07-02T08:00:00Z", emptyList(), listOf(workshop), emptyList()))
+
+        assertEquals(VisitChangeResult.Failed(VisitError.VISIT_IN_PROGRESS), repository.open("i1", "w1", true, emptySet(), emptySet()))
+        assertEquals(emptyList(), online.opened)
+        // The start screen leads to the visit on the device
+        assertEquals(visitId, assertIs<LoadResult.Loaded<*>>(repository.preparation("i1")).value.let { (it as com.ricardofrango.firebook.visits.domain.VisitPreparation).visitInProgressId })
+    }
+
+    // I-1: a visit with another technician's changes queued
+
+    @Test
+    fun visitOpenedByA_belongsToA_andBCannotChangeItWhileAsChangesWait() = runTest {
+        val visitId = openVisit()
+        assertEquals("u1", store.visitOwner(visitId))
+
+        technician = UserRef("u2", "Bruno")
+        assertEquals(VisitChangeResult.Failed(VisitError.OTHER_TECHNICIAN), repository.saveRecord(visitId, "e1", complete))
+        assertEquals(AddToVisitResult.Failed(VisitError.OTHER_TECHNICIAN), repository.addExtinguisher(visitId, newExtinguisher("9")))
+        assertEquals(listOf(ChangeKind.OPEN), store.pending().map { it.change.kind })
+        assertEquals("u1", store.visitOwner(visitId))
     }
 }

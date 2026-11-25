@@ -13,10 +13,13 @@ CREATE TABLE package_installation (
     payload TEXT NOT NULL
 );
 
+-- opened_by: the user whose queued changes the visit holds (who opened it, or first worked on it, on this device).
+-- The sync sends a visit's changes only while that user is signed in.
 CREATE TABLE local_visit (
     id TEXT PRIMARY KEY,
     installation_id TEXT NOT NULL,
-    payload TEXT NOT NULL
+    payload TEXT NOT NULL,
+    opened_by TEXT NOT NULL
 );
 
 CREATE INDEX local_visit_installation ON local_visit(installation_id);
@@ -81,7 +84,7 @@ selectVisitsForInstallation:
 SELECT * FROM local_visit WHERE installation_id = :installation_id ORDER BY id;
 
 upsertVisit:
-INSERT OR REPLACE INTO local_visit(id, installation_id, payload) VALUES (:id, :installation_id, :payload);
+INSERT OR REPLACE INTO local_visit(id, installation_id, payload, opened_by) VALUES (:id, :installation_id, :payload, :opened_by);
 
 deleteVisit:
 DELETE FROM local_visit WHERE id = :id;
@@ -120,6 +123,9 @@ DELETE FROM outbox WHERE seq = :seq;
 
 deleteOutboxForVisit:
 DELETE FROM outbox WHERE visit_id = :visit_id;
+
+deleteOutboxEntries:
+DELETE FROM outbox WHERE seq IN :seqs;
 
 deleteOutbox:
 DELETE FROM outbox;

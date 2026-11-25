@@ -1,6 +1,6 @@
 # Offline maintenance visits on Android — design
 
-Status: draft for approval (2026-11-25)
+Status: Approved and implemented on feature/offline-visits (2026-11-25)
 Requirements: REQUIREMENTS sections 11 (offline operation and synchronization), 14 (offline package download), 18 (local database encrypted), 19 (open the intervention on Android, including offline; synchronize without duplicating data).
 
 ## Why
@@ -47,11 +47,11 @@ Chosen by the client on 2026-11-25: SQLDelight.
 
 ### Local database (SQLDelight, encrypted)
 
-Tables, mirroring what the visit screens read:
-- `installation`, `extinguisher`, `previous_record`, `workshop`, `rejection_reason`: the downloaded package.
-- `visit`, `visit_extinguisher`: visits opened on this device, with their records; each row has the client ID, a local `version`, and `synced_version`.
-- `outbox`: the changes waiting to be sent, in order: `id`, `kind` (open, save record, add extinguisher, submit), `visit_id`, the request body (JSON), `attempts`, `last_error`, `created_at`.
-- `sync_log`: what was sent and when, for the "Sincronização" screen.
+Tables (`Offline.sq`); payloads are the API's JSON, stored as text:
+- `package_meta` (one row: `downloaded_at`, `workshops`, `rejection_reasons`) and `package_installation` (`installation_id`, `payload`: the preparation, the extinguishers with their previous values, and the visit in progress, if any): the downloaded package, replaced as a whole on each download.
+- `local_visit` (`id`, `installation_id`, `payload`, `opened_by`): visits worked on this device, each as the visit JSON with the client IDs and, per extinguisher, its record and `version` (the server's version the device's next save is based on). `opened_by` is the technician whose changes the visit holds; the sync sends them only while that technician is signed in.
+- `outbox`: the changes waiting to be sent, in order: `seq`, `visit_id`, `kind` (open, save record, add extinguisher, submit), `method`, `path`, `body` (JSON), `if_match`, `attempts`, `last_error`, `conflict`, `created_at`.
+- `sync_log`: what was sent and when (the latest 200), for the "Sincronização" screen.
 
 Encryption: on Android, SQLCipher through SQLDelight's Android driver; the database key is generated once and kept in the Android Keystore. iOS later: SQLCipher linked into the native driver, with the key in the Keychain (to confirm when iOS offline starts).
 
@@ -69,7 +69,7 @@ Encryption: on Android, SQLCipher through SQLDelight's Android driver; the datab
 ### Sync
 
 - A `SyncEngine` sends the outbox in order, one visit at a time, when the app has a connection: on start, when connectivity returns (Android `ConnectivityManager`), and periodically with WorkManager while changes are pending.
-- Each request is safe to repeat (see Server changes). On success the row is removed and `synced_version` updated; on a network failure it stays and is retried with backoff; on a refusal it is marked failed with the reason.
+- Each request is safe to repeat (see Server changes). On success the row is removed and the local visit is replaced by the server's reply when nothing else is queued for it; on a network failure it stays and is retried with backoff; on a refusal it is marked failed with the reason.
 - Conflicts: if the server says the visit is no longer in progress (submitted, validated) or was changed elsewhere, the outbox stops for that visit and the "Conflito" screen offers "Manter a minha versão" or "Ver a versão do servidor".
 
 ### Server changes

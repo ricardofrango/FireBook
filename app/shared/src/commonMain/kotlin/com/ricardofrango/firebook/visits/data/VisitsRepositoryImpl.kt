@@ -151,6 +151,7 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
         ErrorCodes.VISIT_NOT_SUBMITTED -> VisitError.NOT_SUBMITTED
         ErrorCodes.MISSING_REASON -> VisitError.MISSING_REASON
         ErrorCodes.EXTINGUISHER_NUMBER_IN_USE -> VisitError.NUMBER_IN_USE
+        ErrorCodes.SERIAL_NUMBER_IN_USE -> VisitError.SERIAL_NUMBER_IN_USE
         ErrorCodes.INVALID_EXTINGUISHER_NUMBER -> VisitError.MISSING_NUMBER
         ErrorCodes.NOT_FOUND -> VisitError.NOT_FOUND
         else -> VisitError.UNEXPECTED

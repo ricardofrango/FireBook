@@ -49,6 +49,9 @@ class SyncEngineTest {
     private data class Sent(val method: String, val path: String, val query: String, val ifMatch: String?, val body: String?)
 
     private val sent = mutableListOf<Sent>()
+
+    /** The user signed in on the device; the fixtures' visits are opened by "u1". */
+    private var signedIn: String? = "u1"
     private var server: MockRequestHandleScope.(Sent) -> HttpResponseData = { error("no server reply set for $it") }
 
     private fun engine(): SyncEngine {
@@ -57,7 +60,7 @@ class SyncEngineTest {
             expectSuccess = false
             defaultRequest { url("https://api.test/") }
         }
-        return SyncEngine(store, client, ApiJson)
+        return SyncEngine(store, client, ApiJson) { signedIn }
     }
 
     private fun MutableList<Sent>.toSent(request: HttpRequestData): Sent {
@@ -250,7 +253,7 @@ class SyncEngineTest {
         assertEquals(ErrorCodes.EXTINGUISHER_IN_OTHER_INSTALLATION, pendingFor("v1").first().lastError)
         assertEquals(emptyList(), pendingFor("v2"))
         assertEquals(VisitStatus.SUBMITTED, store.visit("v2")?.status)
-        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+        assertEquals(SyncState.Conflict("v1", ConflictKind.IN_OTHER_INSTALLATION), engine.state.value)
     }
 
     @Test
@@ -333,7 +336,7 @@ class SyncEngineTest {
         }
         val engine = engine()
         engine.syncOnce()
-        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+        assertEquals(SyncState.Conflict("v1", ConflictKind.VISIT_IN_PROGRESS), engine.state.value)
         val rowsBefore = pendingFor("v1")
         val visitBefore = store.visit("v1")
 
@@ -473,7 +476,7 @@ class SyncEngineTest {
         }
         val engine = engine()
         engine.syncOnce()
-        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+        assertEquals(SyncState.Conflict("v1", ConflictKind.VISIT_NOT_IN_PROGRESS), engine.state.value)
         val v2Before = pendingFor("v2")
         val v2Local = store.visit("v2")
 
@@ -507,5 +510,114 @@ class SyncEngineTest {
         assertEquals(v2Before, pendingFor("v2"))
         assertEquals(true, store.visit("v2") != null)
         assertEquals(SyncState.Conflict("v2"), engine.state.value)
+    }
+
+    // I-1: a visit's changes go only under the user who made them
+
+    @Test
+    fun visitOpenedByA_isNotSentUnderB_andWaitsForA() = runTest {
+        enqueue(open("v1"), save("v1", "e1", 0, 5.0))
+        store.saveAndEnqueue(visit("v2"), open("v2"), owner = "u2")
+        server = { request -> visitReply(visit(request.path.substringAfter("i-").substringBefore('/').ifEmpty { "v2" })) }
+        val engine = engine()
+
+        // B is signed in: only B's visit goes; A's stays queued, untouched
+        signedIn = "u2"
+        engine.syncOnce()
+        assertEquals(listOf("installations/i-v2/visits"), sent.map { it.path })
+        assertEquals(2, pendingFor("v1").size)
+        assertEquals(listOf(0, 0), pendingFor("v1").map { it.attempts })
+        assertEquals(SyncState.HeldForTechnician(2), engine.state.value)
+
+        // B cannot settle or drop A's visit either
+        engine.useServer("v1")
+        engine.keepMine("v1")
+        assertEquals(2, pendingFor("v1").size)
+        assertEquals(1, sent.size)
+
+        // Nobody known signed in: nothing is sent
+        signedIn = null
+        engine.syncOnce()
+        assertEquals(1, sent.size)
+        assertEquals(SyncState.Waiting(2), engine.state.value)
+
+        // A signs in again: A's changes are sent
+        signedIn = "u1"
+        server = { visitReply(visit("v1")) }
+        engine.syncOnce()
+        assertEquals(emptyList(), store.pending())
+        assertEquals(SyncState.Idle, engine.state.value)
+    }
+
+    // I-2: an add refused as a duplicate
+
+    @Test
+    fun duplicateAdd_isAFailureWithTheExtinguisher_andRemovingItDropsOnlyThatAdd() = runTest {
+        val local = visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1"), extinguisher("x1"))
+        store.saveVisit(local)
+        enqueue(add("v1", "x1"), save("v1", "x1", 0, 5.0), save("v1", "e1", 0, 6.0), submit("v1"))
+        server = { request ->
+            if (request.path == "visits/v1/extinguishers") errorReply(HttpStatusCode.Conflict, ErrorCodes.EXTINGUISHER_NUMBER_IN_USE)
+            else visitReply(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 1)))
+        }
+        val engine = engine()
+        engine.syncOnce()
+
+        val failed = assertIs<SyncState.Failed>(engine.state.value)
+        assertEquals(FailureReason.DUPLICATE_NUMBER, failed.reason)
+        assertEquals("x1", failed.extinguisherId)
+        assertEquals(4, pendingFor("v1").size)
+
+        // Only for that extinguisher
+        engine.removeAddedExtinguisher("v1", "e1")
+        assertEquals(4, pendingFor("v1").size)
+
+        engine.removeAddedExtinguisher("v1", "x1")
+        assertEquals(listOf("visits/v1/extinguishers/e1", "visits/v1/submit"), pendingFor("v1").map { it.change.path })
+        assertEquals(listOf("e1"), store.visit("v1")?.extinguishers?.map { it.id })
+        assertEquals(SyncState.Idle, engine.state.value)
+
+        sent.clear()
+        engine.syncOnce()
+        assertEquals(listOf("visits/v1/extinguishers/e1", "visits/v1/submit"), sent.map { it.path })
+        assertEquals(emptyList(), store.pending())
+    }
+
+    @Test
+    fun duplicateSerial_isAFailureWithTheExtinguisher() = runTest {
+        enqueue(add("v1", "x1"))
+        server = { errorReply(HttpStatusCode.Conflict, ErrorCodes.SERIAL_NUMBER_IN_USE) }
+        val engine = engine()
+        engine.syncOnce()
+
+        val failed = assertIs<SyncState.Failed>(engine.state.value)
+        assertEquals(FailureReason.DUPLICATE_SERIAL, failed.reason)
+        assertEquals("x1", failed.extinguisherId)
+    }
+
+    // M-a: useServer re-checks the conflict under the lock
+
+    @Test
+    fun useServer_afterKeepMineSettledTheConflict_doesNothing() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0))
+        server = { request -> if (request.method == "GET") visitReply(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 3))) else errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED) }
+        val engine = engine()
+        engine.syncOnce()
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+
+        // Keep mine clears the conflict, then the network drops: the rows stay, no longer in conflict
+        server = { request -> if (request.method == "GET") visitReply(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 3))) else throw IOException("offline") }
+        engine.keepMine("v1")
+        val rowsBefore = pendingFor("v1")
+        val localBefore = store.visit("v1")
+        assertEquals(listOf(false), rowsBefore.map { it.conflict })
+
+        // A "Ver a versão do servidor" confirmed before keepMine ran now finds no conflict
+        sent.clear()
+        engine.useServer("v1")
+
+        assertEquals(emptyList(), sent)
+        assertEquals(rowsBefore, pendingFor("v1"))
+        assertEquals(localBefore, store.visit("v1"))
     }
 }

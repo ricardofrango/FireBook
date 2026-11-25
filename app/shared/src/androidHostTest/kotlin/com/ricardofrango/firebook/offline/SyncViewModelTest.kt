@@ -58,7 +58,7 @@ class SyncViewModelTest {
             defaultRequest { url("https://api.test/") }
         },
         ApiJson,
-    )
+    ) { "u1" }
 
     private fun viewModel() = SyncViewModel(engine, store)
 
@@ -312,5 +312,50 @@ class SyncViewModelTest {
         assertNull(model.state.first { it.sync is SyncState.Failed }.confirmingDiscardLocal)
         assertNull(model.confirmDiscardLocal())
         assertEquals(1, store.pending().size)
+    }
+
+    @Test
+    fun removeAdded_isDoneOnlyAfterTheUserConfirms_andSendsTheRest() = runTest {
+        val add = OutboxChange(ChangeKind.ADD_EXTINGUISHER, "v1", "POST", "visits/v1/extinguishers?extinguisherId=x1", """{"number":"1"}""", null)
+        enqueue(add, save("v1", 0, 5.0))
+        server = { request ->
+            if (request.url.encodedPath.endsWith("/extinguishers")) errorReply(HttpStatusCode.Conflict, ErrorCodes.EXTINGUISHER_NUMBER_IN_USE)
+            else visitReply(visit("v1", version = 1, pressure = 5.0))
+        }
+        engine.syncOnce()
+        val model = viewModel()
+        assertEquals(FailureReason.DUPLICATE_NUMBER, (model.state.first { it.sync is SyncState.Failed }.sync as SyncState.Failed).reason)
+        sent.clear()
+
+        // Asking does nothing yet; cancelling keeps everything
+        model.askRemoveAdded("x1")
+        assertEquals("x1", model.state.first { it.confirmingRemoveAdded != null }.confirmingRemoveAdded)
+        model.cancelRemoveAdded()
+        model.state.first { it.confirmingRemoveAdded == null }
+        assertEquals(2, store.pending().size)
+        assertNull(model.confirmRemoveAdded())
+
+        // Another extinguisher is not offered
+        model.askRemoveAdded("e1")
+        assertNull(model.state.value.confirmingRemoveAdded)
+
+        // Confirmed: only that add goes, and the visit's other change is sent
+        model.askRemoveAdded("x1")
+        model.state.first { it.confirmingRemoveAdded != null }
+        model.confirmRemoveAdded()?.join()
+        assertEquals(listOf("PUT visits/v1/extinguishers/e1"), sent)
+        assertEquals(emptyList(), store.pending())
+        assertEquals(SyncState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun discardDialog_countsTheChangesOfThatVisit() = runTest {
+        conflictOn("v1")
+        enqueue(save("v1", 1, 6.0), save("v2", 0, 7.0))
+        val model = viewModel()
+
+        val state = model.state.first { it.pending.size == 3 }
+        assertEquals(2, state.pendingCountFor("v1"))
+        assertEquals(1, state.pendingCountFor("v2"))
     }
 }

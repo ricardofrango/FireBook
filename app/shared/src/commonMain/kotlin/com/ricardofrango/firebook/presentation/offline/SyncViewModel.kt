@@ -31,7 +31,12 @@ data class SyncUiState(
     val confirmingDiscard: String? = null,
     /** The visit whose device-only records the user is being asked to lose, because the server no longer has it. */
     val confirmingDiscardLocal: String? = null,
-)
+    /** The extinguisher added on the device, refused as a duplicate, that the user is being asked to remove. */
+    val confirmingRemoveAdded: String? = null,
+) {
+    /** How many changes of [visitId] wait on the device: what a discard of that visit would drop. */
+    fun pendingCountFor(visitId: String): Int = pending.count { it.change.visitId == visitId }
+}
 
 /** Drives the "Sincronização" chip and screens from the [SyncEngine] and the outbox in [store]. */
 class SyncViewModel(
@@ -41,10 +46,11 @@ class SyncViewModel(
 
     private val confirmingDiscard = MutableStateFlow<String?>(null)
     private val confirmingDiscardLocal = MutableStateFlow<String?>(null)
+    private val confirmingRemoveAdded = MutableStateFlow<String?>(null)
 
     val state: StateFlow<SyncUiState> = combine(
-        engine.state, engine.pendingCount(), confirmingDiscard, confirmingDiscardLocal,
-    ) { sync, _, confirming, confirmingLocal ->
+        engine.state, engine.pendingCount(), confirmingDiscard, confirmingDiscardLocal, confirmingRemoveAdded,
+    ) { sync, _, confirming, confirmingLocal, confirmingRemove ->
         // The count only tells that the outbox changed; the list is read again each time
         val pending = withContext(Dispatchers.Default) { store.pending() }
         SyncUiState(
@@ -53,6 +59,7 @@ class SyncViewModel(
             online = sync !is SyncState.Waiting,
             confirmingDiscard = confirming?.takeIf { sync.isConflictOf(it) },
             confirmingDiscardLocal = confirmingLocal?.takeIf { sync.isGoneOf(it) },
+            confirmingRemoveAdded = confirmingRemove?.takeIf { sync.isDuplicateOf(it) },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SyncUiState())
 
@@ -62,12 +69,15 @@ class SyncViewModel(
             engine.state.collect { sync ->
                 if (confirmingDiscard.value?.let { sync.isConflictOf(it) } == false) confirmingDiscard.value = null
                 if (confirmingDiscardLocal.value?.let { sync.isGoneOf(it) } == false) confirmingDiscardLocal.value = null
+                if (confirmingRemoveAdded.value?.let { sync.isDuplicateOf(it) } == false) confirmingRemoveAdded.value = null
             }
         }
     }
 
     private fun SyncState.isConflictOf(visitId: String) = this is SyncState.Conflict && this.visitId == visitId
     private fun SyncState.isGoneOf(visitId: String) = this is SyncState.Failed && this.visitId == visitId && reason == FailureReason.VISIT_GONE
+    private fun SyncState.isDuplicateOf(extinguisherId: String) = this is SyncState.Failed && this.extinguisherId == extinguisherId &&
+        (reason == FailureReason.DUPLICATE_NUMBER || reason == FailureReason.DUPLICATE_SERIAL)
 
     /** "Enviar agora": a sync pass. The returned job ends when the pass does. */
     fun sendNow(): Job = viewModelScope.launch { engine.syncOnce() }
@@ -106,6 +116,29 @@ class SyncViewModel(
         // The conflict may have been settled meanwhile: then there is nothing to discard
         if (!engine.state.value.isConflictOf(visitId)) return null
         return viewModelScope.launch { engine.useServer(visitId) }
+    }
+
+    /** "Remover este extintor", first step: asks the user to confirm. Nothing is removed yet. */
+    fun askRemoveAdded(extinguisherId: String) {
+        if (engine.state.value.isDuplicateOf(extinguisherId)) confirmingRemoveAdded.value = extinguisherId
+    }
+
+    fun cancelRemoveAdded() {
+        confirmingRemoveAdded.value = null
+    }
+
+    /**
+     * The user confirmed: drops the refused extinguisher, its add and its records from the device, then sends the
+     * visit's other changes. Null when nothing was asked or the state moved on.
+     */
+    fun confirmRemoveAdded(): Job? {
+        val extinguisherId = confirmingRemoveAdded.getAndUpdate { null } ?: return null
+        val failed = engine.state.value as? SyncState.Failed
+        if (failed == null || !failed.isDuplicateOf(extinguisherId)) return null
+        return viewModelScope.launch {
+            engine.removeAddedExtinguisher(failed.visitId, extinguisherId)
+            engine.syncOnce()
+        }
     }
 
     /** "Tentar novamente" after a failure: a sync pass. */

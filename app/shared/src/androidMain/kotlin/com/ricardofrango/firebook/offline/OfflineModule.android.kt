@@ -4,11 +4,15 @@ import android.content.Context
 import android.util.Log
 import app.cash.sqldelight.db.SqlDriver
 import com.ricardofrango.firebook.auth.data.SessionStore
+import com.ricardofrango.firebook.auth.domain.AuthRepository
+import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.customers.domain.UserRef
 import com.ricardofrango.firebook.network.ApiJson
 import com.ricardofrango.firebook.offline.db.FireBookDatabase
 import com.ricardofrango.firebook.visits.data.VisitsRepositoryImpl
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.mp.KoinPlatformTools
@@ -57,7 +61,20 @@ internal fun offlineCoreModule(): Module = module {
     single { FireBookDatabase(get()) }
     single { OfflineVisitStore(get(), ApiJson) }
     // One engine for the scheduler, the worker and the screens: its state and its lock are shared
-    single { SyncEngine(get(), get(), ApiJson) }
+    single {
+        val session = get<SessionStore>()
+        val auth = get<AuthRepository>()
+        // The signed-in user, loaded from the server when the app has not loaded it yet (a background pass)
+        SyncEngine(get(), get(), ApiJson) {
+            session.user.value?.id ?: (auth.currentUser() as? CurrentUserResult.Success)?.user?.id
+        }
+    }
+    // Logout asks first when changes wait to be sent; with no offline database there are none to count
+    single<PendingOfflineChanges> {
+        if (get<OfflineStorage>() !is OfflineStorage.Ready) return@single PendingOfflineChanges { 0 }
+        val store = get<OfflineVisitStore>()
+        PendingOfflineChanges { withContext(Dispatchers.Default) { store.pending().size } }
+    }
     // Replaces the online binding of the shared data module. With no offline database, the online one as on iOS
     single<VisitsRepository> {
         val online = VisitsRepositoryImpl(get())

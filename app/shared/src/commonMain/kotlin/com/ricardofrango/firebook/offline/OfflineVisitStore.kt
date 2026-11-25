@@ -109,10 +109,18 @@ class OfflineVisitStore(
         upsert(visit)
     }
 
-    /** Saves [visit] and queues [change] in one transaction: if either fails, neither is kept. */
-    fun saveAndEnqueue(visit: VisitResponse, change: OutboxChange) {
+    /**
+     * Saves [visit] and queues [change] in one transaction: if either fails, neither is kept.
+     *
+     * [owner] is the signed-in user making the change. It becomes the visit's owner ([visitOwner]) when the visit has
+     * no other change queued; while changes are queued the owner stays the one who made them. Without [owner], the
+     * visit keeps its owner, or takes its technician.
+     */
+    fun saveAndEnqueue(visit: VisitResponse, change: OutboxChange, owner: String? = null) {
         database.transaction {
-            upsert(visit)
+            val queued = queries.outboxForVisit(visit.id).executeAsList().isNotEmpty()
+            val current = queries.selectVisit(visit.id).executeAsOneOrNull()?.opened_by
+            upsert(visit, if (queued) current ?: owner else owner ?: current)
             queries.insertOutbox(
                 visit_id = change.visitId,
                 kind = change.kind.name,
@@ -140,10 +148,11 @@ class OfflineVisitStore(
         if (conflict) queries.markOutboxConflict(error, seq) else queries.recordOutboxAttempt(error, seq)
     }
 
-    /** Drops the queued changes of [visitId]; the visit itself stays. */
-    fun dropVisitChanges(visitId: String) {
-        queries.deleteOutboxForVisit(visitId)
-    }
+    /**
+     * The user whose changes to [visitId] are queued: the sync sends them only while that user is signed in. Null when
+     * the device does not hold the visit.
+     */
+    fun visitOwner(visitId: String): String? = queries.selectVisit(visitId).executeAsOneOrNull()?.opened_by
 
     /** The queued changes of [visitId], oldest first. */
     fun pendingFor(visitId: String): List<OutboxEntry> = queries.outboxForVisit(visitId).executeAsList().map { it.toEntry() }
@@ -188,6 +197,31 @@ class OfflineVisitStore(
     }
 
     /**
+     * Drops an extinguisher added on the device to [visitId] that the server refused (its number or serial is already
+     * used): its queued add, the queued saves of its record, and the extinguisher in the local visit. The visit's other
+     * changes stay. One transaction. Returns how many queued changes were dropped.
+     */
+    fun dropAddedExtinguisher(visitId: String, extinguisherId: String): Int = database.transactionWithResult {
+        val rows = queries.outboxForVisit(visitId).executeAsList().map { it.toEntry() }.filter { entry ->
+            val change = entry.change
+            (change.kind == ChangeKind.ADD_EXTINGUISHER && change.addedExtinguisherId() == extinguisherId) ||
+                (change.kind == ChangeKind.SAVE_RECORD && change.path.substringAfterLast('/') == extinguisherId)
+        }
+        if (rows.isNotEmpty()) queries.deleteOutboxEntries(rows.map { it.seq })
+        queries.selectVisit(visitId).executeAsOneOrNull()?.let { row ->
+            val local = decodeVisit(row.payload)
+            upsert(
+                local.copy(
+                    extinguishers = local.extinguishers.filterNot { it.id == extinguisherId },
+                    blockers = local.blockers.filterNot { it.extinguisherId == extinguisherId },
+                ),
+                row.opened_by,
+            )
+        }
+        rows.size
+    }
+
+    /**
      * Moves by [delta] the `If-Match` of the queued saves of [extinguisherId] in [visitId] after [afterSeq], and the
      * local version of that extinguisher with them, so the next local save follows. One transaction.
      */
@@ -209,11 +243,13 @@ class OfflineVisitStore(
         }
     }
 
-    private fun upsert(visit: VisitResponse) {
+    /** Saves [visit] with [owner], else the owner it has, else its technician. */
+    private fun upsert(visit: VisitResponse, owner: String? = null) {
         queries.upsertVisit(
             id = visit.id,
             installation_id = visit.installation.id,
             payload = json.encodeToString(VisitResponse.serializer(), visit),
+            opened_by = owner ?: queries.selectVisit(visit.id).executeAsOneOrNull()?.opened_by ?: visit.technician.id,
         )
     }
 
@@ -238,3 +274,7 @@ class OfflineVisitStore(
         const val SYNC_LOG_KEEP = 200
     }
 }
+
+/** The client ID of the extinguisher an [ChangeKind.ADD_EXTINGUISHER] change adds, from its `extinguisherId` query. */
+internal fun OutboxChange.addedExtinguisherId(): String? =
+    if (kind == ChangeKind.ADD_EXTINGUISHER) path.substringAfter("extinguisherId=", "").substringBefore('&').ifEmpty { null } else null

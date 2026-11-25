@@ -242,6 +242,8 @@ internal fun AddExtinguisherDialog(
                     onValueChange = { v -> onChange { it.copy(serialNumber = v) } },
                     label = stringResource(Res.string.extinguisher_serial_number),
                     enabled = enabled,
+                    isError = state.error == VisitError.SERIAL_NUMBER_IN_USE,
+                    errorMessage = state.error?.takeIf { it == VisitError.SERIAL_NUMBER_IN_USE }?.let { stringResource(it.message()) },
                     modifier = m,
                 )
             },
@@ -298,7 +300,7 @@ internal fun AddExtinguisherDialog(
                 )
             },
         )
-        state.error?.takeIf { it != VisitError.MISSING_NUMBER && it != VisitError.NUMBER_IN_USE }?.let { ErrorAlert(stringResource(it.message()), icon = it.icon()) }
+        state.error?.takeIf { it != VisitError.MISSING_NUMBER && it != VisitError.NUMBER_IN_USE && it != VisitError.SERIAL_NUMBER_IN_USE }?.let { ErrorAlert(stringResource(it.message()), icon = it.icon()) }
         SheetButtons(stringResource(Res.string.visit_add_submit), working = state.working, enabled = true, onDismiss = onDismiss, onConfirm = onConfirm)
     }
 }

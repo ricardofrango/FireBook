@@ -58,7 +58,15 @@ class OfflineVisitsRepository(
     private val writes = Mutex()
 
     override suspend fun preparation(installationId: String): LoadResult<VisitPreparation> {
-        val local = io { store.packageInstallation(installationId) } ?: return online.preparation(installationId)
+        val local = io { store.packageInstallation(installationId) }
+        if (local == null) {
+            // Not in the package: the server's preparation, but a visit still open on the device is the one to continue
+            val onDevice = io { store.visitInProgress(installationId) } ?: return online.preparation(installationId)
+            return when (val remote = online.preparation(installationId)) {
+                is LoadResult.Loaded -> LoadResult.Loaded(remote.value.copy(visitInProgressId = onDevice.id))
+                else -> remote
+            }
+        }
         val inProgress = io { localVisitInProgress(installationId) }
         return LoadResult.Loaded(local.preparation.copy(visitInProgressId = inProgress?.id).toDomain())
     }
@@ -82,7 +90,10 @@ class OfflineVisitsRepository(
     ): VisitChangeResult = writes.withLock {
         io {
             val installation = store.packageInstallation(installationId)
-                ?: return@io null
+            if (installation == null) {
+                // Not in the package: online, unless the device still holds a visit of it that the server may not have
+                return@io if (store.visitInProgress(installationId) != null) VisitChangeResult.Failed(VisitError.VISIT_IN_PROGRESS) else null
+            }
             if (localVisitInProgress(installationId) != null) return@io VisitChangeResult.Failed(VisitError.VISIT_IN_PROGRESS)
             val workshop = (installation.preparation.workshops + store.workshops()).firstOrNull { it.id == workshopId }
                 ?: return@io VisitChangeResult.Failed(VisitError.UNEXPECTED)
@@ -116,6 +127,7 @@ class OfflineVisitsRepository(
             store.saveAndEnqueue(
                 visit,
                 OutboxChange(ChangeKind.OPEN, visit.id, "POST", "installations/$installationId/visits", encode(OpenVisitRequest.serializer(), request), ifMatch = null),
+                owner = technician.id,
             )
             VisitChangeResult.Changed(visit.toDomain())
         }
@@ -125,6 +137,7 @@ class OfflineVisitsRepository(
         io {
             val visit = localVisit(visitId) ?: return@io null
             if (visit.status != VisitStatus.IN_PROGRESS) return@io VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS)
+            if (heldForAnother(visitId)) return@io VisitChangeResult.Failed(VisitError.OTHER_TECHNICIAN)
             val before = visit.extinguishers.firstOrNull { it.id == extinguisherId } ?: return@io VisitChangeResult.Failed(VisitError.NOT_FOUND)
             // As the server stores it: what only differs in that is the same record, and the server keeps its version
             val dto = record.toDto().normalised()
@@ -143,6 +156,7 @@ class OfflineVisitsRepository(
                     ChangeKind.SAVE_RECORD, visitId, "PUT", "visits/$visitId/extinguishers/$extinguisherId",
                     encode(VisitRecordDto.serializer(), dto), ifMatch = before.version,
                 ),
+                owner = currentUser()?.id,
             )
             VisitChangeResult.Changed(changed.toDomain())
         }
@@ -152,6 +166,8 @@ class OfflineVisitsRepository(
         io {
             val visit = localVisit(visitId) ?: return@io null
             if (visit.status != VisitStatus.IN_PROGRESS) return@io AddToVisitResult.Failed(VisitError.NOT_IN_PROGRESS)
+            if (heldForAnother(visitId)) return@io AddToVisitResult.Failed(VisitError.OTHER_TECHNICIAN)
+            duplicateOf(visit, extinguisher)?.let { return@io AddToVisitResult.Failed(it) }
             val id = newId()
             val capacityUnit = extinguisher.capacity?.let { extinguisher.capacityUnit }
             val planned = setOf(VisitOperation.ANNUAL_MAINTENANCE)
@@ -174,6 +190,7 @@ class OfflineVisitsRepository(
                     ChangeKind.ADD_EXTINGUISHER, visitId, "POST", "visits/$visitId/extinguishers?extinguisherId=$id",
                     encode(ExtinguisherRequest.serializer(), request), ifMatch = null,
                 ),
+                owner = currentUser()?.id,
             )
             AddToVisitResult.Added(changed.toDomain())
         }
@@ -194,6 +211,7 @@ class OfflineVisitsRepository(
             if (visit.status != VisitStatus.IN_PROGRESS) {
                 return@io if (visit.signatures == cleaned) VisitChangeResult.Changed(visit.toDomain()) else VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS)
             }
+            if (heldForAnother(visitId)) return@io VisitChangeResult.Failed(VisitError.OTHER_TECHNICIAN)
             if (visit.blockers.isNotEmpty()) return@io VisitChangeResult.Failed(VisitError.INCOMPLETE)
             if (cleaned.technician.isEmpty() || cleaned.customer.isEmpty() || cleaned.customerName.isEmpty()) {
                 return@io VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE)
@@ -202,6 +220,7 @@ class OfflineVisitsRepository(
             store.saveAndEnqueue(
                 changed,
                 OutboxChange(ChangeKind.SUBMIT, visitId, "POST", "visits/$visitId/submit", encode(SubmitVisitRequest.serializer(), SubmitVisitRequest(cleaned)), ifMatch = null),
+                owner = currentUser()?.id,
             )
             VisitChangeResult.Changed(changed.toDomain())
         }
@@ -228,6 +247,33 @@ class OfflineVisitsRepository(
         return visit.status == VisitStatus.IN_PROGRESS ||
             (visit.status == VisitStatus.SUBMITTED && store.pending().any { it.change.visitId == visitId })
     }
+
+    /**
+     * True when [visitId] has changes queued by another user than the one signed in: those are sent only under that
+     * user, so a change made now would be sent in their name. Unknown signed-in user: not refused.
+     */
+    private fun heldForAnother(visitId: String): Boolean {
+        val user = currentUser()?.id ?: return false
+        val owner = store.visitOwner(visitId) ?: return false
+        return owner != user && store.pendingFor(visitId).isNotEmpty()
+    }
+
+    /**
+     * As the server checks it: another extinguisher of the installation (in the package, or already in the visit) with
+     * the same number, or the same serial number, ignoring case and surrounding spaces.
+     */
+    private fun duplicateOf(visit: VisitResponse, extinguisher: NewVisitExtinguisher): VisitError? {
+        val known = store.packageInstallation(visit.installation.id)?.extinguishers.orEmpty() + visit.extinguishers
+        val number = extinguisher.number.key()
+        val serial = extinguisher.serialNumber?.key()?.ifEmpty { null }
+        return when {
+            number.isNotEmpty() && known.any { it.number.key() == number } -> VisitError.NUMBER_IN_USE
+            serial != null && known.any { it.serialNumber?.key() == serial } -> VisitError.SERIAL_NUMBER_IN_USE
+            else -> null
+        }
+    }
+
+    private fun String.key(): String = trim().lowercase()
 
     /** The visit as the device knows it: worked on here, or in progress when the package was downloaded. */
     private fun localVisit(id: String): VisitResponse? =

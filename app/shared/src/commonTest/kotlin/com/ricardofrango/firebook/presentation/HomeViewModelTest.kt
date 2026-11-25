@@ -92,7 +92,7 @@ class HomeViewModelTest : ViewModelTest() {
     fun accountMenu_showsTheUser_andLogsOut() = runTest(dispatcher) {
         repository.isSignedIn.value = true
         repository.signedInUser.value = testUser
-        val account = AccountViewModel(ObserveSignedInUserUseCase(repository), LogoutUseCase(repository))
+        val account = AccountViewModel(ObserveSignedInUserUseCase(repository), LogoutUseCase(repository)) { 0 }
         assertEquals(testUser, account.user.value)
 
         account.logout()
@@ -100,5 +100,32 @@ class HomeViewModelTest : ViewModelTest() {
 
         assertEquals(1, repository.logoutCalls)
         assertEquals(false, repository.isSignedIn.value)
+        assertEquals(null, account.confirmingLogout.value)
+    }
+
+    @Test
+    fun logout_withChangesWaitingOnTheDevice_asksFirst_andKeepsThem() = runTest(dispatcher) {
+        repository.isSignedIn.value = true
+        repository.signedInUser.value = testUser
+        val account = AccountViewModel(ObserveSignedInUserUseCase(repository), LogoutUseCase(repository)) { 3 }
+
+        account.logout()
+        testScheduler.advanceUntilIdle()
+
+        // Not logged out yet: the confirmation says how many changes stay on the device
+        assertEquals(3, account.confirmingLogout.value)
+        assertEquals(0, repository.logoutCalls)
+
+        account.cancelLogout()
+        assertEquals(null, account.confirmingLogout.value)
+        assertEquals(0, repository.logoutCalls)
+
+        account.logout()
+        testScheduler.advanceUntilIdle()
+        account.confirmLogout()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, repository.logoutCalls)
+        assertEquals(null, account.confirmingLogout.value)
     }
 }

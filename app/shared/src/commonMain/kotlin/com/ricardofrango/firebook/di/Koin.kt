@@ -43,6 +43,7 @@ import com.ricardofrango.firebook.planning.domain.GetDueExtinguishersUseCase
 import com.ricardofrango.firebook.planning.domain.GetPlanningSummaryUseCase
 import com.ricardofrango.firebook.planning.domain.GetPlanningUseCase
 import com.ricardofrango.firebook.planning.domain.PlanningRepository
+import com.ricardofrango.firebook.offline.PendingOfflineChanges
 import com.ricardofrango.firebook.presentation.account.AccountViewModel
 import com.ricardofrango.firebook.presentation.dueextinguishers.DueExtinguishersViewModel
 import com.ricardofrango.firebook.presentation.planning.PlanningViewModel
@@ -94,6 +95,8 @@ private val dataModule = module {
     single<ExtinguishersRepository> { ExtinguishersRepositoryImpl(get()) }
     single<PlanningRepository> { PlanningRepositoryImpl(get()) }
     single<VisitsRepository> { VisitsRepositoryImpl(get()) }
+    // Replaced on Android by the offline module, which counts the outbox
+    single { PendingOfflineChanges { 0 } }
 }
 
 private val useCaseModule = module {
@@ -141,7 +144,7 @@ private val viewModelModule = module {
     viewModel { AppViewModel(get(), get()) }
     viewModel { LoginViewModel(get()) }
     viewModel { HomeViewModel(get(), get()) }
-    viewModel { AccountViewModel(get(), get()) }
+    viewModel { AccountViewModel(get(), get(), get()) }
     viewModel { params -> PlanningViewModel(params.get(), get(), get()) }
     // The signed-in user, or null before it is loaded
     viewModel { params -> DueExtinguishersViewModel(params.getOrNull(), get()) }

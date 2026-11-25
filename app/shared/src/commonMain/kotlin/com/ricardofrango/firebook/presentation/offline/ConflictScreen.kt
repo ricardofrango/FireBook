@@ -11,28 +11,38 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.ricardofrango.firebook.offline.SyncState
+import com.ricardofrango.firebook.offline.ConflictKind
 import com.ricardofrango.firebook.offline.FailureReason
+import com.ricardofrango.firebook.offline.SyncState
 import com.ricardofrango.firebook.presentation.components.ConfirmDialog
 import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.presentation.components.SecondaryButton
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.loading
+import firebook.app.shared.generated.resources.sync_conflict_in_other_installation
 import firebook.app.shared.generated.resources.sync_conflict_message
+import firebook.app.shared.generated.resources.sync_conflict_not_in_progress
+import firebook.app.shared.generated.resources.sync_conflict_visit_in_progress
 import firebook.app.shared.generated.resources.sync_discard_cancel
 import firebook.app.shared.generated.resources.sync_discard_confirm
 import firebook.app.shared.generated.resources.sync_discard_local_confirm
 import firebook.app.shared.generated.resources.sync_discard_local_message
 import firebook.app.shared.generated.resources.sync_discard_message
+import firebook.app.shared.generated.resources.sync_duplicate_number
+import firebook.app.shared.generated.resources.sync_duplicate_serial
 import firebook.app.shared.generated.resources.sync_failed
+import firebook.app.shared.generated.resources.sync_remove_added
+import firebook.app.shared.generated.resources.sync_remove_added_message
 import firebook.app.shared.generated.resources.sync_keep_mine
 import firebook.app.shared.generated.resources.sync_retry
 import firebook.app.shared.generated.resources.sync_use_server
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * What the sync needs from the user: a conflict (keep mine, or see the server's version after a confirmation) or a
- * failure (try again). Shows nothing for any other state.
+ * failure (try again; for an extinguisher added on the device and refused as a duplicate, remove it after a
+ * confirmation). Shows nothing for any other state.
  */
 @Composable
 fun ConflictScreen(viewModel: SyncViewModel, state: SyncUiState, modifier: Modifier = Modifier) {
@@ -46,6 +56,9 @@ fun ConflictScreen(viewModel: SyncViewModel, state: SyncUiState, modifier: Modif
         onDiscardLocal = viewModel::askDiscardLocal,
         onConfirmDiscardLocal = { viewModel.confirmDiscardLocal() },
         onCancelDiscardLocal = viewModel::cancelDiscardLocal,
+        onRemoveAdded = viewModel::askRemoveAdded,
+        onConfirmRemoveAdded = { viewModel.confirmRemoveAdded() },
+        onCancelRemoveAdded = viewModel::cancelRemoveAdded,
         modifier = modifier,
     )
 }
@@ -61,12 +74,15 @@ fun ConflictContent(
     onDiscardLocal: (visitId: String) -> Unit,
     onConfirmDiscardLocal: () -> Unit,
     onCancelDiscardLocal: () -> Unit,
+    onRemoveAdded: (extinguisherId: String) -> Unit,
+    onConfirmRemoveAdded: () -> Unit,
+    onCancelRemoveAdded: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sync = state.sync
     when (sync) {
         is SyncState.Conflict -> Card(modifier) {
-            Text(stringResource(Res.string.sync_conflict_message), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(sync.kind.message()), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             PrimaryButton(
                 stringResource(Res.string.sync_keep_mine),
                 onClick = { onKeepMine(sync.visitId) },
@@ -78,34 +94,65 @@ fun ConflictContent(
         }
         is SyncState.Failed -> Card(modifier) {
             Text(stringResource(Res.string.sync_failed), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(sync.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val duplicate = when (sync.reason) {
+                FailureReason.DUPLICATE_NUMBER -> Res.string.sync_duplicate_number
+                FailureReason.DUPLICATE_SERIAL -> Res.string.sync_duplicate_serial
+                else -> null
+            }
+            Text(
+                duplicate?.let { stringResource(it) } ?: sync.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             SecondaryButton(stringResource(Res.string.sync_retry), onClick = onRetry, modifier = Modifier.fillMaxWidth())
             // Only for a visit the server no longer has: retrying cannot help, and the user may drop it
             if (sync.reason == FailureReason.VISIT_GONE) {
                 SecondaryButton(stringResource(Res.string.sync_discard_local_confirm), onClick = { onDiscardLocal(sync.visitId) }, modifier = Modifier.fillMaxWidth())
             }
+            // A duplicate is refused on every retry: the user may remove only that extinguisher and its records
+            val added = sync.extinguisherId
+            if (duplicate != null && added != null) {
+                SecondaryButton(stringResource(Res.string.sync_remove_added), onClick = { onRemoveAdded(added) }, modifier = Modifier.fillMaxWidth())
+            }
         }
         else -> Unit
     }
     // Taking the server's side drops this device's changes for the visit: only after the user confirms
-    if (state.confirmingDiscard != null) {
+    state.confirmingDiscard?.let { visitId ->
         ConfirmDialog(
-            message = stringResource(Res.string.sync_discard_message),
+            message = stringResource(Res.string.sync_discard_message, state.pendingCountFor(visitId)),
             confirmText = stringResource(Res.string.sync_discard_confirm),
             dismissText = stringResource(Res.string.sync_discard_cancel),
             onConfirm = onConfirmDiscard,
             onDismiss = onCancelDiscard,
         )
     }
-    if (state.confirmingDiscardLocal != null) {
+    state.confirmingDiscardLocal?.let { visitId ->
         ConfirmDialog(
-            message = stringResource(Res.string.sync_discard_local_message),
+            message = stringResource(Res.string.sync_discard_local_message, state.pendingCountFor(visitId)),
             confirmText = stringResource(Res.string.sync_discard_local_confirm),
             dismissText = stringResource(Res.string.sync_discard_cancel),
             onConfirm = onConfirmDiscardLocal,
             onDismiss = onCancelDiscardLocal,
         )
     }
+    if (state.confirmingRemoveAdded != null) {
+        ConfirmDialog(
+            message = stringResource(Res.string.sync_remove_added_message),
+            confirmText = stringResource(Res.string.sync_remove_added),
+            dismissText = stringResource(Res.string.sync_discard_cancel),
+            onConfirm = onConfirmRemoveAdded,
+            onDismiss = onCancelRemoveAdded,
+        )
+    }
+}
+
+/** One message per kind of conflict: only a change made elsewhere says so. */
+private fun ConflictKind.message(): StringResource = when (this) {
+    ConflictKind.VISIT_CHANGED -> Res.string.sync_conflict_message
+    ConflictKind.VISIT_NOT_IN_PROGRESS -> Res.string.sync_conflict_not_in_progress
+    ConflictKind.VISIT_IN_PROGRESS -> Res.string.sync_conflict_visit_in_progress
+    ConflictKind.IN_OTHER_INSTALLATION -> Res.string.sync_conflict_in_other_installation
 }
 
 @Composable

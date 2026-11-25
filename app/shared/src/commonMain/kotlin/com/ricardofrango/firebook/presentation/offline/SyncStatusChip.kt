@@ -23,6 +23,7 @@ import com.ricardofrango.firebook.offline.SyncState
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.sync_all_sent
+import firebook.app.shared.generated.resources.sync_held_for_technician
 import firebook.app.shared.generated.resources.sync_offline_pending
 import firebook.app.shared.generated.resources.sync_pending
 import firebook.app.shared.generated.resources.sync_sending
@@ -38,7 +39,7 @@ fun SyncStatusChip(viewModel: SyncViewModel, onClick: () -> Unit, modifier: Modi
 @Composable
 fun SyncStatusChipContent(state: SyncUiState, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val attention = state.sync is SyncState.Conflict || state.sync is SyncState.Failed || !state.online
+    val attention = state.sync is SyncState.Conflict || state.sync is SyncState.Failed || state.sync is SyncState.HeldForTechnician || !state.online
     val container = if (attention) colors.errorContainer else colors.surfaceVariant
     val content = if (attention) colors.onErrorContainer else colors.onSurfaceVariant
     // The touch target is 48dp tall; the pill inside it is smaller
@@ -66,6 +67,7 @@ internal fun syncHeadline(state: SyncUiState): String {
     return when {
         sync is SyncState.Sending -> stringResource(Res.string.sync_sending, sync.done + 1, sync.total)
         !state.online -> stringResource(Res.string.sync_offline_pending, state.pending.size)
+        sync is SyncState.HeldForTechnician -> stringResource(Res.string.sync_held_for_technician, sync.pending)
         state.pending.isNotEmpty() -> stringResource(Res.string.sync_pending)
         else -> stringResource(Res.string.sync_all_sent)
     }

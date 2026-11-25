@@ -33,6 +33,7 @@ import org.koin.dsl.module
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 
@@ -121,5 +122,31 @@ class OfflineModuleTest {
         koin.get<VisitConcludeViewModel> { parametersOf("visit-1") }
         koin.get<VisitReviewViewModel> { parametersOf("visit-1") }
         koin.get<VisitValidationViewModel>()
+    }
+
+    @Test
+    fun logout_countsTheOutbox_andTheAccountMenuResolves() = kotlinx.coroutines.test.runTest {
+        val store = koin.get<OfflineVisitStore>()
+        assertEquals(0, koin.get<PendingOfflineChanges>().count())
+        store.saveAndEnqueue(
+            com.ricardofrango.firebook.visits.api.VisitResponse(
+                id = "v1",
+                installation = com.ricardofrango.firebook.visits.api.VisitInstallationDto("i1", "Inst", "c1", "Cliente", "100"),
+                status = com.ricardofrango.firebook.visits.VisitStatus.IN_PROGRESS,
+                workshop = com.ricardofrango.firebook.visits.api.WorkshopDto("w1", com.ricardofrango.firebook.visits.WorkshopKind.FIXED, "Oficina"),
+                technician = com.ricardofrango.firebook.customers.api.UserRefDto("u1", "Tecnico"),
+                openedAt = "2026-11-25T10:00:00Z",
+                visitDate = "2026-11-25",
+                extinguishers = emptyList(),
+                blockers = emptyList(),
+                rejectionReasons = emptyList(),
+            ),
+            OutboxChange(ChangeKind.OPEN, "v1", "POST", "installations/i1/visits", "{}", null),
+        )
+        assertEquals(1, koin.get<PendingOfflineChanges>().count())
+        koin.get<com.ricardofrango.firebook.presentation.account.AccountViewModel>()
+
+        start(OfflineStorage.Unavailable(IllegalStateException("cannot open")))
+        assertEquals(0, koin.get<PendingOfflineChanges>().count())
     }
 }
