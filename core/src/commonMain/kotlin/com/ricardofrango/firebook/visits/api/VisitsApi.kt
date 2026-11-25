@@ -247,3 +247,28 @@ data class ExtinguisherElsewhereResponse(
     val customerName: String,
     val city: String? = null,
 )
+
+/**
+ * An installation of the offline package: its preparation, the active extinguishers (each [VisitExtinguisherStatus.PLANNED],
+ * with an empty record and the values of the last validated visit as [VisitExtinguisherDto.previous]), and the visit
+ * already in progress, if any.
+ */
+@Serializable
+data class OfflineInstallationDto(
+    val preparation: VisitPreparationResponse,
+    val extinguishers: List<VisitExtinguisherDto>,
+    val visitInProgress: VisitResponse? = null,
+)
+
+/**
+ * `GET /technician/offline-package`: everything a technician needs to carry out this month's visits with no connection:
+ * their usual installations whose next maintenance is due or overdue, with the workshops and the rejection reasons.
+ */
+@Serializable
+data class OfflinePackageResponse(
+    /** When the server built the package (ISO instant). */
+    val downloadedAt: String,
+    val installations: List<OfflineInstallationDto>,
+    val workshops: List<WorkshopDto>,
+    val rejectionReasons: List<RejectionReasonDto>,
+)
