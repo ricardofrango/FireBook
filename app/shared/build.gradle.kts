@@ -7,6 +7,15 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.sqldelight)
+}
+
+sqldelight {
+    databases {
+        create("FireBookDatabase") {
+            packageName.set("com.ricardofrango.firebook.offline.db")
+        }
+    }
 }
 
 kotlin {
@@ -61,6 +70,14 @@ kotlin {
             // The photo picker and camera (photos/PhotoPicker.android.kt)
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.core.ktx)
+            // The encrypted offline database (offline/EncryptedDatabase.android.kt)
+            implementation(libs.sqldelight.androidDriver)
+            implementation(libs.sqlcipher.android)
+            implementation(libs.androidx.sqlite)
+            implementation(libs.androidx.work.runtimeKtx)
+        }
+        getByName("androidHostTest").dependencies {
+            implementation(libs.sqldelight.sqliteDriver)
         }
         commonMain.dependencies {
             api(project(":core"))
