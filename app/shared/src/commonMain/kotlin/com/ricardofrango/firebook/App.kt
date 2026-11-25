@@ -100,6 +100,7 @@ import com.ricardofrango.firebook.navigation.BindBrowserNavigation
 import androidx.navigation.NavController
 import org.jetbrains.compose.resources.stringResource
 import com.ricardofrango.firebook.presentation.offline.LocalOpenSync
+import com.ricardofrango.firebook.presentation.offline.OfflineNoticeSlot
 import com.ricardofrango.firebook.presentation.offline.OfflineSyncScreenSlot
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -230,6 +231,8 @@ fun App() {
             val viewModel = koinViewModel<AppViewModel>()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val environment = koinInject<AppConfig>().environment
+            // Once for the whole app, so it is seen whatever screen is showing
+            OfflineNoticeSlot()
 
             // Screens handle the bottom insets themselves (keyboard, navigation bar)
             Column(

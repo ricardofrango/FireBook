@@ -421,48 +421,7 @@ actual class PlatformCamera {
 
 ## Repository Pattern (Network + Database)
 
-### Online-First with Offline Fallback
-
-```kotlin
-class MaintenanceRepositoryImpl(
-    private val remoteDataSource: MaintenanceRemoteDataSource,
-    private val localDataSource: MaintenanceLocalDataSource
-) : MaintenanceRepository {
-    
-    override suspend fun create(command: CreateVisitCommand): MaintenanceVisit {
-        return try {
-            // Try online first
-            val dto = remoteDataSource.create(command)
-            val entity = mapper.fromDtoToDomain(dto)
-            
-            // Cache locally
-            localDataSource.save(entity)
-            
-            entity
-        } catch (e: NetworkException) {
-            // Offline: save locally with sync pending flag
-            val entity = command.toDomain().copy(
-                syncPending = true,
-                syncId = UUID.randomUUID()
-            )
-            localDataSource.save(entity)
-            entity
-        }
-    }
-    
-    override suspend fun list(filters: MaintenanceFilters): List<MaintenanceVisit> {
-        return try {
-            // Online: fetch from server
-            remoteDataSource.list(filters)
-                .map { mapper.fromDtoToDomain(it) }
-                .also { localDataSource.save(it) }
-        } catch (e: NetworkException) {
-            // Offline: use cached data
-            localDataSource.list(filters)
-        }
-    }
-}
-```
+Repositories call the server through the shared Ktor client and map its answers to domain results. The one exception is `VisitsRepository` on Android, which is offline-first (see Offline & Sync Architecture).
 
 ## Use Case Design (Single Responsibility)
 
@@ -672,7 +631,9 @@ MVP-011. A technician carries out and submits a whole maintenance visit on Andro
 
 **Local database.** SQLDelight (`FireBookDatabase`, `commonMain/sqldelight/.../Offline.sq`), encrypted with SQLCipher. Its key is 32 random bytes kept in app-private preferences, wrapped by an AES-GCM key of the Android Keystore (`DatabaseKey`); it is never stored in plain text. Tables: `package_meta` and `package_installation` (the downloaded package, as JSON of the API types), `local_visit` (visits opened or changed on the device, as `VisitResponse` JSON), `outbox` (the changes waiting to be sent, in `seq` order: method, path, body, `If-Match`, attempts, last error, conflict flag) and `sync_log` (the last 200 outcomes, for diagnosis).
 
-**Lost key.** The database is opened when the app starts (`openOfflineDatabase`, called through `startOfflineSync()` in `FireBookApplication.onCreate`). If the key can no longer be unwrapped (Keystore key gone or invalidated, stored value damaged) or the file does not decrypt with it (`SQLiteNotADatabaseException`), the app records a notice, deletes the database file and the key, and opens a new empty database. Any other error is not treated as a lost key and deletes nothing. The notice is kept in separate preferences until the technician closes it: a dialog ("Dados do dispositivo apagados") says that the changes not yet sent were lost. It is shown from the sync chip of the home and visit screens.
+**Lost key.** The database is opened when the app starts (`openOfflineDatabase`, through `startOfflineSync()` in `FireBookApplication.onCreate`). The key is lost only when the Keystore no longer has the wrapping key (`getKey` returns null; `isKeyLost`): then, if a database existed, the app records a notice, deletes the database file and the key, and opens a new empty database. The notice is kept in separate preferences until the technician closes it: a dialog at the root of the app ("Dados do dispositivo apagados") says that the changes not yet sent were lost. Reading the key is tried 3 times (100 ms, 200 ms apart), since Keystore errors can pass; any Keystore error, including `UnrecoverableKeyException`, and a database that does not decrypt, are never treated as a lost key and delete nothing.
+
+**Database that cannot be opened.** Any other open error is caught at start (`openOfflineStorage` → `OfflineStorage.Unavailable`): the app starts, the database and its key are kept, `VisitsRepository` is the online one (as on iOS), the sync is not started (the WorkManager job retries), and the home card, the sync chip of the home and visit screens, and the sync screen say "Trabalho sem ligação indisponível". The next start tries again.
 
 **Download ("Preparar para sair").** `GET /technician/offline-package` returns the technician's own installations (usual technician) whose next maintenance is due this month or overdue, with their extinguishers and previous values, any visit in progress, the workshops and the rejection reasons. It replaces the earlier package in one transaction; visits on the device stay. The card on the home screen shows the last download and warns after 7 days.
 
@@ -688,7 +649,7 @@ Outcomes: a success removes the row and stores the server's visit; no response s
 
 **When it runs.** `SyncScheduler` (Android) runs a pass when a network becomes available (also right after start when already online) and keeps a 15-minute WorkManager job (`SyncWorker`, needs a connection) while changes are pending. "Enviar agora" on the sync screen runs a pass at once.
 
-**Wiring.** `initKoin(config, tokenStorage, extraModules)`: the Android app passes `offlineModule(context)` (driver, `FireBookDatabase`, `OfflineVisitStore`, `SyncEngine`, `SyncScheduler`, the notice, the offline `VisitsRepository`, and the view models of the card and the sync screens), which replaces the shared online `VisitsRepository`. iOS and the web pass nothing. `OfflineModuleTest` checks that the offline screens and the visit screens resolve their view models in that graph.
+**Wiring.** `initKoin(config, tokenStorage, extraModules)`: the Android app passes `offlineModule(context)` (driver, `FireBookDatabase`, `OfflineVisitStore`, `SyncEngine`, `SyncScheduler`, the notice, the offline `VisitsRepository`, and the view models of the card and the sync screens), which replaces the shared online `VisitsRepository`. iOS and the web pass nothing. `OfflineModuleTest` checks that the offline screens and the visit screens resolve their view models in that graph, with and without an offline database.
 
 ## Performance Requirements
 

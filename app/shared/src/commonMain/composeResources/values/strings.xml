@@ -874,4 +874,7 @@
     <string name="offline_reset_title">Dados do dispositivo apagados</string>
     <string name="offline_reset_message">Não foi possível abrir os dados guardados neste dispositivo, por isso foram apagados. As alterações que ainda não tinham sido enviadas perderam-se. Confirme com o escritório as manutenções feitas sem ligação e prepare de novo os dados antes de sair.</string>
     <string name="offline_reset_ok">Compreendi</string>
+    <!-- Offline data cannot be opened on this run (kept, not deleted): copy not on the canvas, for the design team to confirm -->
+    <string name="offline_unavailable_chip">Trabalho sem ligação indisponível</string>
+    <string name="offline_unavailable_message">Não foi possível abrir os dados guardados neste dispositivo. Pode continuar a trabalhar com ligação. As alterações já guardadas no dispositivo não foram apagadas e serão enviadas quando os dados voltarem a abrir. Reinicie a aplicação e, se o problema continuar, contacte o escritório.</string>
 </resources>

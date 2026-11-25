@@ -3,17 +3,27 @@ package com.ricardofrango.firebook.offline
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.ricardofrango.firebook.offline.db.FireBookDatabase
+import java.io.IOException
+import java.security.KeyStoreException
+import java.security.ProviderException
+import java.security.UnrecoverableKeyException
+import javax.crypto.AEADBadTagException
+import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * The open path of the offline database when its key is lost (R29): the database and key are deleted, a new database
- * opens, and the technician is told once. The Keystore and SQLCipher are replaced by fakes: [FakeKey] stands for the
- * wrapped key, and [FakeDatabaseFile] for the encrypted file, which opens only with the key it was created with.
+ * Opening the offline database (R29, Task 10 fix C1/I1): only a Keystore that no longer has the wrapping key deletes
+ * the database, and the technician is told once; every other failure keeps the database and its key, and leaves the
+ * offline parts unavailable instead of stopping the app. The Keystore and SQLCipher are replaced by fakes: [FakeKey]
+ * stands for the wrapped key, and [FakeDatabaseFile] for the encrypted file, which opens only with the key it was
+ * created with.
  */
 class OfflineDatabaseOpenerTest {
 
@@ -26,19 +36,21 @@ class OfflineDatabaseOpenerTest {
 
     private class FakeKey : DatabaseKeySource {
         var stored: ByteArray? = null
-        var lost = false
+        var aliasGone = false
+        var failure: Exception? = null
         var created = 0
         var deleted = 0
 
         override fun get(): ByteArray {
-            if (lost) throw DatabaseKeyLostException("The Keystore key is gone")
+            failure?.let { throw it }
+            if (aliasGone) throw DatabaseKeyLostException("The Keystore key is gone")
             return stored ?: byteArrayOf((++created).toByte()).also { stored = it }
         }
 
         override fun delete() {
             deleted++
             stored = null
-            lost = false
+            aliasGone = false
         }
     }
 
@@ -46,13 +58,14 @@ class OfflineDatabaseOpenerTest {
     private class FakeDatabaseFile {
         var createdWith: ByteArray? = null
         var deleted = 0
-        var failure: Exception? = null
+
+        fun exists() = createdWith != null
 
         fun open(key: ByteArray): SqlDriver {
-            failure?.let { throw it }
             val existing = createdWith
             if (existing != null && !existing.contentEquals(key)) {
-                throw DatabaseKeyLostException("The offline database does not decrypt with its key")
+                // What SQLCipher reports for a wrong key: an ordinary open error, not a lost key
+                throw IllegalStateException("file is not a database")
             }
             createdWith = key
             return JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { FireBookDatabase.Schema.create(it) }
@@ -69,7 +82,34 @@ class OfflineDatabaseOpenerTest {
     private val flag = MemoryFlag()
     private val notice = DatabaseResetNotice(flag)
 
-    private fun open(): SqlDriver = openOfflineDatabase(key, file::open, file::delete, notice)
+    private fun open(): SqlDriver = openOfflineDatabase(key, file::open, file::exists, file::delete, notice)
+
+    // isKeyLost
+
+    @Test
+    fun isKeyLost_whenTheAliasIsAbsent() {
+        assertTrue(isKeyLost(Result.success(null)))
+    }
+
+    @Test
+    fun isKeyLost_notWhenTheKeyIsThere() {
+        assertFalse(isKeyLost(Result.success(SecretKeySpec(ByteArray(32), "AES"))))
+    }
+
+    @Test
+    fun isKeyLost_notForAnUnrecoverableKeyWrappingAKeystoreError() {
+        // How Android 12+ reports a busy or restarting Keystore
+        val transient = UnrecoverableKeyException("Failed to load information about key").apply { initCause(KeyStoreException("SYSTEM_ERROR")) }
+        assertFalse(isKeyLost(Result.failure(transient)))
+    }
+
+    @Test
+    fun isKeyLost_notForAnyOtherError() {
+        listOf(UnrecoverableKeyException("x"), KeyStoreException("x"), ProviderException("x"), AEADBadTagException("x"), IOException("x"), IllegalStateException("x"))
+            .forEach { assertFalse(isKeyLost(Result.failure(it)), it.toString()) }
+    }
+
+    // openOfflineDatabase
 
     @Test
     fun open_withItsKey_deletesNothingAndTellsNothing() {
@@ -83,9 +123,9 @@ class OfflineDatabaseOpenerTest {
     }
 
     @Test
-    fun keyThatCannotBeRead_deletesDatabaseAndKey_opensANewOne_andTells() {
+    fun aliasGone_deletesDatabaseAndKey_opensANewOne_andTells() {
         open()
-        key.lost = true
+        key.aliasGone = true
 
         val driver = open()
 
@@ -99,23 +139,20 @@ class OfflineDatabaseOpenerTest {
     }
 
     @Test
-    fun databaseThatDoesNotDecrypt_deletesDatabaseAndKey_opensANewOne_andTells() {
-        open()
-        // A key that unwraps but is not the one the file was created with (e.g. the key alone was reset)
-        key.stored = byteArrayOf(99)
+    fun aliasGone_withNoDatabase_resetsTheKey_withNoNotice() {
+        key.aliasGone = true
 
         open()
 
-        assertEquals(1, file.deleted)
         assertEquals(1, key.deleted)
-        assertContentEquals(key.stored, file.createdWith)
-        assertTrue(notice.pending.value)
+        assertFalse(notice.pending.value, "nothing was lost")
     }
 
     @Test
-    fun otherFailures_deleteNothing_andAreThrown() {
+    fun databaseThatDoesNotDecrypt_withAPresentKey_deletesNothing_andIsThrown() {
         open()
-        file.failure = IllegalStateException("disk full")
+        // A key that unwraps but is not the one the file was created with
+        key.stored = byteArrayOf(99)
 
         assertFailsWith<IllegalStateException> { open() }
 
@@ -125,20 +162,48 @@ class OfflineDatabaseOpenerTest {
     }
 
     @Test
+    fun keystoreErrors_deleteNothing_andAreThrown() {
+        open()
+        key.failure = UnrecoverableKeyException("Failed to load information about key").apply { initCause(KeyStoreException("BACKEND_BUSY")) }
+
+        assertFailsWith<UnrecoverableKeyException> { open() }
+
+        assertEquals(0, file.deleted)
+        assertEquals(0, key.deleted)
+        assertFalse(notice.pending.value)
+    }
+
+    @Test
     fun notice_isRecordedBeforeTheDatabaseIsDeleted() {
         open()
-        key.lost = true
+        key.aliasGone = true
         var pendingWhenDeleting: Boolean? = null
 
-        openOfflineDatabase(key, file::open, { pendingWhenDeleting = flag.value; file.delete() }, notice)
+        openOfflineDatabase(key, file::open, file::exists, { pendingWhenDeleting = flag.value; file.delete() }, notice)
 
         assertEquals(true, pendingWhenDeleting)
+    }
+
+    // The notice
+
+    @Test
+    fun notice_appearsAfterALostKey_andItsButtonClearsIt() {
+        open()
+        key.aliasGone = true
+        open()
+        assertTrue(notice.pending.value, "the root slot shows the dialog while pending")
+
+        // What the dialog's "Compreendi" calls (OfflineNoticeSlot passes notice::dismiss)
+        notice.dismiss()
+
+        assertFalse(notice.pending.value)
+        assertFalse(flag.value)
     }
 
     @Test
     fun notice_staysUntilDismissed_acrossRestarts() {
         open()
-        key.lost = true
+        key.aliasGone = true
         open()
 
         // The next start reads the stored flag
@@ -149,5 +214,61 @@ class OfflineDatabaseOpenerTest {
 
         assertFalse(afterRestart.pending.value)
         assertFalse(DatabaseResetNotice(flag).pending.value, "shown once: gone after it was dismissed")
+    }
+
+    // openOfflineStorage (start-up never stops on an open error)
+
+    @Test
+    fun storage_isReady_whenTheDatabaseOpens() {
+        val storage = openOfflineStorage(open = { open() }, onError = { throw AssertionError("no error expected") })
+
+        assertIs<OfflineStorage.Ready>(storage)
+    }
+
+    @Test
+    fun storage_isUnavailable_onAnOpenError_andKeepsTheDatabase() {
+        open()
+        key.failure = ProviderException("Keystore unavailable")
+        val logged = mutableListOf<Throwable>()
+
+        val storage = openOfflineStorage(open = { open() }, onError = { logged += it })
+
+        assertIs<OfflineStorage.Unavailable>(storage)
+        val failure: Throwable = key.failure!!
+        assertSame(failure, storage.error)
+        assertEquals(listOf(failure), logged)
+        assertEquals(0, file.deleted)
+        assertEquals(0, key.deleted)
+    }
+
+    // retrying (the Keystore read)
+
+    @Test
+    fun retrying_succeedsAfterAPassingError() {
+        var calls = 0
+        val waits = mutableListOf<Long>()
+
+        val result = retrying(3, 100, { waits += it }) { if (++calls < 3) throw KeyStoreException("busy") else "key" }
+
+        assertEquals("key", result)
+        assertEquals(listOf(100L, 200L), waits)
+    }
+
+    @Test
+    fun retrying_throwsTheLastError_afterTheAttempts() {
+        var calls = 0
+
+        assertFailsWith<KeyStoreException> { retrying<Unit>(3, 100, {}) { calls++; throw KeyStoreException("busy") } }
+
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun retrying_doesNotRetryALostKey() {
+        var calls = 0
+
+        assertFailsWith<DatabaseKeyLostException> { retrying<Unit>(3, 100, {}) { calls++; throw DatabaseKeyLostException("gone") } }
+
+        assertEquals(1, calls)
     }
 }

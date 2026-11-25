@@ -1,6 +1,5 @@
 package com.ricardofrango.firebook.offline
 
-import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.ricardofrango.firebook.auth.data.SessionTokens
 import com.ricardofrango.firebook.auth.data.TokenStorage
@@ -16,6 +15,7 @@ import com.ricardofrango.firebook.presentation.visit.VisitReviewViewModel
 import com.ricardofrango.firebook.presentation.visit.VisitStartViewModel
 import com.ricardofrango.firebook.presentation.visit.VisitValidationViewModel
 import com.ricardofrango.firebook.presentation.visit.VisitViewModel
+import com.ricardofrango.firebook.visits.data.VisitsRepositoryImpl
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -38,8 +38,9 @@ import kotlin.test.assertSame
 
 /**
  * The Android Koin graph with the offline module: the shared modules plus [offlineCoreModule], with an in-memory
- * driver in place of the encrypted one (the parts of `offlineModule` that need an Android context are the driver, the
- * notice's preferences and the scheduler). Each screen of the offline flow resolves its view model.
+ * database (or none, as when it cannot be opened) in place of the encrypted one. The parts of `offlineModule` that
+ * need an Android context are the storage, the notice's preferences and the scheduler. Each screen of the offline
+ * flow resolves its view model.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OfflineModuleTest {
@@ -61,8 +62,13 @@ class OfflineModuleTest {
     fun setUp() {
         // View models load in init on Main; never advanced, so nothing reaches the network
         Dispatchers.setMain(StandardTestDispatcher())
+        start(OfflineStorage.Ready(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { FireBookDatabase.Schema.create(it) }))
+    }
+
+    private fun start(storage: OfflineStorage) {
+        if (::koin.isInitialized) koin.close()
         val androidParts = module {
-            single<SqlDriver> { JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { FireBookDatabase.Schema.create(it) } }
+            single<OfflineStorage> { storage }
             single { DatabaseResetNotice(NoFlag) }
             single { HttpClient(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) }) }
         }
@@ -81,6 +87,18 @@ class OfflineModuleTest {
     @Test
     fun visitsRepository_isTheOfflineOne() {
         assertIs<OfflineVisitsRepository>(koin.get<VisitsRepository>())
+    }
+
+    @Test
+    fun withNoOfflineDatabase_visitsGoOnline_andTheVisitScreensStillResolve() {
+        start(OfflineStorage.Unavailable(IllegalStateException("cannot open")))
+
+        assertIs<VisitsRepositoryImpl>(koin.get<VisitsRepository>())
+        koin.get<HomeViewModel>()
+        koin.get<VisitStartViewModel> { parametersOf("installation-1") }
+        koin.get<VisitViewModel> { parametersOf("visit-1") }
+        koin.get<VisitRecordViewModel> { parametersOf("visit-1", "extinguisher-1", false) }
+        koin.get<VisitConcludeViewModel> { parametersOf("visit-1") }
     }
 
     @Test

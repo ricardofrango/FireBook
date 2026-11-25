@@ -6,15 +6,22 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The offline database cannot be opened with its key: the key is gone or can no longer be unwrapped, or the database
- * does not decrypt with it. Thrown only for those definite cases, never for a passing error, because it leads to
- * [openOfflineDatabase] deleting the database.
+ * The key of the offline database is gone for good: the Keystore key that wraps it no longer exists (see [isKeyLost]).
+ * The only error that leads [openOfflineDatabase] to delete the database.
  */
 class DatabaseKeyLostException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/**
+ * Whether the Keystore key that wraps the stored database key is gone for good. [wrappingKey] is the result of
+ * loading it from the Keystore. Only a load that succeeds and finds nothing (the alias is absent) is a lost key.
+ * A load that fails is never one, whatever the exception: on Android, passing Keystore errors (busy, restarting,
+ * binder failures) arrive as `UnrecoverableKeyException`, and deleting on them would lose a good database.
+ */
+fun isKeyLost(wrappingKey: Result<Any?>): Boolean = wrappingKey.isSuccess && wrappingKey.getOrNull() == null
+
 /** Where the offline database key is kept (on Android, wrapped by the Keystore). */
 interface DatabaseKeySource {
-    /** The key, created on first use. Throws [DatabaseKeyLostException] when a stored key cannot be read back. */
+    /** The key, created on first use. Throws [DatabaseKeyLostException] only when [isKeyLost]; any other error as it is. */
     fun get(): ByteArray
 
     /** Removes the stored key, so the next [get] creates a new one. */
@@ -48,17 +55,18 @@ class DatabaseResetNotice(private val flag: PersistentFlag) {
 }
 
 /**
- * Opens the offline database with the key from [key]. [open] creates the driver and reads from the database, so a
- * key that does not decrypt it fails here with [DatabaseKeyLostException].
+ * Opens the offline database with the key from [key]. [open] creates the driver and reads from the database.
  *
- * When the key is lost the app must not stay locked out: [notice] is recorded first, then the database
- * ([deleteDatabase]) and the key are deleted, and a new empty database is opened with a new key. The changes that were
- * waiting in the outbox are lost; the notice is how the technician learns it. Any other error is thrown as it is and
- * deletes nothing.
+ * When the key is lost ([DatabaseKeyLostException]) the app must not stay locked out: if there was a database
+ * ([databaseExists]), [notice] is recorded first; then the database ([deleteDatabase]) and the key are deleted, and a
+ * new empty database is opened with a new key. The changes that were waiting in the outbox are lost; the notice is how
+ * the technician learns it. Any other error, a database that does not decrypt included, is thrown as it is and deletes
+ * nothing.
  */
 fun openOfflineDatabase(
     key: DatabaseKeySource,
     open: (ByteArray) -> SqlDriver,
+    databaseExists: () -> Boolean,
     deleteDatabase: () -> Unit,
     notice: DatabaseResetNotice,
 ): SqlDriver {
@@ -66,9 +74,49 @@ fun openOfflineDatabase(
         return open(key.get())
     } catch (e: DatabaseKeyLostException) {
         // Recorded before deleting: if the app stops in between, the notice is still shown
-        notice.record()
+        if (databaseExists()) notice.record()
         deleteDatabase()
         key.delete()
     }
     return open(key.get())
+}
+
+/** The offline database as the app started with it: open, or not available on this run. */
+sealed interface OfflineStorage {
+    class Ready(val driver: SqlDriver) : OfflineStorage
+
+    /** The database could not be opened; it and its key are kept. The online app works; the offline parts say so. */
+    class Unavailable(val error: Throwable) : OfflineStorage
+}
+
+/**
+ * Runs [open] and never throws: an error leaves the offline parts unavailable for this run instead of stopping the
+ * app at start (and on every start after). [onError] is told, for the logs.
+ */
+fun openOfflineStorage(open: () -> SqlDriver, onError: (Throwable) -> Unit): OfflineStorage =
+    try {
+        OfflineStorage.Ready(open())
+    } catch (e: Exception) {
+        onError(e)
+        OfflineStorage.Unavailable(e)
+    }
+
+/**
+ * Runs [block] up to [attempts] times, waiting [backoffMillis] times the attempt number between tries, for errors that
+ * may pass (the Keystore restarting). A [DatabaseKeyLostException] is final and is not retried. The last error is
+ * thrown.
+ */
+fun <T> retrying(attempts: Int, backoffMillis: Long, sleep: (Long) -> Unit, block: () -> T): T {
+    var attempt = 1
+    while (true) {
+        try {
+            return block()
+        } catch (e: DatabaseKeyLostException) {
+            throw e
+        } catch (e: Exception) {
+            if (attempt >= attempts) throw e
+            sleep(backoffMillis * attempt)
+            attempt++
+        }
+    }
 }

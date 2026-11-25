@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.offline
 
 import android.content.Context
+import android.util.Log
 import app.cash.sqldelight.db.SqlDriver
 import com.ricardofrango.firebook.auth.data.SessionStore
 import com.ricardofrango.firebook.customers.domain.UserRef
@@ -18,35 +19,53 @@ import kotlin.uuid.Uuid
 /**
  * Offline visits on Android: the encrypted database, the store, the sync engine and its scheduler, and the
  * offline-first [VisitsRepository] that replaces the online one. Passed to `initKoin` by the Android app only; iOS and
- * the web never load it. `SyncScheduler.start()` is called by the application once Koin is started.
+ * the web never load it. [startOfflineSync] is called by the application once Koin is started.
+ *
+ * If the database cannot be opened, [OfflineStorage] is [OfflineStorage.Unavailable] for this run: the app starts, the
+ * visits go online as on iOS, the offline parts show a message, and the database and its key are kept.
  */
 fun offlineModule(context: Context): Module {
     val appContext = context.applicationContext
     return module {
         single { DatabaseResetNotice(PreferencesFlag(appContext, RESET_NOTICE_PREFERENCES, RESET_NOTICE_KEY)) }
-        single<SqlDriver> { createEncryptedDriver(appContext, get()) }
+        single<OfflineStorage> {
+            val notice = get<DatabaseResetNotice>()
+            openOfflineStorage(
+                open = { createEncryptedDriver(appContext, notice) },
+                onError = { Log.e(LOG_TAG, "The offline database cannot be opened; offline visits are off for this run", it) },
+            )
+        }
         single { SyncScheduler(appContext, get()) }
         includes(offlineCoreModule())
     }
 }
 
 /**
- * The part of [offlineModule] that needs no Android context: everything above the [SqlDriver] and the
+ * The part of [offlineModule] that needs no Android context: everything above [OfflineStorage] and the
  * [DatabaseResetNotice]. Split out so the host tests can check the graph with an in-memory driver.
+ * The database bindings resolve only when the storage is [OfflineStorage.Ready]; callers check it first.
  */
 @OptIn(ExperimentalUuidApi::class)
 internal fun offlineCoreModule(): Module = module {
     includes(prepareOfflineModule, syncOfflineModule)
+    single<SqlDriver> {
+        when (val storage = get<OfflineStorage>()) {
+            is OfflineStorage.Ready -> storage.driver
+            is OfflineStorage.Unavailable -> throw IllegalStateException("The offline database is not available", storage.error)
+        }
+    }
     single { FireBookDatabase(get()) }
     single { OfflineVisitStore(get(), ApiJson) }
     // One engine for the scheduler, the worker and the screens: its state and its lock are shared
     single { SyncEngine(get(), get(), ApiJson) }
-    // Replaces the online binding of the shared data module, which it wraps
+    // Replaces the online binding of the shared data module. With no offline database, the online one as on iOS
     single<VisitsRepository> {
+        val online = VisitsRepositoryImpl(get())
+        if (get<OfflineStorage>() !is OfflineStorage.Ready) return@single online
         val session = get<SessionStore>()
         OfflineVisitsRepository(
             store = get(),
-            online = VisitsRepositoryImpl(get()),
+            online = online,
             currentUser = { session.user.value?.let { UserRef(it.id, it.name) } },
             clock = Clock.System,
             newId = { Uuid.random().toString() },
@@ -54,15 +73,25 @@ internal fun offlineCoreModule(): Module = module {
     }
 }
 
+/** True when this run has its offline database: the offline screens and the sync may be used. */
+fun offlineAvailable(): Boolean =
+    KoinPlatformTools.defaultContext().getOrNull()?.getOrNull<OfflineStorage>() is OfflineStorage.Ready
+
 /**
- * Starts the offline sync: resolves the [SyncScheduler] (which opens the offline database, recovering from a lost key)
- * and starts it. Called by the application right after `initKoin` with [offlineModule]; the WorkManager job relies on
- * it having run in the process.
+ * Opens the offline database (recovering from a lost key) and, if it opened, starts the [SyncScheduler]. Never throws:
+ * a failure leaves the offline parts unavailable and the rest of the app working. Called by the application right
+ * after `initKoin` with [offlineModule]; the WorkManager job relies on it having run (with no engine it retries).
  */
 fun startOfflineSync() {
-    KoinPlatformTools.defaultContext().get().get<SyncScheduler>().start()
+    try {
+        val koin = KoinPlatformTools.defaultContext().get()
+        if (koin.get<OfflineStorage>() is OfflineStorage.Ready) koin.get<SyncScheduler>().start()
+    } catch (e: Exception) {
+        Log.e(LOG_TAG, "Could not start the offline sync", e)
+    }
 }
 
+private const val LOG_TAG = "FireBookOffline"
 private const val RESET_NOTICE_PREFERENCES = "firebook_offline_notices"
 private const val RESET_NOTICE_KEY = "database_reset"
 

@@ -2,13 +2,10 @@ package com.ricardofrango.firebook.offline
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
 import java.security.SecureRandom
-import java.security.UnrecoverableKeyException
-import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -19,8 +16,9 @@ import javax.crypto.spec.GCMParameterSpec
  * preferences wrapped by an AES-GCM key from the Android Keystore (like KeystoreTokenStorage).
  * The wrapping key never leaves the Keystore.
  *
- * A stored key that cannot be unwrapped (the Keystore key is gone or invalidated, or the stored value is damaged)
- * throws [DatabaseKeyLostException]; [openOfflineDatabase] then starts over with a new key.
+ * Reading the stored key is tried [ATTEMPTS] times, since Keystore errors can pass (the service restarting at boot).
+ * Only a Keystore that no longer has the wrapping key ([isKeyLost]) throws [DatabaseKeyLostException]; any other
+ * failure is thrown as it is and deletes nothing.
  */
 class DatabaseKey(context: Context) : DatabaseKeySource {
 
@@ -28,7 +26,8 @@ class DatabaseKey(context: Context) : DatabaseKeySource {
 
     @Synchronized
     override fun get(): ByteArray {
-        read()?.let { return it }
+        val stored = preferences.getString(KEY_WRAPPED, null)
+        if (stored != null) return retrying(ATTEMPTS, BACKOFF_MILLIS, Thread::sleep) { unwrap(stored) }
         val fresh = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, wrappingKeyOrNull() ?: generateWrappingKey())
@@ -46,25 +45,19 @@ class DatabaseKey(context: Context) : DatabaseKeySource {
         keyStore().deleteEntry(KEY_ALIAS)
     }
 
-    private fun read(): ByteArray? {
-        val stored = preferences.getString(KEY_WRAPPED, null) ?: return null
-        try {
-            val wrappingKey = wrappingKeyOrNull()
-                ?: throw DatabaseKeyLostException("The Keystore key that wraps the offline database key is gone")
-            val bytes = Base64.decode(stored, Base64.NO_WRAP)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, wrappingKey, GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
-            return cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
-        } catch (e: AEADBadTagException) {
-            throw DatabaseKeyLostException("The offline database key does not unwrap", e)
-        } catch (e: KeyPermanentlyInvalidatedException) {
-            throw DatabaseKeyLostException("The Keystore key was invalidated", e)
-        } catch (e: UnrecoverableKeyException) {
-            throw DatabaseKeyLostException("The Keystore key cannot be recovered", e)
+    private fun unwrap(stored: String): ByteArray {
+        val loaded = runCatching { keyStore().getKey(KEY_ALIAS, null) }
+        if (isKeyLost(loaded)) throw DatabaseKeyLostException("The Keystore key that wraps the offline database key is gone")
+        val wrappingKey = loaded.getOrThrow() as? SecretKey ?: error("The offline database wrapping key is not a secret key")
+        val bytes = try {
+            Base64.decode(stored, Base64.NO_WRAP)
         } catch (e: IllegalArgumentException) {
-            // Damaged stored value: bad Base64, or too short for the IV and tag
-            throw DatabaseKeyLostException("The stored offline database key is damaged", e)
+            throw IllegalStateException("The stored offline database key is not valid Base64", e)
         }
+        check(bytes.size > IV_BYTES + TAG_BYTES) { "The stored offline database key is too short" }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, wrappingKey, GCMParameterSpec(TAG_BYTES * 8, bytes, 0, IV_BYTES))
+        return cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
     }
 
     private fun keyStore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
@@ -91,6 +84,8 @@ class DatabaseKey(context: Context) : DatabaseKeySource {
         const val KEY_BYTES = 32
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_BYTES = 12
-        const val TAG_BITS = 128
+        const val TAG_BYTES = 16
+        const val ATTEMPTS = 3
+        const val BACKOFF_MILLIS = 100L
     }
 }

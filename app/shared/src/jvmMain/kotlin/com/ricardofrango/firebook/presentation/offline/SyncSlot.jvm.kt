@@ -14,3 +14,8 @@ actual fun OfflineSyncChipSlot(modifier: Modifier) {
 actual fun OfflineSyncScreenSlot(onBack: () -> Unit) {
     // Offline visits are Android only
 }
+
+@Composable
+actual fun OfflineNoticeSlot() {
+    // Offline visits are Android only
+}

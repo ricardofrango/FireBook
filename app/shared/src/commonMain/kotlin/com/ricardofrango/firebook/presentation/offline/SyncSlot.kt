@@ -14,6 +14,13 @@ expect val offlineModeEnabled: Boolean
 @Composable
 expect fun OfflineSyncChipSlot(modifier: Modifier = Modifier)
 
+/**
+ * Once, at the root of the app: on Android, the notice that the data on the device was deleted (its key was lost),
+ * until the technician closes it. Nothing elsewhere.
+ */
+@Composable
+expect fun OfflineNoticeSlot()
+
 /** The content of the `sincronizacao` route: the sync screen on Android, nothing elsewhere (the route is never opened). */
 @Composable
 expect fun OfflineSyncScreenSlot(onBack: () -> Unit)
