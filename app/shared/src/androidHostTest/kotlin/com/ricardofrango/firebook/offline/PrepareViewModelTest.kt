@@ -21,6 +21,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -33,7 +34,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
@@ -55,6 +56,8 @@ class PrepareViewModelTest {
     private val store = OfflineVisitStore(FireBookDatabase(driver), ApiJson, clock)
 
     private var reply: () -> Any = { error("no reply set") }
+    private var gate: CompletableDeferred<Unit>? = null
+    private var requests = 0
 
     private val workshop = WorkshopDto(id = "w1", kind = WorkshopKind.FIXED, name = "Oficina")
 
@@ -81,12 +84,15 @@ class PrepareViewModelTest {
 
     private fun viewModel(): PrepareViewModel {
         val engine = MockEngine {
+            requests++
+            gate?.await()
             when (val r = reply()) {
                 is OfflinePackageResponse -> respond(
                     ApiJson.encodeToString(OfflinePackageResponse.serializer(), r), HttpStatusCode.OK,
                     headersOf(HttpHeaders.ContentType, "application/json"),
                 )
                 is HttpStatusCode -> respond("", r)
+                is String -> respond(r, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
                 else -> throw IOException("no connection")
             }
         }
@@ -142,8 +148,54 @@ class PrepareViewModelTest {
 
         model.prepare().join()
 
-        assertNotNull(model.state.value.error)
+        assertEquals(PrepareError.FAILED, model.state.value.error)
         assertEquals(setOf("i1"), store.packageInfo()?.installationIds)
+    }
+
+    @Test
+    fun prepare_malformedBody_keepsTheOldPackage() = runTest {
+        store.replacePackage(pkg(downloadedAt, "i1"))
+        val model = viewModel()
+        reply = { "{\"nope\": true}" }
+
+        model.prepare().join()
+
+        assertEquals(PrepareError.FAILED, model.state.value.error)
+        assertEquals(setOf("i1"), store.packageInfo()?.installationIds)
+    }
+
+    @Test
+    fun prepare_whenTheStoreFails_rollsBack_andKeepsTheOldPackage() = runTest {
+        store.replacePackage(pkg(downloadedAt, "i1"))
+        driver.execute(null, "CREATE TRIGGER fail_install BEFORE INSERT ON package_installation BEGIN SELECT RAISE(ABORT, 'disk full'); END", 0)
+        val model = viewModel()
+        reply = { pkg(downloadedAt + 1.minutes, "i2", "i3") }
+
+        model.prepare().join()
+
+        assertEquals(PrepareError.FAILED, model.state.value.error)
+        assertFalse(model.state.value.working)
+        assertEquals(setOf("i1"), store.packageInfo()?.installationIds)
+        assertEquals(downloadedAt, store.packageInfo()?.downloadedAt)
+    }
+
+    @Test
+    fun prepare_whileRunning_returnsTheRunningJob() = runTest {
+        val model = viewModel()
+        val release = CompletableDeferred<Unit>()
+        gate = release
+        reply = { pkg(downloadedAt, "i1") }
+
+        val first = model.prepare()
+        assertTrue(model.state.value.working)
+        val second = model.prepare()
+        assertSame(first, second)
+
+        release.complete(Unit)
+        first.join()
+
+        assertFalse(model.state.value.working)
+        assertEquals(1, requests)
     }
 
     @Test
