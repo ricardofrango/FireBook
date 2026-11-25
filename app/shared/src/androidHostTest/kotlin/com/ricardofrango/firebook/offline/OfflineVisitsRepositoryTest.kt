@@ -1,0 +1,206 @@
+package com.ricardofrango.firebook.offline
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.ricardofrango.firebook.common.CalendarDate
+import com.ricardofrango.firebook.common.LoadResult
+import com.ricardofrango.firebook.customers.domain.UserRef
+import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
+import com.ricardofrango.firebook.network.ApiJson
+import com.ricardofrango.firebook.offline.db.FireBookDatabase
+import com.ricardofrango.firebook.visits.CheckCode
+import com.ricardofrango.firebook.visits.CheckValue
+import com.ricardofrango.firebook.visits.FakeVisitsRepository
+import com.ricardofrango.firebook.visits.VisitBlockerKind
+import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
+import com.ricardofrango.firebook.visits.VisitOperation
+import com.ricardofrango.firebook.visits.VisitResult
+import com.ricardofrango.firebook.visits.VisitStatus
+import com.ricardofrango.firebook.visits.WorkshopKind
+import com.ricardofrango.firebook.visits.api.OfflineInstallationDto
+import com.ricardofrango.firebook.visits.api.OfflinePackageResponse
+import com.ricardofrango.firebook.visits.api.OpenVisitRequest
+import com.ricardofrango.firebook.visits.api.PlannedExtinguisherDto
+import com.ricardofrango.firebook.visits.api.RejectionReasonDto
+import com.ricardofrango.firebook.visits.api.VisitExtinguisherDto
+import com.ricardofrango.firebook.visits.api.VisitInstallationDto
+import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
+import com.ricardofrango.firebook.visits.api.VisitRecordDto
+import com.ricardofrango.firebook.visits.api.WorkshopDto
+import com.ricardofrango.firebook.visits.domain.VisitBlocker
+import com.ricardofrango.firebook.visits.domain.VisitChangeResult
+import com.ricardofrango.firebook.visits.domain.VisitError
+import com.ricardofrango.firebook.visits.domain.VisitRecord
+import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+class OfflineVisitsRepositoryTest {
+
+    private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { FireBookDatabase.Schema.create(it) }
+    private val store = OfflineVisitStore(FireBookDatabase(driver), ApiJson)
+    private val online = FakeVisitsRepository()
+
+    // 23:30 UTC on 1 July is already 2 July in Lisbon (summer time, UTC+1)
+    private val now = Instant.parse("2026-07-01T23:30:00Z")
+    private val clock = object : Clock {
+        override fun now() = now
+    }
+    private var nextId = 0
+    private val technician = UserRef("u1", "Ana Mendes")
+    private val repository = OfflineVisitsRepository(store, online, { technician }, clock, { "id-${++nextId}" })
+
+    private val workshop = WorkshopDto(id = "w1", kind = WorkshopKind.FIXED, name = "Oficina")
+    private val installation = VisitInstallationDto("i1", "Padaria", "c1", "Cliente", "100")
+
+    private fun packageExtinguisher(id: String) = VisitExtinguisherDto(
+        id = id, number = "N-$id", agent = ExtinguisherAgent.entries.first(),
+        status = VisitExtinguisherStatus.PLANNED, record = VisitRecordDto(),
+    )
+
+    private fun downloadPackage() = store.replacePackage(
+        OfflinePackageResponse(
+            downloadedAt = "2026-07-01T08:00:00Z",
+            installations = listOf(
+                OfflineInstallationDto(
+                    preparation = VisitPreparationResponse(
+                        installation = installation, extinguisherCount = 2,
+                        annualMaintenance = listOf(PlannedExtinguisherDto("e1", "N-e1"), PlannedExtinguisherDto("e2", "N-e2")),
+                        charges = listOf(PlannedExtinguisherDto("e1", "N-e1")), hydraulicTests = emptyList(), newForecast = emptyList(),
+                        workshops = listOf(workshop), contacts = emptyList(),
+                    ),
+                    extinguishers = listOf(packageExtinguisher("e1"), packageExtinguisher("e2")),
+                ),
+            ),
+            workshops = listOf(workshop),
+            rejectionReasons = listOf(RejectionReasonDto("R1", "Corroido")),
+        ),
+    )
+
+    private val complete = VisitRecord(result = VisitResult.APPROVED, checks = CheckCode.entries.associateWith { CheckValue.YES })
+
+    private val signatures = VisitSignatures("M1 1", null, null, "M2 2", "Sr. Cliente")
+
+    private suspend fun openVisit(): String {
+        downloadPackage()
+        val opened = assertIs<VisitChangeResult.Changed>(repository.open("i1", "w1", true, setOf("e1"), emptySet()))
+        return opened.visit.id
+    }
+
+    @Test
+    fun open_offline_createsTheVisitAndOneChange() = runTest {
+        downloadPackage()
+
+        val result = assertIs<VisitChangeResult.Changed>(repository.open("i1", "w1", true, setOf("e1"), emptySet()))
+
+        val visit = result.visit
+        assertEquals("id-1", visit.id)
+        assertEquals(CalendarDate(2026, 7, 2), visit.visitDate)
+        assertEquals(technician, visit.technician)
+        assertEquals(VisitStatus.IN_PROGRESS, visit.status)
+        assertEquals(listOf("e1", "e2"), visit.extinguishers.map { it.id })
+        assertEquals(setOf(VisitOperation.ANNUAL_MAINTENANCE, VisitOperation.CHARGE), visit.extinguishers[0].plannedOperations)
+        assertEquals(setOf(VisitOperation.ANNUAL_MAINTENANCE), visit.extinguishers[1].plannedOperations)
+        assertEquals(visit.extinguishers[0].plannedOperations, visit.extinguishers[0].record.operations)
+        assertEquals(listOf(VisitBlocker("e1", VisitBlockerKind.UNVERIFIED, 1), VisitBlocker("e2", VisitBlockerKind.UNVERIFIED, 1)), visit.blockers)
+        assertEquals(emptyList(), online.opened)
+
+        val change = store.pending().single().change
+        assertEquals(ChangeKind.OPEN, change.kind)
+        assertEquals("id-1", change.visitId)
+        assertEquals("POST", change.method)
+        assertEquals("installations/i1/visits", change.path)
+        assertEquals(null, change.ifMatch)
+        assertEquals(
+            OpenVisitRequest("w1", true, listOf("e1"), emptyList(), visitId = "id-1", visitDate = "2026-07-02"),
+            ApiJson.decodeFromString(OpenVisitRequest.serializer(), change.body!!),
+        )
+        // Read back from the device
+        assertEquals(visit, assertIs<LoadResult.Loaded<*>>(repository.visitInProgress("i1")).value)
+    }
+
+    @Test
+    fun save_updatesStatusAndBlockers_andEnqueuesWithIfMatch() = runTest {
+        val visitId = openVisit()
+
+        val partial = VisitRecord(result = VisitResult.APPROVED, checks = mapOf(CheckCode.CV to CheckValue.YES))
+        val first = assertIs<VisitChangeResult.Changed>(repository.saveRecord(visitId, "e1", partial)).visit
+        val e1 = first.extinguishers.first { it.id == "e1" }
+        assertEquals(VisitExtinguisherStatus.APPROVED, e1.status)
+        assertEquals(partial, e1.record)
+        assertEquals(
+            listOf(VisitBlocker("e1", VisitBlockerKind.MISSING_CHECKS, CheckCode.entries.size - 1), VisitBlocker("e2", VisitBlockerKind.UNVERIFIED, 1)),
+            first.blockers,
+        )
+
+        val second = assertIs<VisitChangeResult.Changed>(repository.saveRecord(visitId, "e1", complete)).visit
+        assertEquals(listOf(VisitBlocker("e2", VisitBlockerKind.UNVERIFIED, 1)), second.blockers)
+
+        val saves = store.pending().map { it.change }.filter { it.kind == ChangeKind.SAVE_RECORD }
+        assertEquals(listOf(0, 1), saves.map { it.ifMatch })
+        assertEquals("PUT", saves[0].method)
+        assertEquals("visits/$visitId/extinguishers/e1", saves[0].path)
+        assertEquals(VisitRecordDto(result = VisitResult.APPROVED, checks = mapOf(CheckCode.CV to CheckValue.YES)), ApiJson.decodeFromString(VisitRecordDto.serializer(), saves[0].body!!))
+        assertEquals(2, store.visit(visitId)!!.extinguishers.first { it.id == "e1" }.version)
+        assertEquals(emptyList(), online.saved)
+    }
+
+    @Test
+    fun submit_withBlockers_isRefusedLocally() = runTest {
+        val visitId = openVisit()
+        repository.saveRecord(visitId, "e1", complete)
+
+        assertEquals(VisitChangeResult.Failed(VisitError.INCOMPLETE), repository.submit(visitId, signatures))
+
+        repository.saveRecord(visitId, "e2", complete)
+        assertEquals(VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE), repository.submit(visitId, signatures.copy(customer = " ")))
+        assertEquals(VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE), repository.submit(visitId, signatures.copy(technician = "")))
+
+        assertEquals(VisitStatus.IN_PROGRESS, store.visit(visitId)!!.status)
+        assertEquals(emptyList(), store.pending().filter { it.change.kind == ChangeKind.SUBMIT })
+        assertEquals(emptyList(), online.submitted)
+    }
+
+    @Test
+    fun submit_queuedAfterTheSaves() = runTest {
+        val visitId = openVisit()
+        repository.saveRecord(visitId, "e1", complete)
+        repository.saveRecord(visitId, "e2", complete)
+
+        val submitted = assertIs<VisitChangeResult.Changed>(repository.submit(visitId, signatures)).visit
+
+        assertEquals(VisitStatus.SUBMITTED, submitted.status)
+        assertEquals(now, submitted.submittedAt)
+        assertEquals(signatures, submitted.signatures)
+        assertEquals(
+            listOf(ChangeKind.OPEN, ChangeKind.SAVE_RECORD, ChangeKind.SAVE_RECORD, ChangeKind.SUBMIT),
+            store.pending().map { it.change.kind },
+        )
+        val submit = store.pending().last().change
+        assertEquals("POST", submit.method)
+        assertEquals("visits/$visitId/submit", submit.path)
+        assertEquals(VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS), repository.saveRecord(visitId, "e1", complete))
+    }
+
+    @Test
+    fun validate_visitOnlyOnDevice_isNoConnection() = runTest {
+        val visitId = openVisit()
+
+        assertEquals(VisitChangeResult.Failed(VisitError.NO_CONNECTION), repository.validate(visitId))
+        assertEquals(VisitChangeResult.Failed(VisitError.NO_CONNECTION), repository.correctRecord(visitId, "e1", complete, "motivo"))
+        assertEquals(0, online.validated)
+
+        assertIs<VisitChangeResult.Changed>(repository.validate("server-visit"))
+        assertEquals(1, online.validated)
+    }
+
+    @Test
+    fun preparation_notDownloadedAndOffline_isNoConnection() = runTest {
+        online.preparationResult = LoadResult.NoConnection
+
+        assertEquals(LoadResult.NoConnection, repository.preparation("i9"))
+    }
+}

@@ -179,7 +179,7 @@ private fun WorkshopDto.toDomain() = Workshop(id, kind, name, address, licensePl
 
 private fun PlannedExtinguisherDto.toDomain() = PlannedExtinguisher(id, number, lastOn.toDate())
 
-private fun VisitPreparationResponse.toDomain() = VisitPreparation(
+internal fun VisitPreparationResponse.toDomain() = VisitPreparation(
     installation = installation.toDomain(),
     extinguisherCount = extinguisherCount,
     annualMaintenance = annualMaintenance.map { it.toDomain() },
@@ -219,7 +219,7 @@ private fun ExtinguisherHistoryItemDto.toDomain() = ExtinguisherHistoryItem(
     corrections = corrections.map { HistoryCorrection(it.reason, Instant.parse(it.correctedAt), UserRef(it.correctedBy.id, it.correctedBy.name)) },
 )
 
-private fun VisitResponse.toDomain() = Visit(
+internal fun VisitResponse.toDomain() = Visit(
     id = id,
     installation = installation.toDomain(),
     status = status,
