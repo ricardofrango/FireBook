@@ -11,6 +11,8 @@ import com.ricardofrango.firebook.visits.VisitOperation
 import com.ricardofrango.firebook.visits.VisitResult
 import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.WorkshopKind
+import com.ricardofrango.firebook.visits.extinguisherStatus
+import com.ricardofrango.firebook.visits.recordBlockers
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -70,32 +72,11 @@ data class VisitRecord(
 ) {
     /** The extinguisher's state in the visit (REQUIREMENTS section 7.6). */
     val status: VisitExtinguisherStatus
-        get() = when {
-            outcome == QuickOutcome.NOT_FOUND -> VisitExtinguisherStatus.NOT_FOUND
-            outcome == QuickOutcome.INACCESSIBLE -> VisitExtinguisherStatus.INACCESSIBLE
-            outcome == QuickOutcome.REMOVED_TO_WORKSHOP -> VisitExtinguisherStatus.REMOVED_TO_WORKSHOP
-            outcome == QuickOutcome.REPLACED -> VisitExtinguisherStatus.REPLACED
-            result == VisitResult.APPROVED -> VisitExtinguisherStatus.APPROVED
-            result == VisitResult.REJECTED -> VisitExtinguisherStatus.REJECTED
-            // The operations come pre-filled from the plan, so they alone do not make it verified
-            copy(operations = emptySet()) == VisitRecord() -> VisitExtinguisherStatus.PLANNED
-            else -> VisitExtinguisherStatus.VERIFIED
-        }
+        get() = extinguisherStatus(result, outcome, recordedAnything = copy(operations = emptySet()) != VisitRecord())
 
     /** What still keeps this extinguisher from letting the visit conclude, with how many verifications are missing. */
-    fun blockers(): List<Pair<VisitBlockerKind, Int>> = buildList {
-        if (outcome != null) return@buildList
-        if (result == null) {
-            add(VisitBlockerKind.UNVERIFIED to 1)
-            return@buildList
-        }
-        val missing = CheckCode.entries.count { it !in checks }
-        if (missing > 0) add(VisitBlockerKind.MISSING_CHECKS to missing)
-        if (result == VisitResult.REJECTED && rejections.isEmpty()) add(VisitBlockerKind.MISSING_REJECTION_REASON to 1)
-        if (conditions.any { (code, value) -> code.isNonConforming(value) } && conditionsNote.isNullOrBlank()) {
-            add(VisitBlockerKind.MISSING_CONDITIONS_NOTE to 1)
-        }
-    }
+    fun blockers(): List<Pair<VisitBlockerKind, Int>> =
+        recordBlockers(result, outcome, checks.keys, conditions, conditionsNote, rejections.size)
 }
 
 /** An extinguisher in a visit. */
