@@ -69,13 +69,14 @@ Encryption: on Android, SQLCipher through SQLDelight's Android driver; the datab
 ### Sync
 
 - A `SyncEngine` sends the outbox in order, one visit at a time, when the app has a connection: on start, when connectivity returns (Android `ConnectivityManager`), and periodically with WorkManager while changes are pending.
-- Each request carries an idempotency key (the outbox row's ID). On success the row is removed and `synced_version` updated; on a network failure it stays and is retried with backoff; on a refusal it is marked failed with the reason.
+- Each request is safe to repeat (see Server changes). On success the row is removed and `synced_version` updated; on a network failure it stays and is retried with backoff; on a refusal it is marked failed with the reason.
 - Conflicts: if the server says the visit is no longer in progress (submitted, validated) or was changed elsewhere, the outbox stops for that visit and the "Conflito" screen offers "Manter a minha versão" or "Ver a versão do servidor".
 
 ### Server changes
 
 - `POST /installations/{id}/visits` accepts the client's `visitId`; opening twice with the same ID returns the same visit.
-- Writes accept an `Idempotency-Key` header; a repeated key returns the earlier result without applying it again (a small `idempotency_keys` table, kept for 30 days).
+- Each visit write is safe to repeat on its own, instead of an `Idempotency-Key` header and table (decided in planning; same guarantee, no extra table): opening with the same `visitId` returns the same visit; a record save equal to the stored record is accepted with no change and no version bump; adding the same extinguisher ID again adds nothing; submitting a submitted visit with the same signatures is accepted.
+- `POST /installations/{id}/visits` also accepts the device's `visitDate`, used when it is not after the server's Lisbon today.
 - `POST /visits/{id}/extinguishers` accepts the client's extinguisher ID.
 - `GET /technician/offline-package`: the download in one response.
 - Version check: each record save sends the version it was based on; a mismatch returns `409 visit_changed`.

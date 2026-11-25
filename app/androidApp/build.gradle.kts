@@ -15,6 +15,8 @@ kotlin {
 }
 dependencies {
     implementation(project(":app:shared"))
+    // The Koin module type, for passing the offline module to initKoin (FireBookApplication)
+    implementation(libs.koin.core)
 
     implementation(libs.androidx.activity.compose)
 

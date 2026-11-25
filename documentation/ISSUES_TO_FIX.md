@@ -18,6 +18,7 @@ This document tracks bugs, improvements, technical debt, and planned features fo
 - **In Review** - PR open, awaiting review
 - **Completed** - Done and merged
 - **On hold** - Not wanted for now, kept in case it is decided later
+- **Closed** - Not done, replaced by another item (named in its status)
 
 ---
 
@@ -134,6 +135,13 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Done when**: Every profile sees the history of an extinguisher on all three platforms; submitted or open visits do not appear; and the server and apps have tests.
 **Notes**: Server: `GET /extinguishers/{id}/history` (`ExtinguisherHistoryUseCase`). Only validated visits count, so the history changes when a visit is validated. Not yet: the PDF of each visit (with the report item, decision 5) and the changes to the extinguisher's registry (the extinguisher's change history is a separate block, designed on the canvas). See TECHNICAL.md, Extinguisher history.
 
+### [MVP-011] Offline visits on Android
+**Status**: In Review
+**Depends on**: MVP-007
+**Scope**: Offline work of REQUIREMENTS section 20, Phase 1, for maintenance visits on Android: "Preparar para sair" downloads the technician's installations due this month or overdue; with no connection a visit is opened, recorded and submitted on the device; the changes are sent in order when the connection returns, each applied once on the server; the "Sincronização" screens show what waits, conflicts and failures. iOS and the web stay online.
+**Done when**: A technician carries out and submits a whole visit in airplane mode on Android, and it reaches the server exactly once, with the device's date, when the connection returns, also after the app is closed while sending; the server, the store, the repository, the sync engine and the view models have tests.
+**Notes**: Server: migration V10 (`visit_extinguishers.version`), device IDs and dates on open and add, `If-Match` on record saves (`409 visit_changed`), repeated writes accepted, `GET /technician/offline-package`. App: encrypted SQLDelight database (SQLCipher, key wrapped by the Android Keystore), outbox, `SyncEngine`, `SyncScheduler` (connectivity and WorkManager). Deviation from the design: each visit write is made safe to repeat on its own instead of an `Idempotency-Key` table. If the database key is lost, the device data is deleted and the technician is told once that unsent changes were lost. Copy not on the canvas, for design to confirm: the error of "Preparar para sair", the discard dialogs, the change names, and the lost-data notice. Manual airplane-mode run on an emulator still to do. See TECHNICAL.md, Offline & Sync Architecture, and PROCESS_FLOWS.md, Offline Sync Flow.
+
 ### [MVP-008] Charge and hydraulic test rules per NP 4413
 **Status**: Planned (waiting for the norm's rules from the company)
 **Depends on**: MVP-003
@@ -247,7 +255,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ---
 
 ### [HIGH-003] Offline Feature Flag Not Working
-**Status**: Planned
+**Status**: Closed (2026-11-25): superseded by MVP-011. There is no offline mode toggle: on Android, visits always work offline and the sync chip shows the state; the components named below were never built
 **Priority**: 🟠 High
 **Description**: Offline mode toggle in settings doesn't properly enable/disable network calls. App attempts network even when offline mode is on
 **Impact**: Cannot properly test offline scenarios, battery drain from unnecessary network attempts

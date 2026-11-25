@@ -666,42 +666,29 @@ fun MaintenanceScreenPreview() {
 
 ## Offline & Sync Architecture
 
-### Sync Flow with Idempotency
+MVP-011. A technician carries out and submits a whole maintenance visit on Android with no connection, and it reaches the server once when the connection returns. **Android only**: iOS and the web keep the online `VisitsRepositoryImpl` and do not load any of this. Design: `documentation/specs/2026-11-25-offline-visits-design.md`; plan: `documentation/plans/2026-11-25-offline-visits.md`.
 
-1. **Changes are made locally** with UUID + version
-2. **Pending sync flag** set on each entity
-3. **Sync operation** sends all pending changes
-4. **Server processes** with idempotency keys
-5. **Conflict resolution** if version mismatch
-6. **Local update** after successful sync
-7. **Clear pending flag**
+**Where the code is.** Shared logic in `app/shared/src/commonMain/.../offline` (`OfflineVisitStore`, `OfflineVisitsRepository`, `SyncEngine`, `DownloadOfflinePackageUseCase`, `openOfflineDatabase`) and `presentation/offline` (the "Preparar para sair" card, the sync chip and screens). Android only, in `androidMain/.../offline`: the encrypted driver and its key, `SyncScheduler`, `SyncWorker`, and the Koin module. The visit rules (statuses, blockers, record normalisation) are in `core` (`visits/VisitRules.kt`), shared by the server and the app.
 
-```kotlin
-class SyncMaintenanceVisitsUseCase(
-    private val repository: MaintenanceRepository,
-    private val syncRepository: SyncRepository
-) {
-    suspend operator fun invoke(): Result<SyncReport> {
-        return try {
-            val pendingVisits = repository.getPendingSync()
-            val results = mutableListOf<SyncResult>()
-            
-            for (visit in pendingVisits) {
-                val result = syncRepository.sync(visit)
-                results.add(result)
-                
-                if (result.success) {
-                    repository.clearSyncPending(visit.id)
-                }
-            }
-            
-            Result.success(SyncReport(results))
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-}
-```
+**Local database.** SQLDelight (`FireBookDatabase`, `commonMain/sqldelight/.../Offline.sq`), encrypted with SQLCipher. Its key is 32 random bytes kept in app-private preferences, wrapped by an AES-GCM key of the Android Keystore (`DatabaseKey`); it is never stored in plain text. Tables: `package_meta` and `package_installation` (the downloaded package, as JSON of the API types), `local_visit` (visits opened or changed on the device, as `VisitResponse` JSON), `outbox` (the changes waiting to be sent, in `seq` order: method, path, body, `If-Match`, attempts, last error, conflict flag) and `sync_log` (the last 200 outcomes, for diagnosis).
+
+**Lost key.** The database is opened when the app starts (`openOfflineDatabase`, called through `startOfflineSync()` in `FireBookApplication.onCreate`). If the key can no longer be unwrapped (Keystore key gone or invalidated, stored value damaged) or the file does not decrypt with it (`SQLiteNotADatabaseException`), the app records a notice, deletes the database file and the key, and opens a new empty database. Any other error is not treated as a lost key and deletes nothing. The notice is kept in separate preferences until the technician closes it: a dialog ("Dados do dispositivo apagados") says that the changes not yet sent were lost. It is shown from the sync chip of the home and visit screens.
+
+**Download ("Preparar para sair").** `GET /technician/offline-package` returns the technician's own installations (usual technician) whose next maintenance is due this month or overdue, with their extinguishers and previous values, any visit in progress, the workshops and the rejection reasons. It replaces the earlier package in one transaction; visits on the device stay. The card on the home screen shows the last download and warns after 7 days.
+
+**Offline-first repository.** `OfflineVisitsRepository` replaces `VisitsRepository` on Android and wraps the online one. Visits of downloaded installations are prepared, opened, recorded and submitted on the device: each write changes `local_visit` and adds its outbox row in one transaction. Statuses and blockers come from the `core` rules. IDs of visits and added extinguishers are UUIDs made on the device; the visit date is the device's Lisbon date. Installations not downloaded, and the coordinator's work (validation, corrections, history), go to the server as before; with no connection that is a "no connection" result.
+
+**Sync.** `SyncEngine` (one instance) sends the outbox one visit at a time, each visit's changes in order. The server makes each write safe to repeat, so a change sent again after a lost reply is not applied twice:
+- open with the device's `visitId` and `visitDate` (the same ID again returns the same visit);
+- record saves with `If-Match: <version>` (the same body again is accepted with no change; a different version is `409 visit_changed`);
+- added extinguishers with the device's `extinguisherId` (the same ID again adds nothing);
+- submit again with the same signatures is accepted.
+
+Outcomes: a success removes the row and stores the server's visit; no response stops the pass and keeps every row (`Waiting`); a refusal or a server error stops only that visit and the others go on (`Failed`); `visit_changed`, `visit_in_progress`, `visit_not_in_progress` or an extinguisher of another installation mark the visit in conflict (`Conflict`). The user then chooses "Manter a minha versão" (the queued saves are re-based on the server's versions and sent) or "Ver a versão do servidor" (after a confirmation, the visit's queued changes are dropped and the server's visit kept). A visit the server once had and no longer has is never dropped on its own: it stays `Failed` and can only be discarded after a confirmation that says the records will be lost.
+
+**When it runs.** `SyncScheduler` (Android) runs a pass when a network becomes available (also right after start when already online) and keeps a 15-minute WorkManager job (`SyncWorker`, needs a connection) while changes are pending. "Enviar agora" on the sync screen runs a pass at once.
+
+**Wiring.** `initKoin(config, tokenStorage, extraModules)`: the Android app passes `offlineModule(context)` (driver, `FireBookDatabase`, `OfflineVisitStore`, `SyncEngine`, `SyncScheduler`, the notice, the offline `VisitsRepository`, and the view models of the card and the sync screens), which replaces the shared online `VisitsRepository`. iOS and the web pass nothing. `OfflineModuleTest` checks that the offline screens and the visit screens resolve their view models in that graph.
 
 ## Performance Requirements
 

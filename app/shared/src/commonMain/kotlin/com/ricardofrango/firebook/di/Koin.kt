@@ -166,17 +166,26 @@ private val viewModelModule = module {
     viewModel { params -> VisitConcludeViewModel(params.get(), get(), get()) }
 }
 
-/**
- * Starts dependency injection. Each platform entry point calls it once, before showing [com.ricardofrango.firebook.App],
- * with its build configuration and its secure [tokenStorage]. Later calls do nothing.
- */
-fun initKoin(config: AppConfig, tokenStorage: TokenStorage) {
-    if (KoinPlatformTools.defaultContext().getOrNull() != null) return
+/** The modules every platform loads, in order. */
+internal fun appModules(config: AppConfig, tokenStorage: TokenStorage): List<Module> {
     val platformModule: Module = module {
         single { config }
         single { tokenStorage }
     }
+    return listOf(platformModule, dataModule, useCaseModule, viewModelModule)
+}
+
+/**
+ * Starts dependency injection. Each platform entry point calls it once, before showing [com.ricardofrango.firebook.App],
+ * with its build configuration and its secure [tokenStorage]. Later calls do nothing.
+ *
+ * [extraModules] are loaded after the shared ones and may replace their bindings: the Android app passes its offline
+ * module, which replaces the online `VisitsRepository`. iOS and the web pass none.
+ */
+fun initKoin(config: AppConfig, tokenStorage: TokenStorage, extraModules: List<Module> = emptyList()) {
+    if (KoinPlatformTools.defaultContext().getOrNull() != null) return
     startKoin {
-        modules(platformModule, dataModule, useCaseModule, viewModelModule)
+        allowOverride(true)
+        modules(appModules(config, tokenStorage) + extraModules)
     }
 }

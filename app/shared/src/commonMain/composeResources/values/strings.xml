@@ -870,4 +870,8 @@
     <string name="sync_discard_local_message">Esta visita já não existe no servidor. Se continuar, os registos feitos neste dispositivo serão perdidos.</string>
     <string name="sync_discard_local_confirm">Descartar a visita</string>
     <string name="sync_discard_cancel">Cancelar</string>
+    <!-- Offline data lost (the database key could not be used): copy not on the canvas, for the design team to confirm -->
+    <string name="offline_reset_title">Dados do dispositivo apagados</string>
+    <string name="offline_reset_message">Não foi possível abrir os dados guardados neste dispositivo, por isso foram apagados. As alterações que ainda não tinham sido enviadas perderam-se. Confirme com o escritório as manutenções feitas sem ligação e prepare de novo os dados antes de sair.</string>
+    <string name="offline_reset_ok">Compreendi</string>
 </resources>
