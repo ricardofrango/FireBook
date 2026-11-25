@@ -1,0 +1,191 @@
+package com.ricardofrango.firebook.offline
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.ricardofrango.firebook.auth.api.ErrorCodes
+import com.ricardofrango.firebook.auth.api.ErrorResponse
+import com.ricardofrango.firebook.customers.api.UserRefDto
+import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
+import com.ricardofrango.firebook.network.ApiJson
+import com.ricardofrango.firebook.offline.db.FireBookDatabase
+import com.ricardofrango.firebook.presentation.offline.SyncViewModel
+import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
+import com.ricardofrango.firebook.visits.VisitStatus
+import com.ricardofrango.firebook.visits.WorkshopKind
+import com.ricardofrango.firebook.visits.api.RejectionReasonDto
+import com.ricardofrango.firebook.visits.api.VisitExtinguisherDto
+import com.ricardofrango.firebook.visits.api.VisitInstallationDto
+import com.ricardofrango.firebook.visits.api.VisitRecordDto
+import com.ricardofrango.firebook.visits.api.VisitResponse
+import com.ricardofrango.firebook.visits.api.WorkshopDto
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.io.IOException
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SyncViewModelTest {
+
+    private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { FireBookDatabase.Schema.create(it) }
+    private val store = OfflineVisitStore(FireBookDatabase(driver), ApiJson)
+
+    /** "METHOD path" of each request the fake server received. */
+    private val sent = mutableListOf<String>()
+    private var server: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { throw IOException("offline") }
+
+    private val engine = SyncEngine(
+        store,
+        HttpClient(MockEngine { request -> sent += "${request.method.value} ${request.url.encodedPath.removePrefix("/")}"; server(request) }) {
+            expectSuccess = false
+            defaultRequest { url("https://api.test/") }
+        },
+        ApiJson,
+    )
+
+    private fun viewModel() = SyncViewModel(engine, store)
+
+    @BeforeTest fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @AfterTest fun tearDown() = Dispatchers.resetMain()
+
+    // Fixtures
+
+    private val workshop = WorkshopDto(id = "w1", kind = WorkshopKind.FIXED, name = "Oficina")
+
+    private fun extinguisher(version: Int = 0, pressure: Double? = null) = VisitExtinguisherDto(
+        id = "e1", number = "N-1", agent = ExtinguisherAgent.entries.first(),
+        status = VisitExtinguisherStatus.PLANNED, record = VisitRecordDto(pressureBar = pressure), version = version,
+    )
+
+    private fun visit(id: String, version: Int = 0, pressure: Double? = null) = VisitResponse(
+        id = id,
+        installation = VisitInstallationDto("i-$id", "Inst $id", "c1", "Cliente", "100"),
+        status = VisitStatus.IN_PROGRESS,
+        workshop = workshop,
+        technician = UserRefDto("u1", "Tecnico"),
+        openedAt = "2026-11-25T10:00:00Z",
+        visitDate = "2026-11-25",
+        extinguishers = listOf(extinguisher(version, pressure)),
+        blockers = emptyList(),
+        rejectionReasons = listOf(RejectionReasonDto("R1", "Corroido")),
+    )
+
+    private fun save(visitId: String, ifMatch: Int, pressure: Double) = OutboxChange(
+        ChangeKind.SAVE_RECORD, visitId, "PUT", "visits/$visitId/extinguishers/e1", """{"pressureBar":$pressure}""", ifMatch,
+    )
+
+    private fun enqueue(vararg changes: OutboxChange) = changes.forEach { store.saveAndEnqueue(visit(it.visitId), it) }
+
+    private fun MockRequestHandleScope.visitReply(visit: VisitResponse) = respond(
+        ApiJson.encodeToString(VisitResponse.serializer(), visit), HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType, "application/json"),
+    )
+
+    private fun MockRequestHandleScope.errorReply(status: HttpStatusCode, code: String) = respond(
+        ApiJson.encodeToString(ErrorResponse.serializer(), ErrorResponse(code, "refused: $code")), status,
+        headersOf(HttpHeaders.ContentType, "application/json"),
+    )
+
+    /** Sends one change that the server refuses with a conflict, leaving the engine in [SyncState.Conflict]. */
+    private suspend fun conflictOn(visitId: String) {
+        enqueue(save(visitId, 0, 5.0))
+        server = { request ->
+            if (request.method.value == "GET") visitReply(visit(visitId, version = 4, pressure = 4.0))
+            else errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED)
+        }
+        engine.syncOnce()
+        assertEquals(SyncState.Conflict(visitId), engine.state.value)
+        sent.clear()
+    }
+
+    @Test
+    fun pendingCount_drivesTheHeaderText() = runTest {
+        val model = viewModel()
+        assertEquals(0, model.state.first { it.pending.isEmpty() }.pending.size)
+
+        enqueue(save("v1", 0, 5.0), save("v1", 1, 6.0))
+        assertEquals(2, model.state.first { it.pending.size == 2 }.pending.size)
+
+        // Offline: the engine waits with what is left, and the screens read "no connection"
+        engine.syncOnce()
+        val waiting = model.state.first { it.sync is SyncState.Waiting }
+        assertEquals(SyncState.Waiting(2), waiting.sync)
+        assertEquals(false, waiting.online)
+    }
+
+    @Test
+    fun sendNow_runsSync() = runTest {
+        enqueue(save("v1", 0, 5.0))
+        server = { visitReply(visit("v1", version = 1, pressure = 5.0)) }
+        val model = viewModel()
+
+        model.sendNow().join()
+
+        assertEquals(listOf("PUT visits/v1/extinguishers/e1"), sent)
+        assertEquals(0, model.state.first { it.pending.isEmpty() }.pending.size)
+        assertEquals(SyncState.Idle, model.state.value.sync)
+        assertEquals(true, model.state.value.online)
+    }
+
+    @Test
+    fun conflict_offersBothChoices_andKeepMineCallsTheEngine() = runTest {
+        conflictOn("v1")
+        val model = viewModel()
+        assertEquals(SyncState.Conflict("v1"), model.state.first { it.sync is SyncState.Conflict }.sync)
+
+        // Keep mine: the engine reads the server's visit, then resends with the server's version
+        server = { request ->
+            if (request.method.value == "GET") visitReply(visit("v1", version = 4, pressure = 4.0))
+            else visitReply(visit("v1", version = 5, pressure = 5.0))
+        }
+        model.keepMine("v1").join()
+
+        assertEquals(listOf("GET visits/v1", "PUT visits/v1/extinguishers/e1"), sent)
+        assertEquals(SyncState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun useServer_isCalledOnlyAfterTheUserConfirms() = runTest {
+        conflictOn("v1")
+        server = { visitReply(visit("v1", version = 4, pressure = 4.0)) }
+        val model = viewModel()
+
+        // The first choice only asks: nothing reaches the engine, the queued changes stay
+        model.askUseServer("v1")
+        assertEquals("v1", model.state.first { it.confirmingDiscard != null }.confirmingDiscard)
+        assertEquals(emptyList(), sent)
+        assertEquals(1, store.pending().size)
+
+        // Cancelling closes the question and still sends nothing
+        model.cancelUseServer()
+        assertNull(model.state.first { it.confirmingDiscard == null }.confirmingDiscard)
+        assertEquals(emptyList(), sent)
+        assertEquals(1, store.pending().size)
+
+        // Asking again and confirming takes the server's side
+        model.askUseServer("v1")
+        model.state.first { it.confirmingDiscard != null }
+        model.confirmUseServer()?.join()
+        assertEquals(listOf("GET visits/v1"), sent)
+        assertEquals(0, store.pending().size)
+        assertNull(model.state.first { it.confirmingDiscard == null }.confirmingDiscard)
+    }
+}

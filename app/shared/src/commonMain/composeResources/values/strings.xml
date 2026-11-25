@@ -848,4 +848,25 @@
     <string name="offline_prepare_stale">Dados preparados há mais de 7 dias. Prepare de novo antes de sair.</string>
     <string name="offline_prepare_error_no_connection">Não foi possível preparar os dados. Verifique a ligação.</string>
     <string name="offline_prepare_error_failed">Não foi possível preparar os dados. Verifique a ligação.</string>
+    <!-- Sincronização (canvas "FireBook — Sincronização") -->
+    <string name="sync_offline_pending">Sem ligação · %1$d alterações guardadas no dispositivo</string>
+    <string name="sync_all_sent">Tudo enviado</string>
+    <string name="sync_pending">Por enviar</string>
+    <string name="sync_send_now">Enviar agora</string>
+    <string name="sync_sending">A enviar %1$d de %2$d…</string>
+    <string name="sync_conflict_message">Esta manutenção foi alterada noutro dispositivo.</string>
+    <string name="sync_keep_mine">Manter a minha versão</string>
+    <string name="sync_use_server">Ver a versão do servidor</string>
+    <string name="sync_failed">Não foi possível enviar. Tente novamente.</string>
+    <string name="sync_retry">Tentar novamente</string>
+    <!-- Sincronização: copy not on the canvas, for the design team to confirm -->
+    <string name="sync_title">Sincronização</string>
+    <string name="sync_status_description">Estado da sincronização</string>
+    <string name="sync_change_open">Abertura da visita</string>
+    <string name="sync_change_save_record">Registo de extintor</string>
+    <string name="sync_change_add_extinguisher">Extintor acrescentado</string>
+    <string name="sync_change_submit">Conclusão da visita</string>
+    <string name="sync_discard_message">As alterações guardadas neste dispositivo para esta visita serão descartadas e substituídas pela versão do servidor.</string>
+    <string name="sync_discard_confirm">Descartar as minhas alterações</string>
+    <string name="sync_discard_cancel">Cancelar</string>
 </resources>
