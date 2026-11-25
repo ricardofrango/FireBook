@@ -141,7 +141,7 @@ class SyncViewModelTest {
 
         assertEquals(listOf("PUT visits/v1/extinguishers/e1"), sent)
         assertEquals(0, model.state.first { it.pending.isEmpty() }.pending.size)
-        assertEquals(SyncState.Idle, model.state.value.sync)
+        assertEquals(SyncState.Idle, model.state.first { it.sync == SyncState.Idle }.sync)
         assertEquals(true, model.state.value.online)
     }
 
@@ -212,7 +212,7 @@ class SyncViewModelTest {
         conflictOn(visitId)
         server = { errorReply(HttpStatusCode.NotFound, "not_found") }
         engine.useServer(visitId)
-        assertEquals(SyncState.Failed(visitId, VISIT_GONE_MESSAGE), engine.state.value)
+        assertEquals(SyncState.Failed(visitId, "A visita já não existe no servidor; as alterações ficam guardadas no dispositivo", FailureReason.VISIT_GONE), engine.state.value)
         sent.clear()
     }
 
@@ -253,5 +253,64 @@ class SyncViewModelTest {
         assertNull(model.confirmDiscardLocal())
         assertEquals(1, store.pending().size)
         assertEquals(true, store.visit("v1") != null)
+    }
+
+    @Test
+    fun discardLocal_isRefusedForAVisitThatNeverReachedTheServer() = runTest {
+        // OPEN conflict (visit_in_progress), then the server has no such visit: a 404 that does not mean "deleted"
+        store.saveAndEnqueue(visit("v1"), OutboxChange(ChangeKind.OPEN, "v1", "POST", "installations/i-v1/visits", "{}", null))
+        server = { errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_IN_PROGRESS) }
+        engine.syncOnce()
+        server = { errorReply(HttpStatusCode.NotFound, "not_found") }
+        engine.useServer("v1")
+        val failed = engine.state.value
+        assertEquals(true, failed is SyncState.Failed && failed.reason == FailureReason.OTHER)
+        val model = viewModel()
+
+        model.askDiscardLocal("v1")
+        assertNull(model.state.first { it.sync is SyncState.Failed }.confirmingDiscardLocal)
+        assertNull(model.confirmDiscardLocal())
+        assertEquals(1, store.pending().size)
+        assertEquals(true, store.visit("v1") != null)
+    }
+
+    @Test
+    fun askDiscardLocal_isRefusedWhenTheVisitIsNotGone_evenIfItBecomesGoneLater() = runTest {
+        conflictOn("v1")
+        val model = viewModel()
+
+        // Conflict, not gone: refused. If the ask were accepted anyway, the flag would show once the visit is gone
+        model.askDiscardLocal("v1")
+        server = { errorReply(HttpStatusCode.NotFound, "not_found") }
+        engine.useServer("v1")
+
+        assertNull(model.state.first { it.sync is SyncState.Failed }.confirmingDiscardLocal)
+    }
+
+    @Test
+    fun confirmDiscardLocal_doesNothingOnceTheEngineMovedOn() = runTest {
+        visitGoneOn("v1")
+        val model = viewModel()
+        model.askDiscardLocal("v1")
+        model.state.first { it.confirmingDiscardLocal != null }
+
+        // The engine moves on (a retry sends the queued change): the question no longer applies
+        server = { visitReply(visit("v1", version = 1, pressure = 5.0)) }
+        engine.syncOnce()
+
+        assertNull(model.confirmDiscardLocal())
+        assertEquals(true, store.visit("v1") != null)
+    }
+
+    @Test
+    fun discardLocal_isRefusedForAGoneFailureOfAnotherVisit() = runTest {
+        visitGoneOn("v1")
+        val model = viewModel()
+
+        model.askDiscardLocal("v2")
+
+        assertNull(model.state.first { it.sync is SyncState.Failed }.confirmingDiscardLocal)
+        assertNull(model.confirmDiscardLocal())
+        assertEquals(1, store.pending().size)
     }
 }

@@ -12,7 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ricardofrango.firebook.offline.SyncState
-import com.ricardofrango.firebook.offline.VISIT_GONE_MESSAGE
+import com.ricardofrango.firebook.offline.FailureReason
 import com.ricardofrango.firebook.presentation.components.ConfirmDialog
 import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.presentation.components.SecondaryButton
@@ -81,7 +81,7 @@ fun ConflictContent(
             Text(sync.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SecondaryButton(stringResource(Res.string.sync_retry), onClick = onRetry, modifier = Modifier.fillMaxWidth())
             // Only for a visit the server no longer has: retrying cannot help, and the user may drop it
-            if (sync.message == VISIT_GONE_MESSAGE) {
+            if (sync.reason == FailureReason.VISIT_GONE) {
                 SecondaryButton(stringResource(Res.string.sync_discard_local_confirm), onClick = { onDiscardLocal(sync.visitId) }, modifier = Modifier.fillMaxWidth())
             }
         }

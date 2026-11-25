@@ -2,11 +2,11 @@ package com.ricardofrango.firebook.presentation.offline
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ricardofrango.firebook.offline.FailureReason
 import com.ricardofrango.firebook.offline.OfflineVisitStore
 import com.ricardofrango.firebook.offline.OutboxEntry
 import com.ricardofrango.firebook.offline.SyncEngine
 import com.ricardofrango.firebook.offline.SyncState
-import com.ricardofrango.firebook.offline.VISIT_GONE_MESSAGE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,7 +67,7 @@ class SyncViewModel(
     }
 
     private fun SyncState.isConflictOf(visitId: String) = this is SyncState.Conflict && this.visitId == visitId
-    private fun SyncState.isGoneOf(visitId: String) = this is SyncState.Failed && this.visitId == visitId && message == VISIT_GONE_MESSAGE
+    private fun SyncState.isGoneOf(visitId: String) = this is SyncState.Failed && this.visitId == visitId && reason == FailureReason.VISIT_GONE
 
     /** "Enviar agora": a sync pass. The returned job ends when the pass does. */
     fun sendNow(): Job = viewModelScope.launch { engine.syncOnce() }

@@ -344,9 +344,40 @@ class SyncEngineTest {
         assertEquals(rowsBefore, pendingFor("v1"))
         assertEquals(visitBefore, store.visit("v1"))
         assertEquals(
-            SyncState.Failed("v1", "A visita já não existe no servidor; as alterações ficam guardadas no dispositivo"),
+            SyncState.Failed("v1", "A visita ainda não foi criada no servidor; as alterações ficam guardadas no dispositivo"),
             engine.state.value,
         )
+    }
+
+    @Test
+    fun useServer_onA404_afterTheVisitWasOnTheServer_isVisitGone() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0))
+        server = { request ->
+            if (request.method == "GET") respond("", HttpStatusCode.NotFound) else errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED)
+        }
+        val engine = engine()
+        engine.syncOnce()
+        engine.useServer("v1")
+
+        val state = engine.state.value
+        assertIs<SyncState.Failed>(state)
+        assertEquals(FailureReason.VISIT_GONE, state.reason)
+        assertEquals(1, pendingFor("v1").size)
+    }
+
+    @Test
+    fun discardLocal_doesNothingUnlessTheVisitIsGone() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0))
+        server = { errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED) }
+        val engine = engine()
+        engine.syncOnce()
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+
+        engine.discardLocal("v1")
+
+        assertEquals(1, pendingFor("v1").size)
+        assertEquals(true, store.visit("v1") != null)
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
     }
 
     @Test
@@ -465,6 +496,9 @@ class SyncEngineTest {
         val engine = engine()
         engine.syncOnce()
         val v2Before = pendingFor("v2")
+        // The server no longer has v1
+        server = { respond("", HttpStatusCode.NotFound) }
+        engine.useServer("v1")
 
         engine.discardLocal("v1")
 

@@ -30,8 +30,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-/** The [SyncState.Failed] message of a visit that the server no longer has (see [SyncEngine.useServer]). */
-const val VISIT_GONE_MESSAGE = "A visita já não existe no servidor; as alterações ficam guardadas no dispositivo"
+/** Why a visit stopped with [SyncState.Failed]. */
+enum class FailureReason {
+    /** The server once had the visit and no longer does: the user may discard what is on the device. */
+    VISIT_GONE,
+
+    /** Any other refusal or error: only a retry is offered. */
+    OTHER,
+}
 
 /** Where the sending of the outbox stands, for the "Sincronização" screens. */
 sealed interface SyncState {
@@ -45,7 +51,7 @@ sealed interface SyncState {
     data class Waiting(val pending: Int) : SyncState
 
     /** The server refused a change of [visitId]; its later changes wait. */
-    data class Failed(val visitId: String, val message: String) : SyncState
+    data class Failed(val visitId: String, val message: String, val reason: FailureReason = FailureReason.OTHER) : SyncState
 
     /** The server's visit [visitId] changed or moved on; the user chooses "Manter a minha versão" or "Ver a versão do servidor". */
     data class Conflict(val visitId: String) : SyncState
@@ -167,7 +173,15 @@ class SyncEngine(
     suspend fun useServer(visitId: String) = running.withLock {
         val server = when (val read = readServerVisit(visitId)) {
             is ServerRead.Found -> read.visit
-            ServerRead.Missing -> return@withLock run { _state.value = SyncState.Failed(visitId, MISSING_ON_SERVER) }
+            ServerRead.Missing -> return@withLock run {
+                // A visit whose OPEN is still queued never reached the server: its 404 does not mean it was deleted
+                val neverCreated = db { store.pendingFor(visitId) }.any { it.change.kind == ChangeKind.OPEN }
+                _state.value = if (neverCreated) {
+                    SyncState.Failed(visitId, NOT_CREATED_ON_SERVER)
+                } else {
+                    SyncState.Failed(visitId, MISSING_ON_SERVER, FailureReason.VISIT_GONE)
+                }
+            }
             ServerRead.Offline -> return@withLock waiting()
             is ServerRead.Refused -> return@withLock run { _state.value = SyncState.Failed(visitId, read.message) }
         }
@@ -178,9 +192,12 @@ class SyncEngine(
     /**
      * Drops [visitId] from the device: its queued changes and the local visit, for a visit the server no longer has.
      * This loses records made on the device, so callers ask the user first. Then the state moves to the next conflict or
-     * failure left, or [SyncState.Idle].
+     * conflict left, or [SyncState.Idle]. Does nothing unless the engine is still in [SyncState.Failed] with
+     * [FailureReason.VISIT_GONE] for [visitId].
      */
     suspend fun discardLocal(visitId: String) = running.withLock {
+        val current = _state.value
+        if (current !is SyncState.Failed || current.visitId != visitId || current.reason != FailureReason.VISIT_GONE) return@withLock
         db { store.discardVisit(visitId) }
         settle()
     }
@@ -322,7 +339,10 @@ class SyncEngine(
         const val OUTCOME_FAILED = "failed"
 
         /** useServer on a visit the server does not have: the device keeps it and its changes. */
-        const val MISSING_ON_SERVER = VISIT_GONE_MESSAGE
+        const val MISSING_ON_SERVER = "A visita já não existe no servidor; as alterações ficam guardadas no dispositivo"
+
+        /** useServer on a visit whose OPEN never reached the server: the device keeps it and its changes. */
+        const val NOT_CREATED_ON_SERVER = "A visita ainda não foi criada no servidor; as alterações ficam guardadas no dispositivo"
 
         /** The 409 codes that need the user's choice; any other refusal is a failure. */
         val CONFLICT_CODES = setOf(
