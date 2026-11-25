@@ -10,6 +10,8 @@ import com.ricardofrango.firebook.network.bodyOrNull
 import com.ricardofrango.firebook.network.sendOrNull
 import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
 import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
+import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryItemDto
+import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryResponse
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
 import com.ricardofrango.firebook.visits.api.PlannedExtinguisherDto
 import com.ricardofrango.firebook.visits.api.RejectionDto
@@ -23,6 +25,8 @@ import com.ricardofrango.firebook.visits.api.VisitSignaturesDto
 import com.ricardofrango.firebook.visits.api.WorkshopDto
 import com.ricardofrango.firebook.visits.domain.AddToVisitResult
 import com.ricardofrango.firebook.visits.domain.ExtinguisherElsewhere
+import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
+import com.ricardofrango.firebook.visits.domain.HistoryCorrection
 import com.ricardofrango.firebook.visits.domain.NewVisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.PlannedExtinguisher
 import com.ricardofrango.firebook.visits.domain.PreviousRecord
@@ -108,6 +112,11 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
         change { client.put("visits/$visitId/extinguishers/$extinguisherId/correction") { json(CorrectVisitRecordRequest(record.toDto(), reason)) } }
 
     override suspend fun validate(visitId: String) = change { client.post("visits/$visitId/validate") }
+
+    override suspend fun extinguisherHistory(extinguisherId: String): LoadResult<List<ExtinguisherHistoryItem>> =
+        load<ExtinguisherHistoryResponse, List<ExtinguisherHistoryItem>>({ client.get("extinguishers/$extinguisherId/history") }) { response ->
+            response.items.map { it.toDomain() }
+        }
 
     private suspend fun change(request: suspend () -> HttpResponse): VisitChangeResult {
         val response = sendOrNull(request) ?: return VisitChangeResult.Failed(VisitError.NO_CONNECTION)
@@ -198,6 +207,16 @@ internal fun VisitRecord.toDto() = VisitRecordDto(
     replacedParts = replacedParts, observations = observations, result = result,
     rejections = rejections.map { RejectionDto(it.reasonCode, it.component, it.description, it.action) },
     operationalOnSite = operationalOnSite, outcome = outcome, replacedById = replacedById,
+)
+
+private fun ExtinguisherHistoryItemDto.toDomain() = ExtinguisherHistoryItem(
+    visitId = visitId,
+    visitDate = visitDate.toDate() ?: CalendarDate(1970, 1, 1),
+    installation = installation.toDomain(),
+    technician = UserRef(technician.id, technician.name),
+    status = status,
+    record = record.toDomain(),
+    corrections = corrections.map { HistoryCorrection(it.reason, Instant.parse(it.correctedAt), UserRef(it.correctedBy.id, it.correctedBy.name)) },
 )
 
 private fun VisitResponse.toDomain() = Visit(

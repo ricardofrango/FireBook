@@ -95,6 +95,20 @@ data class VisitBlocker(val extinguisherId: String, val kind: VisitBlockerKind, 
 /** A change a coordinator made to an extinguisher's record after the visit was submitted, with its reason. */
 data class VisitCorrection(val extinguisherId: String, val extinguisherNumber: String, val reason: String, val correctedAt: Instant, val correctedBy: UserRef)
 
+/** A correction made to a visit's record, as the extinguisher's history shows it. */
+data class HistoryCorrection(val reason: String, val correctedAt: Instant, val correctedBy: UserRef)
+
+/** One validated visit an extinguisher took part in (REQUIREMENTS section 9). */
+data class ExtinguisherHistoryItem(
+    val visitId: String,
+    val visitDate: CalendarDate,
+    val installation: VisitInstallation,
+    val technician: UserRef,
+    val status: VisitExtinguisherStatus,
+    val record: VisitRecord,
+    val corrections: List<HistoryCorrection>,
+)
+
 /** A visit in the list of those awaiting validation. [notVerified]: not found, inaccessible, taken to the workshop, or replaced. */
 data class VisitSummary(
     val id: String,

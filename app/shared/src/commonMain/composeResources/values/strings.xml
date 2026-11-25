@@ -329,6 +329,12 @@
     <string name="extinguisher_last_charge">Último carregamento</string>
     <string name="extinguisher_location_detail">Localização detalhada</string>
     <string name="extinguisher_history_placeholder">As manutenções deste extintor vão aparecer aqui.</string>
+    <string name="extinguisher_history_empty">Ainda sem manutenções validadas.</string>
+    <string name="extinguisher_history_error">Não foi possível carregar o histórico.</string>
+    <string name="extinguisher_history_pressure">Pressão %1$s bar</string>
+    <string name="extinguisher_history_weight">Peso final %1$s kg</string>
+    <string name="extinguisher_history_batch">Lote %1$s</string>
+    <string name="extinguisher_history_corrected">Corrigido por %1$s em %2$s: %3$s</string>
     <string name="extinguisher_replaces">Substitui o extintor Nº %1$s</string>
     <string name="extinguisher_replaced_by">Substituído pelo extintor Nº %1$s</string>
     <string name="extinguisher_removed_reason">Motivo da retirada</string>

@@ -70,6 +70,7 @@ import com.ricardofrango.firebook.visits.domain.AddVisitExtinguisherUseCase
 import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
 import com.ricardofrango.firebook.visits.domain.ListVisitsAwaitingValidationUseCase
 import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
+import com.ricardofrango.firebook.visits.domain.GetExtinguisherHistoryUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitInProgressUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
 import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
@@ -130,6 +131,7 @@ private val useCaseModule = module {
     factory { SaveVisitRecordUseCase(get()) }
     factory { AddVisitExtinguisherUseCase(get()) }
     factory { SubmitVisitUseCase(get()) }
+    factory { GetExtinguisherHistoryUseCase(get()) }
     factory { ListVisitsAwaitingValidationUseCase(get()) }
     factory { CorrectVisitRecordUseCase(get()) }
     factory { ValidateVisitUseCase(get()) }
@@ -151,7 +153,7 @@ private val viewModelModule = module {
     viewModel { params -> CustomerFormViewModel(params.getOrNull(), get()) }
     viewModel { params -> InstallationDetailsViewModel(params.get(), get(), get()) }
     viewModel { params -> ExtinguishersViewModel(params.get(), get(), get()) }
-    viewModel { params -> ExtinguisherDetailsViewModel(params.get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { params -> ExtinguisherDetailsViewModel(params.get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     // Installation id, the extinguisher being edited (or null), and the one a new extinguisher replaces (or null)
     viewModel { params -> ExtinguisherFormViewModel(params[0], params[1], params[2], get(), get(), get()) }
     viewModel { params -> InstallationFormViewModel(params.get(), params.get(), params.getOrNull(), get(), get()) }

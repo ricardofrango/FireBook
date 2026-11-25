@@ -12,6 +12,7 @@ import com.ricardofrango.firebook.visits.domain.PreviousRecord
 import com.ricardofrango.firebook.visits.domain.RejectionReason
 import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitBlocker
+import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
 import com.ricardofrango.firebook.visits.domain.VisitContact
 import com.ricardofrango.firebook.visits.domain.VisitCorrection
@@ -102,6 +103,7 @@ class FakeVisitsRepository : VisitsRepository {
     val submitted = mutableListOf<VisitSignatures>()
     var awaiting: LoadResult<List<VisitSummary>> = LoadResult.Loaded(listOf(testVisitSummary()))
     var validated = 0
+    var history: LoadResult<List<ExtinguisherHistoryItem>> = LoadResult.Loaded(emptyList())
 
     data class OpenCall(val installationId: String, val workshopId: String, val contactsConfirmed: Boolean, val charges: Set<String>, val hydraulicTests: Set<String>)
 
@@ -163,6 +165,8 @@ class FakeVisitsRepository : VisitsRepository {
         )
         return VisitChangeResult.Changed(visit)
     }
+
+    override suspend fun extinguisherHistory(extinguisherId: String): LoadResult<List<ExtinguisherHistoryItem>> = history
 
     override suspend fun validate(visitId: String): VisitChangeResult {
         failure()?.let { return it }

@@ -35,6 +35,14 @@ import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.presentation.customers.LoadError
 import com.ricardofrango.firebook.presentation.extinguisher.ExtinguisherDetailsUiState
 import com.ricardofrango.firebook.presentation.extinguisher.ExtinguisherDetailsViewModel
+import com.ricardofrango.firebook.presentation.extinguisher.ExtinguisherHistoryState
+import com.ricardofrango.firebook.visits.FakeVisitsRepository
+import com.ricardofrango.firebook.visits.testVisitInstallation
+import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
+import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
+import com.ricardofrango.firebook.visits.domain.GetExtinguisherHistoryUseCase
+import com.ricardofrango.firebook.visits.domain.VisitRecord
+import com.ricardofrango.firebook.customers.domain.UserRef
 import com.ricardofrango.firebook.presentation.extinguisher.StatusDialog
 import com.ricardofrango.firebook.presentation.extinguisherform.ExtinguisherFormUiState
 import com.ricardofrango.firebook.presentation.extinguisherform.ExtinguisherFormViewModel
@@ -63,9 +71,11 @@ class ExtinguishersViewModelsTest : ViewModelTest() {
     @AfterTest
     fun after() = tearDown()
 
+    private val visits = FakeVisitsRepository()
+
     private fun details() = ExtinguisherDetailsViewModel(
         "e1", GetExtinguisherUseCase(repository), ListExtinguishersUseCase(repository), SearchInstallationsUseCase(repository), ChangeExtinguisherStatusUseCase(repository),
-        GetPhotoUseCase(repository), UploadPhotoUseCase(repository), DeletePhotoUseCase(repository),
+        GetPhotoUseCase(repository), UploadPhotoUseCase(repository), DeletePhotoUseCase(repository), GetExtinguisherHistoryUseCase(visits),
     )
 
     private fun form(editing: com.ricardofrango.firebook.extinguishers.domain.Extinguisher? = null, replacesId: String? = null) = ExtinguisherFormViewModel(
@@ -341,5 +351,25 @@ class ExtinguishersViewModelsTest : ViewModelTest() {
         assertIs<ExtinguisherFormUiState.Saved>(viewModel.uiState.value)
         assertEquals(1, repository.saved.size, "Created once")
         assertEquals(listOf("replace e1 new", "replace e1 new"), repository.changes)
+    }
+
+    @Test
+    fun history_showsTheValidatedVisits_andAnEmptyOrFailedLoadIsSaid() = runTest(dispatcher) {
+        visits.history = LoadResult.Loaded(
+            listOf(
+                ExtinguisherHistoryItem(
+                    "v1", CalendarDate(2026, 11, 15), testVisitInstallation, UserRef("u1", "Ana Mendes"),
+                    VisitExtinguisherStatus.APPROVED, VisitRecord(finalWeightKg = 9.8), emptyList(),
+                ),
+            ),
+        )
+        val viewModel = details()
+        testScheduler.advanceUntilIdle()
+        assertEquals("Ana Mendes", (viewModel.history.value as ExtinguisherHistoryState.Content).items.single().technician.name)
+
+        visits.history = LoadResult.NoConnection
+        viewModel.loadHistory()
+        testScheduler.advanceUntilIdle()
+        assertEquals(ExtinguisherHistoryState.Error(LoadError.NO_CONNECTION), viewModel.history.value)
     }
 }

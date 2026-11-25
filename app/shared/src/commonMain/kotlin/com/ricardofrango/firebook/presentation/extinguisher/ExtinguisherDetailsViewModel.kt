@@ -19,6 +19,7 @@ import com.ricardofrango.firebook.extinguishers.domain.ListExtinguishersUseCase
 import com.ricardofrango.firebook.extinguishers.domain.SearchInstallationsUseCase
 import com.ricardofrango.firebook.extinguishers.domain.StatusChangeError
 import com.ricardofrango.firebook.extinguishers.domain.StatusChangeResult
+import com.ricardofrango.firebook.visits.domain.GetExtinguisherHistoryUseCase
 import com.ricardofrango.firebook.presentation.customers.LoadError
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,7 +38,11 @@ class ExtinguisherDetailsViewModel(
     private val getPhotoUseCase: GetPhotoUseCase,
     private val uploadPhotoUseCase: UploadPhotoUseCase,
     private val deletePhotoUseCase: DeletePhotoUseCase,
+    private val getHistoryUseCase: GetExtinguisherHistoryUseCase,
 ) : ViewModel() {
+
+    private val _history = MutableStateFlow<ExtinguisherHistoryState>(ExtinguisherHistoryState.Loading)
+    val history: StateFlow<ExtinguisherHistoryState> = _history.asStateFlow()
 
     private val _uiState = MutableStateFlow<ExtinguisherDetailsUiState>(ExtinguisherDetailsUiState.Loading)
     val uiState: StateFlow<ExtinguisherDetailsUiState> = _uiState.asStateFlow()
@@ -60,7 +65,21 @@ class ExtinguisherDetailsViewModel(
         refresh()
     }
 
+    /** Loads the history again; it is kept on screen while it reloads. */
+    fun loadHistory() {
+        if (_history.value !is ExtinguisherHistoryState.Content) _history.value = ExtinguisherHistoryState.Loading
+        viewModelScope.launch {
+            _history.value = when (val result = getHistoryUseCase(extinguisherId)) {
+                is LoadResult.Loaded -> ExtinguisherHistoryState.Content(result.value)
+                LoadResult.NotFound -> ExtinguisherHistoryState.Content(emptyList())
+                LoadResult.NoConnection -> ExtinguisherHistoryState.Error(LoadError.NO_CONNECTION)
+                LoadResult.UnexpectedError -> ExtinguisherHistoryState.Error(LoadError.UNEXPECTED)
+            }
+        }
+    }
+
     fun refresh(quietly: Boolean = false) {
+        loadHistory()
         if (!quietly || _uiState.value !is ExtinguisherDetailsUiState.Content) _uiState.value = ExtinguisherDetailsUiState.Loading
         viewModelScope.launch {
             _uiState.value = when (val result = getExtinguisherUseCase(extinguisherId)) {
