@@ -17,6 +17,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,10 +51,10 @@ sealed interface SyncState {
 /**
  * Sends the outbox of [store] through [client] (base URL and auth already configured).
  *
- * Each visit's changes go in `seq` order, one visit at a time. A visit stops at its first refusal or conflict and the
- * other visits go on; a network failure stops the pass and keeps every row. The server treats each change as safe to
- * repeat (same visit ID, same record, same extinguisher ID, same submission), so a change sent again after a lost reply
- * is accepted without being applied twice.
+ * Each visit's changes go in `seq` order, one visit at a time. A visit stops at its first refusal, server error or
+ * conflict and the other visits go on; a network failure (no response) stops the pass and keeps every row. The server
+ * treats each change as safe to repeat (same visit ID, same record, same extinguisher ID, same submission), so a change
+ * sent again after a lost reply is accepted without being applied twice.
  *
  * Passes, [keepMine] and [useServer] run one at a time.
  */
@@ -70,23 +71,41 @@ class SyncEngine(
     /** How many changes wait in the outbox; the Android scheduler keeps its periodic job while this is above zero. */
     fun pendingCount(): Flow<Int> = store.pendingCount()
 
+    /**
+     * Runs [block] once no pass, [keepMine] or [useServer] is running. The Android scheduler uses it so that cancelling
+     * the periodic job never cancels a pass midway.
+     */
+    suspend fun <T> whenNotSyncing(block: suspend () -> T): T = running.withLock { block() }
+
     /** Sends every visit whose changes are not waiting on a conflict. */
     suspend fun syncOnce() = running.withLock {
-        val byVisit = db { store.pending() }.groupBy { it.change.visitId }
-        val conflicts = byVisit.filterValues { rows -> rows.any { it.conflict } }.keys
-        val toSend = byVisit.filterKeys { it !in conflicts }
-        val progress = Progress(total = toSend.values.sumOf { it.size })
+        // Problems met in this pass come first, conflicts left from earlier passes after them
         val problems = mutableListOf<SyncState>()
-        problems += byVisit.keys.filter { it in conflicts }.map { SyncState.Conflict(it) }
+        val earlierConflicts = mutableListOf<SyncState>()
+        var progress = Progress(total = 0)
+        var completed = false
+        try {
+            val byVisit = db { store.pending() }.groupBy { it.change.visitId }
+            val conflicts = byVisit.filterValues { rows -> rows.any { it.conflict } }.keys
+            val toSend = byVisit.filterKeys { it !in conflicts }
+            progress = Progress(total = toSend.values.sumOf { it.size })
+            earlierConflicts += conflicts.map { SyncState.Conflict(it) }
 
-        for ((visitId, rows) in toSend) {
-            when (val outcome = send(visitId, rows, progress)) {
-                VisitOutcome.Sent -> Unit
-                is VisitOutcome.Stopped -> problems += outcome.state
-                VisitOutcome.Offline -> break
+            for ((visitId, rows) in toSend) {
+                when (val outcome = send(visitId, rows, progress)) {
+                    VisitOutcome.Sent -> Unit
+                    is VisitOutcome.Stopped -> problems += outcome.state
+                    VisitOutcome.Offline -> break
+                }
+            }
+            completed = true
+        } finally {
+            // Also when the pass is cancelled: the state never stays at Sending. A cancelled pass that left changes
+            // behind reports them as waiting for the next try.
+            withContext(NonCancellable) {
+                _state.value = finalState(problems + earlierConflicts, offline = progress.offline || !completed)
             }
         }
-        _state.value = finalState(problems, progress.offline)
     }
 
     /**
@@ -122,27 +141,34 @@ class SyncEngine(
             },
         )
         db { store.rebaseVisitChanges(visitId, ifMatchBySeq, rebased) }
-        val fresh = db { store.pendingFor(visitId) }
-        val progress = Progress(total = fresh.size)
-        _state.value = when (val outcome = send(visitId, fresh, progress)) {
-            VisitOutcome.Sent -> finalState(otherConflicts(), offline = false)
-            is VisitOutcome.Stopped -> outcome.state
-            VisitOutcome.Offline -> waitingState()
+        var outcome: VisitOutcome? = null
+        try {
+            val fresh = db { store.pendingFor(visitId) }
+            outcome = send(visitId, fresh, Progress(total = fresh.size))
+        } finally {
+            withContext(NonCancellable) {
+                _state.value = when (val done = outcome) {
+                    VisitOutcome.Sent -> finalState(otherConflicts(), offline = false)
+                    is VisitOutcome.Stopped -> done.state
+                    VisitOutcome.Offline, null -> waitingState()
+                }
+            }
         }
     }
 
     /**
-     * Takes the server's side of [visitId]: drops its queued changes and replaces the local visit with the server's
-     * (or removes it, when the server has no such visit). If the server cannot be reached, nothing changes.
+     * Takes the server's side of [visitId]: drops its queued changes and replaces the local visit with the server's.
+     * If the server cannot be reached, or has no such visit, nothing changes: the device's changes are never dropped
+     * without a server visit to replace them.
      */
     suspend fun useServer(visitId: String) = running.withLock {
         val server = when (val read = readServerVisit(visitId)) {
             is ServerRead.Found -> read.visit
-            ServerRead.Missing -> null
+            ServerRead.Missing -> return@withLock run { _state.value = SyncState.Failed(visitId, MISSING_ON_SERVER) }
             ServerRead.Offline -> return@withLock waiting()
             is ServerRead.Refused -> return@withLock run { _state.value = SyncState.Failed(visitId, read.message) }
         }
-        db { store.replaceWithServerVisit(visitId, server) }
+        db { store.replaceWithServerVisit(server) }
         settle()
     }
 
@@ -160,11 +186,14 @@ class SyncEngine(
     }
 
     private suspend fun send(visitId: String, rows: List<OutboxEntry>, progress: Progress): VisitOutcome {
-        for (row in rows) {
+        // If-Match values moved in this pass after a server reply (see shiftLaterSaves); the store already holds them
+        val shifted = mutableMapOf<Long, Int>()
+        rows.forEachIndexed { index, row ->
             _state.value = SyncState.Sending(progress.done, progress.total)
-            val response = sendOrNull { request(row.change) }
-            if (response == null || response.status.value >= 500) {
-                // Not refused: the server was not reached or could not answer. Keep the row and stop the pass.
+            val change = shifted[row.seq]?.let { row.change.copy(ifMatch = it) } ?: row.change
+            val response = sendOrNull { request(change) }
+            if (response == null) {
+                // The server was not reached: keep the row and stop the pass
                 progress.offline = true
                 return VisitOutcome.Offline
             }
@@ -176,8 +205,10 @@ class SyncEngine(
                     if (visit != null) store.saveSyncedVisit(visit)
                 }
                 progress.done++
-                continue
+                if (visit != null) shiftLaterSaves(change, visit, rows.drop(index + 1), shifted)
+                return@forEachIndexed
             }
+            // A refusal (4xx) or a server error (5xx): this visit stops, the others go on
             val error = readError(response)
             val conflict = response.status == HttpStatusCode.Conflict && error.code in CONFLICT_CODES
             db {
@@ -188,6 +219,28 @@ class SyncEngine(
         }
         return VisitOutcome.Sent
     }
+
+    /**
+     * After a save of an extinguisher was accepted, its next queued saves follow the version in the server's reply
+     * ([visit]), which is the server's state right after that save. The server does not bump the version when the
+     * record it receives equals the stored one, so without this the next save would be refused as `visit_changed`.
+     */
+    private suspend fun shiftLaterSaves(sent: OutboxChange, visit: VisitResponse, later: List<OutboxEntry>, shifted: MutableMap<Long, Int>) {
+        val extinguisherId = sent.savedExtinguisher() ?: return
+        val serverVersion = visit.extinguishers.firstOrNull { it.id == extinguisherId }?.version ?: return
+        val next = later.firstOrNull { it.change.savedExtinguisher() == extinguisherId } ?: return
+        val expected = shifted[next.seq] ?: next.change.ifMatch ?: return
+        val delta = serverVersion - expected
+        if (delta == 0) return
+        db { store.shiftQueuedSaves(sent.visitId, extinguisherId, afterSeq = next.seq - 1, delta = delta) }
+        later.filter { it.change.savedExtinguisher() == extinguisherId }.forEach { row ->
+            val current = shifted[row.seq] ?: row.change.ifMatch ?: return@forEach
+            shifted[row.seq] = current + delta
+        }
+    }
+
+    private fun OutboxChange.savedExtinguisher(): String? =
+        if (kind == ChangeKind.SAVE_RECORD) path.substringAfterLast('/') else null
 
     private suspend fun request(change: OutboxChange): HttpResponse = client.request(change.path) {
         method = HttpMethod.parse(change.method)
@@ -209,7 +262,6 @@ class SyncEngine(
         return when {
             response.status == HttpStatusCode.OK -> decodeVisit(response)?.let { ServerRead.Found(it) } ?: ServerRead.Refused("Unreadable visit")
             response.status == HttpStatusCode.NotFound -> ServerRead.Missing
-            response.status.value >= 500 -> ServerRead.Offline
             else -> ServerRead.Refused(readError(response).message)
         }
     }
@@ -228,11 +280,13 @@ class SyncEngine(
     private suspend fun decodeVisit(response: HttpResponse): VisitResponse? =
         runCatching { json.decodeFromString(VisitResponse.serializer(), response.bodyAsText()) }.getOrNull()
 
-    /** The first conflict or refusal; otherwise [SyncState.Waiting] if the pass went offline, else [SyncState.Idle]. */
+    /** The first problem (this pass's before earlier conflicts); otherwise [SyncState.Waiting] if the pass went offline, else [SyncState.Idle]. */
     private suspend fun finalState(problems: List<SyncState>, offline: Boolean): SyncState =
         problems.firstOrNull() ?: if (offline) waitingState() else SyncState.Idle
 
-    private suspend fun waitingState(): SyncState = SyncState.Waiting(db { store.pending().size })
+    /** [SyncState.Waiting] with the changes left, or [SyncState.Idle] when none are. */
+    private suspend fun waitingState(): SyncState =
+        db { store.pending().size }.let { pending -> if (pending > 0) SyncState.Waiting(pending) else SyncState.Idle }
 
     private suspend fun waiting() {
         _state.value = waitingState()
@@ -253,6 +307,9 @@ class SyncEngine(
         const val OUTCOME_SENT = "sent"
         const val OUTCOME_CONFLICT = "conflict"
         const val OUTCOME_FAILED = "failed"
+
+        /** useServer on a visit the server does not have: the device keeps it and its changes. */
+        const val MISSING_ON_SERVER = "A visita já não existe no servidor; as alterações ficam guardadas no dispositivo"
 
         /** The 409 codes that need the user's choice; any other refusal is a failure. */
         val CONFLICT_CODES = setOf(

@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
@@ -51,7 +52,10 @@ class SyncScheduler(context: Context, private val engine: SyncEngine) {
                         .build()
                     workManager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
                 } else {
-                    workManager.cancelUniqueWork(WORK_NAME)
+                    // Never while a pass runs: cancelling the job would cancel the worker's pass midway
+                    engine.whenNotSyncing {
+                        if (engine.pendingCount().first() == 0) workManager.cancelUniqueWork(WORK_NAME)
+                    }
                 }
             }
         }

@@ -30,10 +30,13 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class SyncEngineTest {
@@ -123,7 +126,14 @@ class SyncEngineTest {
         enqueue(open("v1"), save("v1", "e1", 0, 5.0), open("v2"), save("v1", "e1", 1, 6.0), submit("v1"))
         val serverV1 = visit("v1", VisitStatus.SUBMITTED, extinguisher("e1", version = 2, pressure = 6.0))
         val serverV2 = visit("v2")
-        server = { request -> visitReply(if (request.path.contains("v2")) serverV2 else serverV1) }
+        server = { request ->
+            when {
+                request.path.contains("v2") -> visitReply(serverV2)
+                // A save moves e1 to the version after the one it was based on
+                request.method == "PUT" -> visitReply(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = request.ifMatch!!.toInt() + 1)))
+                else -> visitReply(serverV1)
+            }
+        }
 
         val engine = engine()
         engine.syncOnce()
@@ -304,7 +314,7 @@ class SyncEngineTest {
             when {
                 request.path.startsWith("visits/v2") -> throw IOException("v2 stays unsent")
                 request.method == "GET" -> visitReply(serverV1)
-                else -> visitReply(accepted)
+                else -> visitReply(accepted.copy(extinguishers = accepted.extinguishers.map { if (it.id == "e1") it.copy(version = request.ifMatch!!.toInt() + 1) else it }))
             }
         }
         engine.keepMine("v1")
@@ -313,6 +323,110 @@ class SyncEngineTest {
         assertEquals(emptyList(), pendingFor("v1"))
         assertEquals(accepted, store.visit("v1"))
         assertEquals(v2Before, pendingFor("v2"))
+    }
+
+    @Test
+    fun useServer_onA404_keepsTheVisitAndItsRows() = runTest {
+        enqueue(open("v1"), save("v1", "e1", 0, 5.0))
+        server = { request ->
+            if (request.method == "GET") respond("", HttpStatusCode.NotFound) else errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_IN_PROGRESS)
+        }
+        val engine = engine()
+        engine.syncOnce()
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+        val rowsBefore = pendingFor("v1")
+        val visitBefore = store.visit("v1")
+
+        sent.clear()
+        engine.useServer("v1")
+
+        assertEquals(listOf(Sent("GET", "visits/v1", "", null, null)), sent)
+        assertEquals(rowsBefore, pendingFor("v1"))
+        assertEquals(visitBefore, store.visit("v1"))
+        assertEquals(
+            SyncState.Failed("v1", "A visita já não existe no servidor; as alterações ficam guardadas no dispositivo"),
+            engine.state.value,
+        )
+    }
+
+    @Test
+    fun serverError_stopsOnlyThatVisit() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0), save("v1", "e1", 1, 6.0), open("v2"))
+        server = { request ->
+            if (request.path.startsWith("visits/v1")) respond("", HttpStatusCode.InternalServerError)
+            else visitReply(visit("v2"), HttpStatusCode.Created)
+        }
+
+        val engine = engine()
+        engine.syncOnce()
+
+        assertEquals(1, sent.count { it.path.startsWith("visits/v1") })
+        assertEquals(1, sent.count { it.path.contains("v2") }, "the other visit is sent in the same pass")
+        val v1 = pendingFor("v1")
+        assertEquals(listOf(1, 0), v1.map { it.attempts })
+        assertEquals("http_500", v1.first().lastError)
+        assertEquals(listOf(false, false), v1.map { it.conflict })
+        assertEquals(emptyList(), pendingFor("v2"))
+        assertIs<SyncState.Failed>(engine.state.value)
+        assertEquals("v1", (engine.state.value as SyncState.Failed).visitId)
+    }
+
+    @Test
+    fun cancelledPass_doesNotStayInSending() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0), save("v1", "e1", 1, 6.0))
+        val engine = engine()
+        lateinit var pass: Job
+        server = { request ->
+            // The pass is cancelled while its last row is answered (as when WorkManager stops the worker)
+            if (request.ifMatch == "1") pass.cancel()
+            visitReply(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = request.ifMatch!!.toInt() + 1)))
+        }
+
+        pass = launch { engine.syncOnce() }
+        pass.join()
+
+        assertTrue(pass.isCancelled)
+        assertEquals(2, sent.size)
+        val state = engine.state.value
+        assertTrue(state !is SyncState.Sending, "state was $state")
+        assertEquals(if (store.pending().isEmpty()) SyncState.Idle else SyncState.Waiting(store.pending().size), state)
+    }
+
+    @Test
+    fun serverNoOp_movesTheNextSaveOfThatExtinguisher() = runTest {
+        // On the device e1 went 0 -> 1 -> 2; the server already held the first record, so it stays at version 0
+        store.saveVisit(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 2, pressure = 6.0)))
+        enqueue(save("v1", "e1", 0, 5.0), save("v1", "e1", 1, 6.0))
+        server = { request ->
+            if (request.ifMatch == "0" && request.body!!.contains("5.0")) {
+                visitReply(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 0, pressure = 5.0)))
+            } else {
+                throw IOException("offline")
+            }
+        }
+
+        val engine = engine()
+        engine.syncOnce()
+
+        assertEquals(listOf("0", "0"), sent.map { it.ifMatch }, "the second save follows the server's version")
+        assertEquals(listOf(0), pendingFor("v1").map { it.change.ifMatch })
+        assertEquals(1, store.visit("v1")!!.extinguishers.single().version, "the next local save follows too")
+        assertEquals(SyncState.Waiting(1), engine.state.value)
+    }
+
+    @Test
+    fun failureInThisPass_isReportedBeforeAnEarlierConflict() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0))
+        server = { errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED) }
+        val engine = engine()
+        engine.syncOnce()
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+
+        enqueue(open("v2"))
+        server = { errorReply(HttpStatusCode.BadRequest, ErrorCodes.INVALID_REQUEST) }
+        engine.syncOnce()
+
+        assertEquals(SyncState.Failed("v2", "refused: ${ErrorCodes.INVALID_REQUEST}"), engine.state.value)
     }
 
     @Test

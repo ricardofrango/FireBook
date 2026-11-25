@@ -171,14 +171,25 @@ class OfflineVisitStore(
         }
     }
 
-    /**
-     * Takes the server's side of a visit: drops its queued changes and replaces the local visit with [serverVisit], or
-     * removes the local visit when the server has none ([serverVisit] null). One transaction.
-     */
-    fun replaceWithServerVisit(visitId: String, serverVisit: VisitResponse?) {
+    /** Takes the server's side of a visit: drops its queued changes and replaces the local visit with [serverVisit]. One transaction. */
+    fun replaceWithServerVisit(serverVisit: VisitResponse) {
         database.transaction {
-            queries.deleteOutboxForVisit(visitId)
-            if (serverVisit != null) upsert(serverVisit) else queries.deleteVisit(visitId)
+            queries.deleteOutboxForVisit(serverVisit.id)
+            upsert(serverVisit)
+        }
+    }
+
+    /**
+     * Moves by [delta] the `If-Match` of the queued saves of [extinguisherId] in [visitId] after [afterSeq], and the
+     * local version of that extinguisher with them, so the next local save follows. One transaction.
+     */
+    fun shiftQueuedSaves(visitId: String, extinguisherId: String, afterSeq: Long, delta: Int) {
+        database.transaction {
+            queries.outboxForVisit(visitId).executeAsList().map { it.toEntry() }
+                .filter { it.seq > afterSeq && it.change.kind == ChangeKind.SAVE_RECORD && it.change.path.substringAfterLast('/') == extinguisherId }
+                .forEach { entry -> entry.change.ifMatch?.let { queries.updateOutboxIfMatch((it + delta).toLong(), entry.seq) } }
+            val local = queries.selectVisit(visitId).executeAsOneOrNull()?.let { decodeVisit(it.payload) } ?: return@transaction
+            upsert(local.copy(extinguishers = local.extinguishers.map { if (it.id == extinguisherId) it.copy(version = it.version + delta) else it }))
         }
     }
 
