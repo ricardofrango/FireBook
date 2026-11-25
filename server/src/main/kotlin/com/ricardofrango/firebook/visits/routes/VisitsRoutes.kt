@@ -14,6 +14,10 @@ import com.ricardofrango.firebook.extinguishers.routes.respondError
 import com.ricardofrango.firebook.extinguishers.routes.toInput
 import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
 import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
+import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryItemDto
+import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryResponse
+import com.ricardofrango.firebook.visits.api.HistoryCorrectionDto
+import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryUseCase
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
 import com.ricardofrango.firebook.visits.api.PlannedExtinguisherDto
 import com.ricardofrango.firebook.visits.api.PreviousRecordDto
@@ -86,6 +90,7 @@ class VisitUseCases(
     val addExtinguisher: AddExtinguisherToVisitUseCase,
     val submit: SubmitVisitUseCase,
     val awaitingValidation: ListVisitsAwaitingValidationUseCase,
+    val history: ExtinguisherHistoryUseCase,
     val correct: CorrectVisitRecordUseCase,
     val validate: ValidateVisitUseCase,
     val visits: VisitRepository,
@@ -137,6 +142,26 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
             get("/visits/{id}") {
                 val id = call.idParameter() ?: return@get call.respondNotFound()
                 call.respondVisit(id, useCases, users, HttpStatusCode.OK)
+            }
+            get("/extinguishers/{id}/history") {
+                val id = call.idParameter() ?: return@get call.respondNotFound()
+                val entries = withContext(Dispatchers.IO) { useCases.history(id) }
+                val items = withContext(Dispatchers.IO) {
+                    entries.map { e ->
+                        ExtinguisherHistoryItemDto(
+                            visitId = e.visit.id.toString(),
+                            visitDate = e.visit.visitDate.toString(),
+                            installation = e.installation.toDto(),
+                            technician = UserRefDto(e.visit.technicianId.toString(), users.findById(e.visit.technicianId)?.name.orEmpty()),
+                            status = e.row.record.status,
+                            record = e.row.record.toDto(),
+                            corrections = e.corrections.map {
+                                HistoryCorrectionDto(it.reason, it.correctedAt.toString(), UserRefDto(it.correctedBy.toString(), users.findById(it.correctedBy)?.name.orEmpty()))
+                            },
+                        )
+                    }
+                }
+                call.respond(ExtinguisherHistoryResponse(items))
             }
         }
 

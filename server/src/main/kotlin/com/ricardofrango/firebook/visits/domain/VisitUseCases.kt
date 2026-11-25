@@ -392,3 +392,28 @@ class ValidateVisitUseCase(
 }
 
 private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
+
+/** One validated visit of an extinguisher, with its installation and the corrections made to its record there. */
+data class ExtinguisherHistoryEntry(
+    val visit: Visit,
+    val row: VisitExtinguisher,
+    val installation: InstallationDetails,
+    val corrections: List<VisitCorrection>,
+)
+
+/** The history of an extinguisher (REQUIREMENTS section 9): its validated visits only, newest first. */
+class ExtinguisherHistoryUseCase(
+    private val visits: VisitRepository,
+    private val getInstallation: GetInstallationUseCase,
+) {
+    operator fun invoke(extinguisherId: UUID): List<ExtinguisherHistoryEntry> =
+        visits.validatedVisitsOf(extinguisherId).mapNotNull { (visit, row) ->
+            val installation = getInstallation(visit.installationId) ?: return@mapNotNull null
+            ExtinguisherHistoryEntry(
+                visit = visit,
+                row = row,
+                installation = installation,
+                corrections = visits.corrections(visit.id).filter { it.extinguisherId == extinguisherId },
+            )
+        }
+}

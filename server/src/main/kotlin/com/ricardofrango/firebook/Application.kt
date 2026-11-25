@@ -64,6 +64,7 @@ import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
 import com.ricardofrango.firebook.visits.domain.PrepareVisitUseCase
 import com.ricardofrango.firebook.visits.domain.SaveVisitRecordUseCase
 import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
+import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryUseCase
 import com.ricardofrango.firebook.visits.domain.ListVisitsAwaitingValidationUseCase
 import com.ricardofrango.firebook.visits.domain.SubmitVisitUseCase
 import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
@@ -216,6 +217,7 @@ fun Application.module() {
                 addExtinguisher = AddExtinguisherToVisitUseCase(visits, createExtinguisher, extinguishers, getInstallation, changeExtinguisherStatus),
                 submit = SubmitVisitUseCase(getVisit, visits, clock),
                 awaitingValidation = ListVisitsAwaitingValidationUseCase(visits, getVisit),
+                history = ExtinguisherHistoryUseCase(visits, getInstallation),
                 correct = CorrectVisitRecordUseCase(visits, clock),
                 validate = ValidateVisitUseCase(getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock),
                 visits = visits,
