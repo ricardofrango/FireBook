@@ -1,0 +1,184 @@
+package com.ricardofrango.firebook.offline
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToOne
+import com.ricardofrango.firebook.offline.db.FireBookDatabase
+import com.ricardofrango.firebook.offline.db.Outbox
+import com.ricardofrango.firebook.visits.VisitStatus
+import com.ricardofrango.firebook.visits.api.OfflineInstallationDto
+import com.ricardofrango.firebook.visits.api.OfflinePackageResponse
+import com.ricardofrango.firebook.visits.api.RejectionReasonDto
+import com.ricardofrango.firebook.visits.api.VisitResponse
+import com.ricardofrango.firebook.visits.api.WorkshopDto
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/** What a pending change does on the server. */
+enum class ChangeKind { OPEN, SAVE_RECORD, ADD_EXTINGUISHER, SUBMIT }
+
+/** A write waiting to be sent: the request to repeat, with the visit version it was made against ([ifMatch]). */
+data class OutboxChange(
+    val kind: ChangeKind,
+    val visitId: String,
+    val method: String,
+    val path: String,
+    val body: String?,
+    val ifMatch: Int?,
+)
+
+/** An [OutboxChange] in the queue, with how the last attempts went. */
+data class OutboxEntry(
+    val seq: Long,
+    val change: OutboxChange,
+    val attempts: Int,
+    val lastError: String?,
+    val conflict: Boolean,
+)
+
+/** When the offline package was downloaded and the installations it holds. */
+data class PackageInfo(val downloadedAt: Instant, val installationIds: Set<String>)
+
+/**
+ * The offline package, the visits worked on the device and the queue of changes to send, over [database].
+ * Payloads are stored as JSON text, encoded with [json].
+ */
+class OfflineVisitStore(
+    private val database: FireBookDatabase,
+    private val json: Json,
+    private val clock: Clock = Clock.System,
+) {
+    private val queries = database.offlineQueries
+    private val workshopsSerializer = ListSerializer(WorkshopDto.serializer())
+    private val reasonsSerializer = ListSerializer(RejectionReasonDto.serializer())
+
+    /** Replaces the package (meta and installations) with [pkg]. Visits made on the device stay. */
+    fun replacePackage(pkg: OfflinePackageResponse) {
+        database.transaction {
+            queries.deletePackageMeta()
+            queries.deleteInstallations()
+            queries.upsertPackageMeta(
+                downloaded_at = pkg.downloadedAt,
+                workshops = json.encodeToString(workshopsSerializer, pkg.workshops),
+                rejection_reasons = json.encodeToString(reasonsSerializer, pkg.rejectionReasons),
+            )
+            pkg.installations.forEach { installation ->
+                queries.upsertInstallation(
+                    installation_id = installation.preparation.installation.id,
+                    payload = json.encodeToString(OfflineInstallationDto.serializer(), installation),
+                )
+            }
+        }
+    }
+
+    /** The package on the device, or null if none was downloaded. */
+    fun packageInfo(): PackageInfo? {
+        val meta = queries.selectPackageMeta().executeAsOneOrNull() ?: return null
+        val ids = queries.selectInstallations().executeAsList().map { it.installation_id }.toSet()
+        return PackageInfo(Instant.parse(meta.downloaded_at), ids)
+    }
+
+    fun packageInstallation(installationId: String): OfflineInstallationDto? =
+        queries.selectInstallation(installationId).executeAsOneOrNull()
+            ?.let { json.decodeFromString(OfflineInstallationDto.serializer(), it.payload) }
+
+    fun workshops(): List<WorkshopDto> =
+        queries.selectPackageMeta().executeAsOneOrNull()
+            ?.let { json.decodeFromString(workshopsSerializer, it.workshops) }
+            .orEmpty()
+
+    fun rejectionReasons(): List<RejectionReasonDto> =
+        queries.selectPackageMeta().executeAsOneOrNull()
+            ?.let { json.decodeFromString(reasonsSerializer, it.rejection_reasons) }
+            .orEmpty()
+
+    fun visit(id: String): VisitResponse? =
+        queries.selectVisit(id).executeAsOneOrNull()?.let { decodeVisit(it.payload) }
+
+    /** The visit of [installationId] still open, if any. */
+    fun visitInProgress(installationId: String): VisitResponse? =
+        queries.selectVisitsForInstallation(installationId).executeAsList()
+            .map { decodeVisit(it.payload) }
+            .firstOrNull { it.status == VisitStatus.IN_PROGRESS }
+
+    fun saveVisit(visit: VisitResponse) {
+        upsert(visit)
+    }
+
+    /** Saves [visit] and queues [change] in one transaction: if either fails, neither is kept. */
+    fun saveAndEnqueue(visit: VisitResponse, change: OutboxChange) {
+        database.transaction {
+            upsert(visit)
+            queries.insertOutbox(
+                visit_id = change.visitId,
+                kind = change.kind.name,
+                method = change.method,
+                path = change.path,
+                body = change.body,
+                if_match = change.ifMatch?.toLong(),
+                created_at = clock.now().toString(),
+            )
+        }
+    }
+
+    /** The queued changes, oldest first. */
+    fun pending(): List<OutboxEntry> = queries.pendingOutbox().executeAsList().map { it.toEntry() }
+
+    fun pendingCount(): Flow<Int> =
+        queries.outboxCount().asFlow().mapToOne(Dispatchers.Default).map { it.toInt() }
+
+    fun remove(seq: Long) {
+        queries.deleteOutboxEntry(seq)
+    }
+
+    /** Records a failed attempt, or marks the change as in conflict with the server. */
+    fun markFailed(seq: Long, error: String, conflict: Boolean) {
+        if (conflict) queries.markOutboxConflict(error, seq) else queries.recordOutboxAttempt(error, seq)
+    }
+
+    /** Drops the queued changes of [visitId]; the visit itself stays. */
+    fun dropVisitChanges(visitId: String) {
+        queries.deleteOutboxForVisit(visitId)
+    }
+
+    /** Adds a line to the sync log, which keeps the latest [SYNC_LOG_KEEP]. */
+    fun log(visitId: String, kind: ChangeKind, outcome: String, message: String?) {
+        database.transaction {
+            queries.insertSyncLog(clock.now().toString(), visitId, kind.name, outcome, message)
+            queries.trimSyncLog(SYNC_LOG_KEEP.toLong())
+        }
+    }
+
+    private fun upsert(visit: VisitResponse) {
+        queries.upsertVisit(
+            id = visit.id,
+            installation_id = visit.installation.id,
+            payload = json.encodeToString(VisitResponse.serializer(), visit),
+        )
+    }
+
+    private fun decodeVisit(payload: String): VisitResponse = json.decodeFromString(VisitResponse.serializer(), payload)
+
+    private fun Outbox.toEntry() = OutboxEntry(
+        seq = seq,
+        change = OutboxChange(
+            kind = ChangeKind.valueOf(kind),
+            visitId = visit_id,
+            method = method,
+            path = path,
+            body = body,
+            ifMatch = if_match?.toInt(),
+        ),
+        attempts = attempts.toInt(),
+        lastError = last_error,
+        conflict = conflict != 0L,
+    )
+
+    private companion object {
+        const val SYNC_LOG_KEEP = 200
+    }
+}

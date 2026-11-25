@@ -92,6 +92,8 @@ kotlin {
             implementation(libs.kotlinx.serializationJson)
             implementation(libs.navigation.compose)
             implementation(libs.koin.core)
+            // pendingCount() as a Flow (offline/OfflineVisitStore.kt)
+            implementation(libs.sqldelight.coroutinesExtensions)
             implementation(libs.koin.composeViewmodel)
             implementation(libs.ktor.clientCore)
             implementation(libs.ktor.clientAuth)
