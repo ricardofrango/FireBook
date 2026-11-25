@@ -148,6 +148,50 @@ class OfflineVisitsRepositoryTest {
         assertEquals(emptyList(), online.saved)
     }
 
+    private fun version(visitId: String, extinguisherId: String) = store.visit(visitId)!!.extinguishers.first { it.id == extinguisherId }.version
+
+    private fun saves() = store.pending().count { it.change.kind == ChangeKind.SAVE_RECORD }
+
+    /** Saves [first], then [second], and checks that [second] neither moved the version nor queued anything. */
+    private suspend fun assertSecondSaveIsANoOp(first: VisitRecord, second: VisitRecord) {
+        val visitId = openVisit()
+        assertIs<VisitChangeResult.Changed>(repository.saveRecord(visitId, "e1", first))
+        assertEquals(1, version(visitId, "e1"))
+        assertEquals(1, saves())
+
+        assertIs<VisitChangeResult.Changed>(repository.saveRecord(visitId, "e1", second))
+
+        assertEquals(1, version(visitId, "e1"))
+        assertEquals(1, saves())
+    }
+
+    @Test
+    fun save_onlyTrailingWhitespaceInNotes_isANoOp() = runTest {
+        assertSecondSaveIsANoOp(complete.copy(observations = "Pino ok"), complete.copy(observations = "Pino ok  \n"))
+    }
+
+    @Test
+    fun save_pressureThatRoundsTheSame_isANoOp() = runTest {
+        assertSecondSaveIsANoOp(complete.copy(pressureBar = 5.123), complete.copy(pressureBar = 5.124))
+    }
+
+    @Test
+    fun save_operationalOnSiteWithApproved_isANoOp() = runTest {
+        assertSecondSaveIsANoOp(complete, complete.copy(operationalOnSite = true))
+    }
+
+    @Test
+    fun save_realChange_advancesTheVersion() = runTest {
+        val visitId = openVisit()
+        repository.saveRecord(visitId, "e1", complete.copy(pressureBar = 5.12))
+
+        val changed = assertIs<VisitChangeResult.Changed>(repository.saveRecord(visitId, "e1", complete.copy(pressureBar = 5.13))).visit
+
+        assertEquals(5.13, changed.extinguishers.first { it.id == "e1" }.record.pressureBar)
+        assertEquals(2, version(visitId, "e1"))
+        assertEquals(listOf(0, 1), store.pending().filter { it.change.kind == ChangeKind.SAVE_RECORD }.map { it.change.ifMatch })
+    }
+
     @Test
     fun submit_withBlockers_isRefusedLocally() = runTest {
         val visitId = openVisit()

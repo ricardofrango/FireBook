@@ -20,8 +20,9 @@ import com.ricardofrango.firebook.visits.VisitBlockerKind
 import com.ricardofrango.firebook.visits.VisitOperation
 import com.ricardofrango.firebook.visits.VisitResult
 import com.ricardofrango.firebook.visits.VisitStatus
-import java.math.BigDecimal
-import java.math.RoundingMode
+import com.ricardofrango.firebook.visits.cleanText
+import com.ricardofrango.firebook.visits.keptOperationalOnSite
+import com.ricardofrango.firebook.visits.storedMeasure
 import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -256,9 +257,7 @@ class SaveVisitRecordUseCase(
 }
 
 /** The record as it reads back from the database, whose measures keep two decimals. */
-private fun VisitRecord.asStored() = copy(pressureBar = pressureBar?.twoDecimals(), finalWeightKg = finalWeightKg?.twoDecimals())
-
-private fun Double.twoDecimals() = BigDecimal.valueOf(this).setScale(2, RoundingMode.HALF_UP).toDouble()
+private fun VisitRecord.asStored() = copy(pressureBar = pressureBar?.let(::storedMeasure), finalWeightKg = finalWeightKg?.let(::storedMeasure))
 
 /** False for APV with a blocking rejection reason, a result together with a quick outcome, or an unknown reason. */
 private fun VisitRecord.isConsistent(catalog: List<RejectionReason>): Boolean {
@@ -270,13 +269,12 @@ private fun VisitRecord.isConsistent(catalog: List<RejectionReason>): Boolean {
 }
 
 private fun VisitRecord.cleaned() = copy(
-    powderBatch = powderBatch.clean(),
-    conditionsNote = conditionsNote.clean(),
-    replacedParts = replacedParts.clean(),
-    observations = observations.clean(),
-    rejections = rejections.map { it.copy(component = it.component.clean(), description = it.description.clean()) },
-    // Only a rejection says whether the extinguisher stayed operational on site
-    operationalOnSite = operationalOnSite.takeIf { result == VisitResult.REJECTED },
+    powderBatch = cleanText(powderBatch),
+    conditionsNote = cleanText(conditionsNote),
+    replacedParts = cleanText(replacedParts),
+    observations = cleanText(observations),
+    rejections = rejections.map { it.copy(component = cleanText(it.component), description = cleanText(it.description)) },
+    operationalOnSite = keptOperationalOnSite(result, operationalOnSite),
 )
 
 sealed interface AddToVisitResult {

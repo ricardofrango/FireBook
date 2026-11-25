@@ -30,6 +30,7 @@ import com.ricardofrango.firebook.visits.domain.VisitSignatures
 import com.ricardofrango.firebook.visits.domain.VisitSummary
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import com.ricardofrango.firebook.visits.extinguisherStatus
+import com.ricardofrango.firebook.visits.normalised
 import com.ricardofrango.firebook.visits.recordBlockers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -125,7 +126,9 @@ class OfflineVisitsRepository(
             val visit = localVisit(visitId) ?: return@io null
             if (visit.status != VisitStatus.IN_PROGRESS) return@io VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS)
             val before = visit.extinguishers.firstOrNull { it.id == extinguisherId } ?: return@io VisitChangeResult.Failed(VisitError.NOT_FOUND)
-            val dto = record.toDto()
+            // As the server stores it: what only differs in that is the same record, and the server keeps its version
+            val dto = record.toDto().normalised()
+            if (dto == before.record.normalised()) return@io VisitChangeResult.Changed(visit.toDomain())
             val after = before.copy(
                 record = dto,
                 status = extinguisherStatus(dto.result, dto.outcome, recordedAnything = dto.copy(operations = emptySet()) != VisitRecordDto()),
