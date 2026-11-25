@@ -333,7 +333,7 @@ Android only (MVP-011). Before leaving, the technician downloads their installat
 - Each visit write is safe to repeat on the server: the same visit ID, the same record, the same extinguisher ID, the same submission. There is no separate idempotency key.
 - A visit opened offline keeps the date it was opened on the device, if not in the future.
 - Records made on site are never dropped without the technician's confirmation.
-- The data on the device is encrypted (SQLCipher, key protected by the Android Keystore). Only if the Keystore no longer has the key is the device data deleted, and the technician is told once that the changes not yet sent were lost. Any other problem opening it keeps the data: the app works online and says "Trabalho sem ligação indisponível" until a later start opens it.
+- The data on the device is encrypted (SQLCipher, key protected by the Android Keystore). Only if the key is gone (the Keystore no longer has it, or it is no longer stored) is the device data deleted, and the technician is told once that the changes not yet sent were lost. Any other problem opening it keeps the data: the app works online and says "Trabalho sem ligação indisponível" until a later start opens it.
 
 ### Related Entities
 - Device: `package_meta`, `package_installation`, `local_visit`, `outbox`, `sync_log`

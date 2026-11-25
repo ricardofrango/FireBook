@@ -18,7 +18,8 @@ import javax.crypto.spec.GCMParameterSpec
  *
  * Reading the stored key is tried [ATTEMPTS] times, since Keystore errors can pass (the service restarting at boot).
  * Only a Keystore that no longer has the wrapping key ([isKeyLost]) throws [DatabaseKeyLostException]; any other
- * failure is thrown as it is and deletes nothing.
+ * failure is thrown as it is and deletes nothing. A key missing from the preferences while the database exists is
+ * found by [openOfflineDatabase] through [isStored].
  */
 class DatabaseKey(context: Context) : DatabaseKeySource {
 
@@ -38,6 +39,8 @@ class DatabaseKey(context: Context) : DatabaseKeySource {
         }
         return fresh
     }
+
+    override fun isStored(): Boolean = preferences.contains(KEY_WRAPPED)
 
     @Synchronized
     override fun delete() {

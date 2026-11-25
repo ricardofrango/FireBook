@@ -19,8 +19,18 @@ class DatabaseKeyLostException(message: String, cause: Throwable? = null) : Exce
  */
 fun isKeyLost(wrappingKey: Result<Any?>): Boolean = wrappingKey.isSuccess && wrappingKey.getOrNull() == null
 
+/**
+ * Whether the stored database key is gone for good while there is a database it was protecting: no key is stored
+ * ([keyStored] false) but the database file exists ([databaseExists]). Like a missing Keystore alias, nothing can
+ * open that database again; a new key would only fail to decrypt it on every start.
+ */
+fun isStoredKeyMissing(keyStored: Boolean, databaseExists: Boolean): Boolean = !keyStored && databaseExists
+
 /** Where the offline database key is kept (on Android, wrapped by the Keystore). */
 interface DatabaseKeySource {
+    /** Whether a key is stored (it may still fail to unwrap). */
+    fun isStored(): Boolean
+
     /** The key, created on first use. Throws [DatabaseKeyLostException] only when [isKeyLost]; any other error as it is. */
     fun get(): ByteArray
 
@@ -57,7 +67,7 @@ class DatabaseResetNotice(private val flag: PersistentFlag) {
 /**
  * Opens the offline database with the key from [key]. [open] creates the driver and reads from the database.
  *
- * When the key is lost ([DatabaseKeyLostException]) the app must not stay locked out: if there was a database
+ * When the key is lost ([DatabaseKeyLostException], or [isStoredKeyMissing]) the app must not stay locked out: if there was a database
  * ([databaseExists]), [notice] is recorded first; then the database ([deleteDatabase]) and the key are deleted, and a
  * new empty database is opened with a new key. The changes that were waiting in the outbox are lost; the notice is how
  * the technician learns it. Any other error, a database that does not decrypt included, is thrown as it is and deletes
@@ -71,6 +81,9 @@ fun openOfflineDatabase(
     notice: DatabaseResetNotice,
 ): SqlDriver {
     try {
+        if (isStoredKeyMissing(key.isStored(), databaseExists())) {
+            throw DatabaseKeyLostException("No key is stored for the existing offline database")
+        }
         return open(key.get())
     } catch (e: DatabaseKeyLostException) {
         // Recorded before deleting: if the app stops in between, the notice is still shown

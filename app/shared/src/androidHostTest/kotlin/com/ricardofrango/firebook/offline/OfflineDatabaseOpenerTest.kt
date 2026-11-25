@@ -41,6 +41,8 @@ class OfflineDatabaseOpenerTest {
         var created = 0
         var deleted = 0
 
+        override fun isStored() = stored != null
+
         override fun get(): ByteArray {
             failure?.let { throw it }
             if (aliasGone) throw DatabaseKeyLostException("The Keystore key is gone")
@@ -109,6 +111,14 @@ class OfflineDatabaseOpenerTest {
             .forEach { assertFalse(isKeyLost(Result.failure(it)), it.toString()) }
     }
 
+    @Test
+    fun isStoredKeyMissing_onlyWhenNoKeyIsStoredForAnExistingDatabase() {
+        assertTrue(isStoredKeyMissing(keyStored = false, databaseExists = true))
+        assertFalse(isStoredKeyMissing(keyStored = true, databaseExists = true))
+        assertFalse(isStoredKeyMissing(keyStored = false, databaseExists = false), "first start")
+        assertFalse(isStoredKeyMissing(keyStored = true, databaseExists = false))
+    }
+
     // openOfflineDatabase
 
     @Test
@@ -146,6 +156,25 @@ class OfflineDatabaseOpenerTest {
 
         assertEquals(1, key.deleted)
         assertFalse(notice.pending.value, "nothing was lost")
+    }
+
+    @Test
+    fun storedKeyMissing_withADatabase_deletesDatabaseAndLeftoverKey_opensANewOne_andTells() {
+        open()
+        // The preferences entry is gone; the file (and perhaps the Keystore alias) are left
+        key.stored = null
+
+        open()
+
+        assertEquals(1, file.deleted)
+        assertEquals(1, key.deleted, "the leftover key entry is removed too")
+        assertContentEquals(key.stored, file.createdWith, "the new database uses the new key")
+        assertTrue(notice.pending.value)
+        // The next start opens normally, with no second notice
+        notice.dismiss()
+        open()
+        assertEquals(1, file.deleted)
+        assertFalse(notice.pending.value)
     }
 
     @Test
