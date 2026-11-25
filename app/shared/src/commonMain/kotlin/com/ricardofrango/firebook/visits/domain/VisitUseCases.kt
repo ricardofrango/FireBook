@@ -91,3 +91,8 @@ class CorrectVisitRecordUseCase(private val repository: VisitsRepository) {
 class ValidateVisitUseCase(private val repository: VisitsRepository) {
     suspend operator fun invoke(visitId: String): VisitChangeResult = repository.validate(visitId)
 }
+
+/** The validated visits of an extinguisher, for its details screen. */
+class GetExtinguisherHistoryUseCase(private val repository: VisitsRepository) {
+    suspend operator fun invoke(extinguisherId: String): LoadResult<List<ExtinguisherHistoryItem>> = repository.extinguisherHistory(extinguisherId)
+}

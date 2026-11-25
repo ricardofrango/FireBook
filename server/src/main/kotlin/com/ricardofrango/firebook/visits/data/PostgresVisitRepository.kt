@@ -209,6 +209,13 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
             .orderBy(VisitExtinguishersTable.sortOrder).map { it.toVisitExtinguisher() }
     }
 
+    override fun validatedVisitsOf(extinguisherId: UUID): List<Pair<Visit, VisitExtinguisher>> = transaction(database) {
+        (VisitExtinguishersTable innerJoin VisitsTable).selectAll()
+            .where { (VisitExtinguishersTable.extinguisherId eq extinguisherId) and (VisitsTable.status eq STATUS_VALIDATED) }
+            .orderBy(VisitsTable.visitDate to SortOrder.DESC, VisitsTable.validatedAt to SortOrder.DESC)
+            .map { it.toVisit() to it.toVisitExtinguisher() }
+    }
+
     override fun previousRecords(extinguisherIds: Collection<UUID>): Map<UUID, PreviousRecord> = transaction(database) {
         if (extinguisherIds.isEmpty()) return@transaction emptyMap()
         (VisitExtinguishersTable innerJoin VisitsTable).selectAll()

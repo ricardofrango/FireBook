@@ -35,6 +35,7 @@ import com.ricardofrango.firebook.planning.PlanningVisitStatus
 import com.ricardofrango.firebook.planning.api.PlanningListResponse
 import com.ricardofrango.firebook.planning.api.PlanningSummaryResponse
 import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
+import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryResponse
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
 import com.ricardofrango.firebook.visits.api.VisitListResponse
 import com.ricardofrango.firebook.visits.api.RejectionDto
@@ -272,6 +273,19 @@ class VisitsRoutesTest {
         assertEquals(today, previous.visitDate)
         assertEquals(9.8, previous.finalWeightKg)
         assertEquals(VisitResult.REJECTED, previous.result)
+
+        // The history has the validated visits only: the one open now does not count yet
+        suspend fun history(extinguisherId: String) = client.get("/extinguishers/$extinguisherId/history") { bearerAuth(technician) }
+            .body<ExtinguisherHistoryResponse>().items
+        val validatedOnce = history(ids[0]).single()
+        assertEquals(today, validatedOnce.visitDate)
+        assertEquals(VisitExtinguisherStatus.REJECTED, validatedOnce.status)
+        assertEquals(9.8, validatedOnce.record.finalWeightKg)
+        assertEquals("Padaria — Forno", validatedOnce.installation.name)
+        assertEquals("Ana Mendes", validatedOnce.technician.name)
+        assertEquals(listOf("Peso trocado com o do nº 02"), validatedOnce.corrections.map { it.reason })
+        assertEquals(VisitExtinguisherStatus.INACCESSIBLE, history(ids[1]).single().status)
+        assertEquals(emptyList(), client.get("/extinguishers/${UUID.randomUUID()}/history") { bearerAuth(technician) }.body<ExtinguisherHistoryResponse>().items)
     }
 
     @Test

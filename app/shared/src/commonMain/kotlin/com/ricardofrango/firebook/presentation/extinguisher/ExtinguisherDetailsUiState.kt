@@ -1,5 +1,7 @@
 package com.ricardofrango.firebook.presentation.extinguisher
 
+import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
+
 import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
 import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherPhoto
@@ -14,6 +16,13 @@ sealed interface ExtinguisherDetailsUiState {
     data object Loading : ExtinguisherDetailsUiState
     data class Error(val error: LoadError) : ExtinguisherDetailsUiState
     data class Content(val extinguisher: Extinguisher) : ExtinguisherDetailsUiState
+}
+
+/** The validated visits of the extinguisher, in its "Histórico". */
+sealed interface ExtinguisherHistoryState {
+    data object Loading : ExtinguisherHistoryState
+    data class Error(val error: LoadError) : ExtinguisherHistoryState
+    data class Content(val items: List<ExtinguisherHistoryItem>) : ExtinguisherHistoryState
 }
 
 /** The registry change being confirmed, from "Mais ações". [working] while the server is asked; [error] when it refused. */

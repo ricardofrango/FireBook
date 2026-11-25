@@ -68,6 +68,9 @@ import com.ricardofrango.firebook.presentation.components.EditIconButton
 import com.ricardofrango.firebook.presentation.components.DetailRow
 import com.ricardofrango.firebook.presentation.components.DetailRows
 import com.ricardofrango.firebook.presentation.components.DetailSection
+import com.ricardofrango.firebook.presentation.components.LinkButton
+import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
+import com.ricardofrango.firebook.presentation.visit.VisitStatusChip
 import com.ricardofrango.firebook.presentation.components.DetailsTopBar
 import com.ricardofrango.firebook.presentation.components.LoadErrorState
 import com.ricardofrango.firebook.presentation.components.LocalWideLayout
@@ -97,6 +100,14 @@ import firebook.app.shared.generated.resources.extinguisher_error_not_found
 import firebook.app.shared.generated.resources.extinguisher_expected_weight
 import firebook.app.shared.generated.resources.extinguisher_form_installation
 import firebook.app.shared.generated.resources.extinguisher_history_placeholder
+import firebook.app.shared.generated.resources.extinguisher_history_empty
+import firebook.app.shared.generated.resources.extinguisher_history_error
+import firebook.app.shared.generated.resources.extinguisher_history_pressure
+import firebook.app.shared.generated.resources.extinguisher_history_weight
+import firebook.app.shared.generated.resources.extinguisher_history_batch
+import firebook.app.shared.generated.resources.extinguisher_history_corrected
+import firebook.app.shared.generated.resources.action_retry
+import firebook.app.shared.generated.resources.visit_summary_reason_recorded
 import firebook.app.shared.generated.resources.extinguisher_in_service_on
 import firebook.app.shared.generated.resources.extinguisher_last_charge
 import firebook.app.shared.generated.resources.extinguisher_last_hydraulic_test
@@ -166,6 +177,7 @@ fun ExtinguisherDetailsScreen(
     val dialog by viewModel.dialog.collectAsStateWithLifecycle()
     val photos by viewModel.photos.collectAsStateWithLifecycle()
     val viewer by viewModel.viewer.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
     RefreshOnReturn { viewModel.refresh(quietly = true) }
     // The slot a photo is being picked for; kept if Android stops the app while the camera is open
     var pickingFor by rememberSaveable { mutableStateOf<PhotoKind?>(null) }
@@ -240,6 +252,8 @@ fun ExtinguisherDetailsScreen(
                     is ExtinguisherDetailsUiState.Content -> Details(
                         extinguisher = state.extinguisher,
                         wide = wide,
+                        history = history,
+                        onRetryHistory = viewModel::loadHistory,
                         headerActions = {
                             if (canEdit) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -388,6 +402,8 @@ private fun ColumnScope.Details(
     wide: Boolean,
     headerActions: @Composable () -> Unit,
     photos: @Composable () -> Unit,
+    history: ExtinguisherHistoryState,
+    onRetryHistory: () -> Unit,
     onOpenInstallation: (String) -> Unit,
     onOpenExtinguisher: (String) -> Unit,
 ) {
@@ -426,7 +442,7 @@ private fun ColumnScope.Details(
                 LocationSection(extinguisher)
                 ReplacementSection(extinguisher, onOpenExtinguisher)
                 NotesSection(extinguisher)
-                LaterSections()
+                HistorySection(history, onRetryHistory)
             }
         }
     } else {
@@ -442,7 +458,7 @@ private fun ColumnScope.Details(
         LocationSection(extinguisher)
         ReplacementSection(extinguisher, onOpenExtinguisher)
         NotesSection(extinguisher)
-        LaterSections()
+        HistorySection(history, onRetryHistory)
     }
     Text(
         stringResource(
@@ -587,10 +603,55 @@ private fun NotesSection(extinguisher: Extinguisher) {
     DetailSection(stringResource(Res.string.extinguisher_section_notes)) { DetailRow(null, notes, divider = false) }
 }
 
-/** History (maintenance visits): a placeholder for a later item. */
+/** The validated visits of the extinguisher, newest first (REQUIREMENTS section 9). Read-only. */
 @Composable
-private fun LaterSections() {
-    DetailSection(stringResource(Res.string.extinguisher_section_history)) { Placeholder(stringResource(Res.string.extinguisher_history_placeholder)) }
+private fun HistorySection(history: ExtinguisherHistoryState, onRetry: () -> Unit) {
+    DetailSection(stringResource(Res.string.extinguisher_section_history)) {
+        when (history) {
+            ExtinguisherHistoryState.Loading -> SkeletonBlock(56.dp, Modifier.fillMaxWidth())
+            is ExtinguisherHistoryState.Error -> Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                Text(stringResource(Res.string.extinguisher_history_error), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LinkButton(stringResource(Res.string.action_retry), onClick = onRetry)
+            }
+            is ExtinguisherHistoryState.Content -> if (history.items.isEmpty()) {
+                Placeholder(stringResource(Res.string.extinguisher_history_placeholder))
+                Placeholder(stringResource(Res.string.extinguisher_history_empty))
+            } else {
+                history.items.forEachIndexed { index, item -> HistoryRow(item, divider = index < history.items.lastIndex) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryRow(item: ExtinguisherHistoryItem, divider: Boolean) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "${item.visitDate.format()} · ${item.installation.name}",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            VisitStatusChip(item.status)
+        }
+        Text(item.technician.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val measures = listOfNotNull(
+            item.record.pressureBar?.let { stringResource(Res.string.extinguisher_history_pressure, formatDecimal(it)) },
+            item.record.finalWeightKg?.let { stringResource(Res.string.extinguisher_history_weight, formatDecimal(it)) },
+            item.record.powderBatch?.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.extinguisher_history_batch, it) },
+        )
+        if (measures.isNotEmpty()) Text(measures.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        if (item.record.rejections.isNotEmpty()) Text(stringResource(Res.string.visit_summary_reason_recorded), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item.corrections.forEach { correction ->
+            Text(
+                stringResource(Res.string.extinguisher_history_corrected, correction.correctedBy.name, CalendarDate.inPortugal(correction.correctedAt).format(), correction.reason),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (divider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable

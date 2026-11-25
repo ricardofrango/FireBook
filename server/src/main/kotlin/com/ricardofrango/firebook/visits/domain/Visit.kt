@@ -141,6 +141,9 @@ interface VisitRepository {
     /** The extinguishers of [visitId], in their order. */
     fun extinguishers(visitId: UUID): List<VisitExtinguisher>
 
+    /** The validated visits an extinguisher took part in, newest first, with what it recorded in each. */
+    fun validatedVisitsOf(extinguisherId: UUID): List<Pair<Visit, VisitExtinguisher>>
+
     /** For each of [extinguisherIds], what it got in its latest validated visit. */
     fun previousRecords(extinguisherIds: Collection<UUID>): Map<UUID, PreviousRecord>
 

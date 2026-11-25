@@ -199,6 +199,26 @@ data class VisitListResponse(val items: List<VisitSummaryDto>)
 @Serializable
 data class CorrectVisitRecordRequest(val record: VisitRecordDto, val reason: String)
 
+/** A correction made to the record in a visit, for the extinguisher's own history. */
+@Serializable
+data class HistoryCorrectionDto(val reason: String, val correctedAt: String, val correctedBy: UserRefDto)
+
+/** One validated visit an extinguisher took part in, as shown in its history. */
+@Serializable
+data class ExtinguisherHistoryItemDto(
+    val visitId: String,
+    val visitDate: String,
+    val installation: VisitInstallationDto,
+    val technician: UserRefDto,
+    val status: VisitExtinguisherStatus,
+    val record: VisitRecordDto,
+    val corrections: List<HistoryCorrectionDto> = emptyList(),
+)
+
+/** `GET /extinguishers/{id}/history`: the validated visits of an extinguisher, newest first. */
+@Serializable
+data class ExtinguisherHistoryResponse(val items: List<ExtinguisherHistoryItemDto>)
+
 /** `POST /visits/{id}/submit`. */
 @Serializable
 data class SubmitVisitRequest(val signatures: VisitSignaturesDto)

@@ -29,4 +29,7 @@ interface VisitsRepository {
     suspend fun correctRecord(visitId: String, extinguisherId: String, record: VisitRecord, reason: String): VisitChangeResult
 
     suspend fun validate(visitId: String): VisitChangeResult
+
+    /** The validated visits of an extinguisher, newest first. */
+    suspend fun extinguisherHistory(extinguisherId: String): LoadResult<List<ExtinguisherHistoryItem>>
 }

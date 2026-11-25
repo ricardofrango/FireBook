@@ -127,6 +127,13 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Done when**: A coordinator can correct and validate a submitted visit on all three platforms, the registry follows the validated visit, technicians cannot validate, and use cases, repositories, routes, and ViewModels have tests.
 **Notes**: Decision 27 (REQUIREMENTS section 21): the coordinator corrects the visit themselves; sending it back to the technician may come later. Server: migration V9, `GET /visits?status=submitted`, `PUT /visits/{id}/extinguishers/{extinguisherId}/correction`, `POST /visits/{id}/validate`, and `visitsAwaitingValidation` in `GET /planning/summary`. To confirm with the client: a coordinator may validate their own visit; a validated visit cannot be reopened. Not yet: the planning listing's statuses that depend on visits, the report number and the PDF (decision 5), and the screens in the Claude Design canvas (they reuse the existing components). See TECHNICAL.md, Visit validation.
 
+### [MVP-010] Extinguisher annual history
+**Status**: In Review
+**Depends on**: MVP-003, MVP-009
+**Scope**: The "Histórico" of an extinguisher's details (REQUIREMENTS section 9, Phase 1 "Checklist and annual history"): the validated maintenance visits it took part in, newest first, with its result or outcome, its measures, the rejection note, and the corrections made. Apps: the "Histórico" section on Android, iOS, and the web, from the Claude Design canvas "Extintores".
+**Done when**: Every profile sees the history of an extinguisher on all three platforms; submitted or open visits do not appear; and the server and apps have tests.
+**Notes**: Server: `GET /extinguishers/{id}/history` (`ExtinguisherHistoryUseCase`). Only validated visits count, so the history changes when a visit is validated. Not yet: the PDF of each visit (with the report item, decision 5) and the changes to the extinguisher's registry (the extinguisher's change history is a separate block, designed on the canvas). See TECHNICAL.md, Extinguisher history.
+
 ### [MVP-008] Charge and hydraulic test rules per NP 4413
 **Status**: Planned (waiting for the norm's rules from the company)
 **Depends on**: MVP-003
