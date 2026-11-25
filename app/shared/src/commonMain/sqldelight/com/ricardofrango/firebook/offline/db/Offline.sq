@@ -112,6 +112,9 @@ UPDATE outbox SET conflict = 1, last_error = :last_error WHERE seq = :seq;
 updateOutboxIfMatch:
 UPDATE outbox SET if_match = :if_match WHERE seq = :seq;
 
+clearOutboxConflicts:
+UPDATE outbox SET conflict = 0, last_error = NULL WHERE visit_id = :visit_id;
+
 deleteOutboxEntry:
 DELETE FROM outbox WHERE seq = :seq;
 

@@ -1,0 +1,345 @@
+package com.ricardofrango.firebook.offline
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.ricardofrango.firebook.auth.api.ErrorCodes
+import com.ricardofrango.firebook.auth.api.ErrorResponse
+import com.ricardofrango.firebook.customers.api.UserRefDto
+import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
+import com.ricardofrango.firebook.network.ApiJson
+import com.ricardofrango.firebook.offline.db.FireBookDatabase
+import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
+import com.ricardofrango.firebook.visits.VisitStatus
+import com.ricardofrango.firebook.visits.WorkshopKind
+import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
+import com.ricardofrango.firebook.visits.api.RejectionReasonDto
+import com.ricardofrango.firebook.visits.api.VisitExtinguisherDto
+import com.ricardofrango.firebook.visits.api.VisitInstallationDto
+import com.ricardofrango.firebook.visits.api.VisitRecordDto
+import com.ricardofrango.firebook.visits.api.VisitResponse
+import com.ricardofrango.firebook.visits.api.WorkshopDto
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class SyncEngineTest {
+
+    private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { FireBookDatabase.Schema.create(it) }
+    private val database = FireBookDatabase(driver)
+    private val store = OfflineVisitStore(database, ApiJson)
+
+    /** A request the fake server received. */
+    private data class Sent(val method: String, val path: String, val query: String, val ifMatch: String?, val body: String?)
+
+    private val sent = mutableListOf<Sent>()
+    private var server: MockRequestHandleScope.(Sent) -> HttpResponseData = { error("no server reply set for $it") }
+
+    private fun engine(): SyncEngine {
+        val mock = MockEngine { request -> sent.toSent(request).let { server(it) } }
+        val client = HttpClient(mock) {
+            expectSuccess = false
+            defaultRequest { url("https://api.test/") }
+        }
+        return SyncEngine(store, client, ApiJson)
+    }
+
+    private fun MutableList<Sent>.toSent(request: HttpRequestData): Sent {
+        val body = (request.body as? TextContent)?.text ?: (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString()
+        return Sent(
+            request.method.value,
+            request.url.encodedPath.removePrefix("/"),
+            request.url.encodedQuery,
+            request.headers[HttpHeaders.IfMatch],
+            body,
+        ).also { add(it) }
+    }
+
+    private fun MockRequestHandleScope.visitReply(visit: VisitResponse, status: HttpStatusCode = HttpStatusCode.OK) = respond(
+        ApiJson.encodeToString(VisitResponse.serializer(), visit), status,
+        headersOf(HttpHeaders.ContentType, "application/json"),
+    )
+
+    private fun MockRequestHandleScope.errorReply(status: HttpStatusCode, code: String) = respond(
+        ApiJson.encodeToString(ErrorResponse.serializer(), ErrorResponse(code, "refused: $code")), status,
+        headersOf(HttpHeaders.ContentType, "application/json"),
+    )
+
+    // Fixtures
+
+    private val workshop = WorkshopDto(id = "w1", kind = WorkshopKind.FIXED, name = "Oficina")
+
+    private fun extinguisher(id: String, version: Int = 0, pressure: Double? = null) = VisitExtinguisherDto(
+        id = id, number = "N-$id", agent = ExtinguisherAgent.entries.first(),
+        status = VisitExtinguisherStatus.PLANNED, record = VisitRecordDto(pressureBar = pressure), version = version,
+    )
+
+    private fun visit(id: String, status: VisitStatus = VisitStatus.IN_PROGRESS, vararg extinguishers: VisitExtinguisherDto) = VisitResponse(
+        id = id,
+        installation = VisitInstallationDto("i-$id", "Inst $id", "c1", "Cliente", "100"),
+        status = status,
+        workshop = workshop,
+        technician = UserRefDto("u1", "Tecnico"),
+        openedAt = "2026-11-25T10:00:00Z",
+        visitDate = "2026-11-25",
+        extinguishers = extinguishers.toList().ifEmpty { listOf(extinguisher("e1")) },
+        blockers = emptyList(),
+        rejectionReasons = listOf(RejectionReasonDto("R1", "Corroido")),
+    )
+
+    private fun open(visitId: String) =
+        OutboxChange(ChangeKind.OPEN, visitId, "POST", "installations/i-$visitId/visits", """{"open":"$visitId"}""", ifMatch = null)
+
+    private fun save(visitId: String, extinguisherId: String, ifMatch: Int, pressure: Double) = OutboxChange(
+        ChangeKind.SAVE_RECORD, visitId, "PUT", "visits/$visitId/extinguishers/$extinguisherId", """{"pressureBar":$pressure}""", ifMatch,
+    )
+
+    private fun add(visitId: String, extinguisherId: String) = OutboxChange(
+        ChangeKind.ADD_EXTINGUISHER, visitId, "POST", "visits/$visitId/extinguishers?extinguisherId=$extinguisherId", """{"number":"9"}""", null,
+    )
+
+    private fun submit(visitId: String) = OutboxChange(ChangeKind.SUBMIT, visitId, "POST", "visits/$visitId/submit", """{"s":1}""", null)
+
+    private fun enqueue(vararg changes: OutboxChange) =
+        changes.forEach { store.saveAndEnqueue(store.visit(it.visitId) ?: visit(it.visitId), it) }
+
+    private fun pendingFor(visitId: String) = store.pending().filter { it.change.visitId == visitId }
+
+    @Test
+    fun sendsInOrder_andEmptiesTheOutbox() = runTest {
+        enqueue(open("v1"), save("v1", "e1", 0, 5.0), open("v2"), save("v1", "e1", 1, 6.0), submit("v1"))
+        val serverV1 = visit("v1", VisitStatus.SUBMITTED, extinguisher("e1", version = 2, pressure = 6.0))
+        val serverV2 = visit("v2")
+        server = { request -> visitReply(if (request.path.contains("v2")) serverV2 else serverV1) }
+
+        val engine = engine()
+        engine.syncOnce()
+
+        val v1 = sent.filter { it.path.contains("v1") }
+        assertEquals(
+            listOf(
+                Sent("POST", "installations/i-v1/visits", "", null, """{"open":"v1"}"""),
+                Sent("PUT", "visits/v1/extinguishers/e1", "", "0", """{"pressureBar":5.0}"""),
+                Sent("PUT", "visits/v1/extinguishers/e1", "", "1", """{"pressureBar":6.0}"""),
+                Sent("POST", "visits/v1/submit", "", null, """{"s":1}"""),
+            ),
+            v1,
+        )
+        assertEquals(listOf(Sent("POST", "installations/i-v2/visits", "", null, """{"open":"v2"}""")), sent.filter { it.path.contains("v2") })
+        assertEquals(emptyList(), store.pending())
+        assertEquals(serverV1, store.visit("v1"))
+        assertEquals(serverV2, store.visit("v2"))
+        assertEquals(SyncState.Idle, engine.state.value)
+        assertEquals(5, database.offlineQueries.recentSyncLog(50).executeAsList().count { it.outcome == "sent" })
+    }
+
+    @Test
+    fun resendAfterRestart_isAccepted() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0))
+        var applied = 0
+        val serverV1 = visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 1, pressure = 5.0))
+        // The server applies the first save, but the reply never reaches the device
+        server = { request ->
+            applied++
+            if (applied == 1) throw HttpRequestTimeoutException("https://api.test/${request.path}", 30_000)
+            visitReply(serverV1)
+        }
+
+        val first = engine()
+        first.syncOnce()
+        assertEquals(SyncState.Waiting(1), first.state.value)
+        assertEquals(1, store.pending().size)
+
+        // The app restarts: a new engine over the same database sends the same request again
+        val restarted = engine()
+        restarted.syncOnce()
+
+        assertEquals(2, sent.size)
+        assertEquals(sent[0], sent[1])
+        assertEquals("0", sent[1].ifMatch)
+        assertEquals(emptyList(), store.pending())
+        assertEquals(serverV1, store.visit("v1"))
+        assertEquals(SyncState.Idle, restarted.state.value)
+    }
+
+    @Test
+    fun networkFailure_keepsTheRows() = runTest {
+        enqueue(open("v1"), save("v1", "e1", 0, 5.0), open("v2"))
+        val before = store.pending()
+        server = { throw IOException("no route to host") }
+
+        val engine = engine()
+        engine.syncOnce()
+
+        assertEquals(1, sent.size, "the first network error stops the sync")
+        assertEquals(before, store.pending())
+        assertEquals(SyncState.Waiting(3), engine.state.value)
+    }
+
+    @Test
+    fun conflict_stopsOnlyThatVisit() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0), save("v2", "e1", 0, 7.0), save("v1", "e1", 1, 6.0))
+        server = { request ->
+            if (request.path.startsWith("visits/v1")) errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED)
+            else visitReply(visit("v2", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 1, pressure = 7.0)))
+        }
+
+        val engine = engine()
+        engine.syncOnce()
+
+        assertEquals(listOf("0"), sent.filter { it.path.startsWith("visits/v1") }.map { it.ifMatch }, "the later v1 row is never sent")
+        assertEquals(1, sent.count { it.path.startsWith("visits/v2") })
+        val v1 = pendingFor("v1")
+        assertEquals(listOf(true, false), v1.map { it.conflict })
+        assertEquals(emptyList(), pendingFor("v2"))
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+
+        // A visit in conflict waits for the user: the next sync does not send it again
+        sent.clear()
+        engine.syncOnce()
+        assertEquals(emptyList(), sent)
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+    }
+
+    @Test
+    fun addedExtinguisherElsewhere_marksConflict_othersContinue() = runTest {
+        enqueue(add("v1", "x9"), save("v1", "x9", 0, 5.0), submit("v2"))
+        val elsewhere = ExtinguisherElsewhereResponse(
+            code = ErrorCodes.EXTINGUISHER_IN_OTHER_INSTALLATION, extinguisherId = "x9", number = "9",
+            agent = ExtinguisherAgent.entries.first(), installationName = "Outra", customerName = "Outro",
+        )
+        server = { request ->
+            if (request.path.startsWith("visits/v1")) {
+                respond(
+                    ApiJson.encodeToString(ExtinguisherElsewhereResponse.serializer(), elsewhere), HttpStatusCode.Conflict,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            } else {
+                visitReply(visit("v2", VisitStatus.SUBMITTED))
+            }
+        }
+
+        val engine = engine()
+        engine.syncOnce()
+
+        assertEquals(listOf(Sent("POST", "visits/v1/extinguishers", "extinguisherId=x9", null, """{"number":"9"}""")), sent.filter { it.path.startsWith("visits/v1") })
+        assertEquals(listOf(true, false), pendingFor("v1").map { it.conflict })
+        assertEquals(ErrorCodes.EXTINGUISHER_IN_OTHER_INSTALLATION, pendingFor("v1").first().lastError)
+        assertEquals(emptyList(), pendingFor("v2"))
+        assertEquals(VisitStatus.SUBMITTED, store.visit("v2")?.status)
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+    }
+
+    @Test
+    fun otherRefusal_marksFailed_andStopsThatVisit() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0), save("v1", "e1", 1, 6.0), open("v2"))
+        server = { request ->
+            if (request.path.startsWith("visits/v1")) errorReply(HttpStatusCode.BadRequest, ErrorCodes.INVALID_VISIT_RECORD)
+            else visitReply(visit("v2"), HttpStatusCode.Created)
+        }
+
+        val engine = engine()
+        engine.syncOnce()
+
+        assertEquals(1, sent.count { it.path.startsWith("visits/v1") })
+        val v1 = pendingFor("v1")
+        assertEquals(listOf(false, false), v1.map { it.conflict })
+        assertEquals(listOf(1, 0), v1.map { it.attempts })
+        assertEquals(ErrorCodes.INVALID_VISIT_RECORD, v1.first().lastError)
+        assertEquals(emptyList(), pendingFor("v2"))
+        assertEquals(SyncState.Failed("v1", "refused: ${ErrorCodes.INVALID_VISIT_RECORD}"), engine.state.value)
+    }
+
+    @Test
+    fun keepMine_resendsWithTheServerVersion() = runTest {
+        // On the device e1 went from version 0 to 2 through two saves; meanwhile the server moved e1 to version 5
+        store.saveVisit(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 2, pressure = 6.0), extinguisher("e2", version = 3)))
+        enqueue(save("v1", "e1", 0, 5.0), save("v2", "e1", 0, 7.0), save("v1", "e1", 1, 6.0))
+        val serverV1 = visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 5, pressure = 4.0), extinguisher("e2", version = 3))
+        server = { request ->
+            when {
+                request.path.startsWith("visits/v2") -> throw IOException("v2 stays unsent")
+                request.method == "GET" -> visitReply(serverV1)
+                else -> errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED)
+            }
+        }
+        val engine = engine()
+        engine.syncOnce()
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+        val v2Before = pendingFor("v2")
+
+        // Keep mine, but the network drops before the resend: the rows now carry the server's versions
+        sent.clear()
+        server = { request ->
+            if (request.method == "GET") visitReply(serverV1) else throw IOException("offline again")
+        }
+        engine.keepMine("v1")
+
+        assertEquals(listOf(5, 6), pendingFor("v1").map { it.change.ifMatch })
+        assertEquals(listOf(false, false), pendingFor("v1").map { it.conflict })
+        val local = store.visit("v1")!!
+        assertEquals(7, local.extinguishers.first { it.id == "e1" }.version, "the next local save is based on the server's version")
+        assertEquals(6.0, local.extinguishers.first { it.id == "e1" }.record.pressureBar, "the local record is kept")
+        assertEquals(3, local.extinguishers.first { it.id == "e2" }.version)
+        assertTrue(sent.none { it.path.startsWith("visits/v2") }, "keepMine sends only that visit")
+        assertEquals(v2Before, pendingFor("v2"))
+
+        // Back online: the resend is accepted
+        sent.clear()
+        val accepted = visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 7, pressure = 6.0), extinguisher("e2", version = 3))
+        server = { request ->
+            when {
+                request.path.startsWith("visits/v2") -> throw IOException("v2 stays unsent")
+                request.method == "GET" -> visitReply(serverV1)
+                else -> visitReply(accepted)
+            }
+        }
+        engine.keepMine("v1")
+
+        assertEquals(listOf("5", "6"), sent.filter { it.method == "PUT" }.map { it.ifMatch })
+        assertEquals(emptyList(), pendingFor("v1"))
+        assertEquals(accepted, store.visit("v1"))
+        assertEquals(v2Before, pendingFor("v2"))
+    }
+
+    @Test
+    fun useServer_dropsTheLocalChanges() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0), save("v2", "e1", 0, 7.0), save("v1", "e1", 1, 6.0))
+        val serverV1 = visit("v1", VisitStatus.SUBMITTED, extinguisher("e1", version = 5, pressure = 4.0))
+        server = { request ->
+            when {
+                request.path.startsWith("visits/v2") -> throw IOException("v2 stays unsent")
+                request.method == "GET" -> visitReply(serverV1)
+                else -> errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_NOT_IN_PROGRESS)
+            }
+        }
+        val engine = engine()
+        engine.syncOnce()
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+        val v2Before = pendingFor("v2")
+        val v2Local = store.visit("v2")
+
+        sent.clear()
+        engine.useServer("v1")
+
+        assertEquals(listOf(Sent("GET", "visits/v1", "", null, null)), sent)
+        assertEquals(emptyList(), pendingFor("v1"))
+        assertEquals(serverV1, store.visit("v1"))
+        assertEquals(v2Before, pendingFor("v2"))
+        assertEquals(v2Local, store.visit("v2"))
+        assertEquals(SyncState.Idle, engine.state.value)
+    }
+}

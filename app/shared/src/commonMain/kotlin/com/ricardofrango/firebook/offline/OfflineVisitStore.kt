@@ -145,6 +145,43 @@ class OfflineVisitStore(
         queries.deleteOutboxForVisit(visitId)
     }
 
+    /** The queued changes of [visitId], oldest first. */
+    fun pendingFor(visitId: String): List<OutboxEntry> = queries.outboxForVisit(visitId).executeAsList().map { it.toEntry() }
+
+    /**
+     * Saves [visit] as the server returned it, unless changes to it are still queued (they were made after what the
+     * server holds). Returns whether it was saved. The check and the save are one transaction.
+     */
+    fun saveSyncedVisit(visit: VisitResponse): Boolean = database.transactionWithResult {
+        if (queries.outboxForVisit(visit.id).executeAsList().isNotEmpty()) return@transactionWithResult false
+        upsert(visit)
+        true
+    }
+
+    /**
+     * Keeps the device's changes to a visit after a conflict: sets [ifMatchBySeq] on its queued changes, clears their
+     * conflict and saves [visit] (the local visit with the versions rebased on the server's) when given, in one
+     * transaction.
+     */
+    fun rebaseVisitChanges(visitId: String, ifMatchBySeq: Map<Long, Int>, visit: VisitResponse?) {
+        database.transaction {
+            ifMatchBySeq.forEach { (seq, ifMatch) -> queries.updateOutboxIfMatch(ifMatch.toLong(), seq) }
+            queries.clearOutboxConflicts(visitId)
+            if (visit != null) upsert(visit)
+        }
+    }
+
+    /**
+     * Takes the server's side of a visit: drops its queued changes and replaces the local visit with [serverVisit], or
+     * removes the local visit when the server has none ([serverVisit] null). One transaction.
+     */
+    fun replaceWithServerVisit(visitId: String, serverVisit: VisitResponse?) {
+        database.transaction {
+            queries.deleteOutboxForVisit(visitId)
+            if (serverVisit != null) upsert(serverVisit) else queries.deleteVisit(visitId)
+        }
+    }
+
     /** Adds a line to the sync log, which keeps the latest [SYNC_LOG_KEEP]. */
     fun log(visitId: String, kind: ChangeKind, outcome: String, message: String?) {
         database.transaction {
