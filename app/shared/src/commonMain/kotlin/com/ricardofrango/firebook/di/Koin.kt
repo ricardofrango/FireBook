@@ -96,7 +96,7 @@ private val dataModule = module {
     single<PlanningRepository> { PlanningRepositoryImpl(get()) }
     single<VisitsRepository> { VisitsRepositoryImpl(get()) }
     // Replaced on Android by the offline module, which counts the outbox
-    single { PendingOfflineChanges { 0 } }
+    single { PendingOfflineChanges.None }
 }
 
 private val useCaseModule = module {
@@ -150,7 +150,7 @@ private val viewModelModule = module {
     viewModel { params -> DueExtinguishersViewModel(params.getOrNull(), get()) }
     viewModel { UsersViewModel(get(), get()) }
     viewModel { params -> UserFormViewModel(params.getOrNull(), get(), get(), get(), get()) }
-    viewModel { ChangePasswordViewModel(get(), get()) }
+    viewModel { ChangePasswordViewModel(get(), get(), get()) }
     viewModel { CustomersViewModel(get()) }
     viewModel { params -> CustomerDetailsViewModel(params.get(), get()) }
     viewModel { params -> CustomerFormViewModel(params.getOrNull(), get()) }

@@ -11,8 +11,8 @@ import com.ricardofrango.firebook.network.ApiJson
 import com.ricardofrango.firebook.offline.db.FireBookDatabase
 import com.ricardofrango.firebook.visits.data.VisitsRepositoryImpl
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.mp.KoinPlatformTools
@@ -69,11 +69,15 @@ internal fun offlineCoreModule(): Module = module {
             session.user.value?.id ?: (auth.currentUser() as? CurrentUserResult.Success)?.user?.id
         }
     }
-    // Logout asks first when changes wait to be sent; with no offline database there are none to count
+    // Logout is refused while changes wait to be sent; with no offline database there are none
     single<PendingOfflineChanges> {
-        if (get<OfflineStorage>() !is OfflineStorage.Ready) return@single PendingOfflineChanges { 0 }
-        val store = get<OfflineVisitStore>()
-        PendingOfflineChanges { withContext(Dispatchers.Default) { store.pending().size } }
+        if (get<OfflineStorage>() !is OfflineStorage.Ready) return@single PendingOfflineChanges.None
+        val engine = get<SyncEngine>()
+        object : PendingOfflineChanges {
+            override val count: Flow<Int> = engine.pendingCount()
+            override val online: Flow<Boolean> = engine.state.map { it !is SyncState.Waiting }
+            override suspend fun sendNow() = engine.syncOnce()
+        }
     }
     // Replaces the online binding of the shared data module. With no offline database, the online one as on iOS
     single<VisitsRepository> {

@@ -42,6 +42,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ricardofrango.firebook.presentation.account.LogoutBlockedDialog
 import com.ricardofrango.firebook.presentation.components.BrandPanel
 import com.ricardofrango.firebook.presentation.components.ErrorAlert
 import com.ricardofrango.firebook.presentation.components.FireBookLogo
@@ -84,12 +85,17 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun ChangePasswordScreen(forced: Boolean, onBack: () -> Unit = {}, viewModel: ChangePasswordViewModel = koinViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val logoutBlocked by viewModel.logoutBlocked.collectAsStateWithLifecycle()
+    // The forced screen's logout is refused while changes made offline wait on the device, as the account menu's is
+    logoutBlocked?.let { blocked ->
+        LogoutBlockedDialog(blocked, onSendNow = { viewModel.sendNow() }, onDismiss = viewModel::dismissLogoutBlocked)
+    }
     ChangePasswordContent(
         forced = forced,
         uiState = uiState,
         onChange = viewModel::change,
         onInputChanged = viewModel::onInputChanged,
-        onLogout = viewModel::logout,
+        onLogout = { viewModel.logout() },
         onBack = onBack,
     )
 }

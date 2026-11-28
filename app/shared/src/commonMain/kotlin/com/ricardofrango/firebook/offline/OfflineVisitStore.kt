@@ -150,7 +150,8 @@ class OfflineVisitStore(
 
     /**
      * The user whose changes to [visitId] are queued: the sync sends them only while that user is signed in. Null when
-     * the device does not hold the visit.
+     * the device does not hold the visit. '' for a visit saved by a build before the owner was recorded (migration
+     * 1.sqm): no user, so its queued changes are sent under nobody.
      */
     fun visitOwner(visitId: String): String? = queries.selectVisit(visitId).executeAsOneOrNull()?.opened_by
 

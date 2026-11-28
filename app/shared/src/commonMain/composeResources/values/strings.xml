@@ -880,7 +880,11 @@
     <string name="sync_remove_added">Remover este extintor</string>
     <string name="sync_remove_added_message">O extintor acrescentado sem ligação e os registos feitos nele serão removidos deste dispositivo. As restantes alterações da manutenção serão enviadas.</string>
     <string name="sync_held_for_technician">%1$d alterações aguardam o técnico que as registou</string>
-    <string name="logout_pending_message">Tem %1$d alterações por enviar. Ficam guardadas neste dispositivo e serão enviadas quando voltar a iniciar sessão nele. Não são enviadas na sessão de outro técnico.</string>
+    <!-- Logout refused while changes made offline wait on the device: copy not on the canvas, for the design team to confirm -->
+    <string name="logout_blocked_title">Não é possível terminar sessão</string>
+    <string name="logout_blocked_message">Tem %1$d alterações por enviar. Envie-as antes de terminar sessão.</string>
+    <string name="logout_blocked_offline_message">Tem %1$d alterações por enviar e não há ligação. As alterações têm de ser enviadas antes de terminar sessão.</string>
+    <string name="logout_blocked_sending">A enviar…</string>
     <!-- Offline data lost (the database key could not be used): copy not on the canvas, for the design team to confirm -->
     <string name="offline_reset_title">Dados do dispositivo apagados</string>
     <string name="offline_reset_message">Não foi possível abrir os dados guardados neste dispositivo, por isso foram apagados. As alterações que ainda não tinham sido enviadas perderam-se. Confirme com o escritório as manutenções feitas sem ligação e prepare de novo os dados antes de sair.</string>

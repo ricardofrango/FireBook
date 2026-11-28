@@ -18,7 +18,7 @@ import com.ricardofrango.firebook.presentation.main.MainShell
 import com.ricardofrango.firebook.presentation.main.MainTab
 import com.ricardofrango.firebook.presentation.main.NavTransitions
 import com.ricardofrango.firebook.presentation.main.TabScreen
-import com.ricardofrango.firebook.presentation.components.ConfirmDialog
+import com.ricardofrango.firebook.presentation.account.LogoutBlockedDialog
 import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import androidx.navigation.NavBackStackEntry
 import com.ricardofrango.firebook.presentation.extinguisher.ExtinguisherDetailsScreen
@@ -71,9 +71,6 @@ import com.ricardofrango.firebook.presentation.comingsoon.ComingSoonScreen
 import com.ricardofrango.firebook.presentation.home.HomeScreen
 import com.ricardofrango.firebook.presentation.login.LoginScreen
 import firebook.app.shared.generated.resources.Res
-import firebook.app.shared.generated.resources.action_cancel
-import firebook.app.shared.generated.resources.home_logout
-import firebook.app.shared.generated.resources.logout_pending_message
 import firebook.app.shared.generated.resources.login_create_account
 import firebook.app.shared.generated.resources.login_forgot_password
 import androidx.compose.runtime.mutableStateOf
@@ -337,17 +334,11 @@ private fun SignedInNavigation(
     // The account menu: in the rail on wide screens, in the home toolbar on phones
     val accountViewModel = koinViewModel<AccountViewModel>()
     val account by accountViewModel.user.collectAsStateWithLifecycle()
-    val confirmingLogout by accountViewModel.confirmingLogout.collectAsStateWithLifecycle()
+    val logoutBlocked by accountViewModel.logoutBlocked.collectAsStateWithLifecycle()
     val onChangePassword = { navController.navigate(ChangePasswordRoute) }
-    // Changes made offline wait on the device: logout says they stay and are sent when this technician signs in again
-    confirmingLogout?.let { pending ->
-        ConfirmDialog(
-            message = stringResource(Res.string.logout_pending_message, pending),
-            confirmText = stringResource(Res.string.home_logout),
-            dismissText = stringResource(Res.string.action_cancel),
-            onConfirm = { accountViewModel.confirmLogout() },
-            onDismiss = accountViewModel::cancelLogout,
-        )
+    // Changes made offline wait on the device: logout is refused until they are sent
+    logoutBlocked?.let { blocked ->
+        LogoutBlockedDialog(blocked, onSendNow = { accountViewModel.sendNow() }, onDismiss = accountViewModel::dismissLogoutBlocked)
     }
     MainShell(
         selectedTab = selectedTab,

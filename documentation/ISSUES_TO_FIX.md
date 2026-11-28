@@ -255,7 +255,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ---
 
 ### [HIGH-003] Offline Feature Flag Not Working
-**Status**: Closed (2026-11-25): superseded by MVP-011. There is no offline mode toggle: on Android, visits always work offline and the sync chip shows the state; the components named below were never built
+**Status**: Planned
 **Priority**: 🟠 High
 **Description**: Offline mode toggle in settings doesn't properly enable/disable network calls. App attempts network even when offline mode is on
 **Impact**: Cannot properly test offline scenarios, battery drain from unnecessary network attempts
