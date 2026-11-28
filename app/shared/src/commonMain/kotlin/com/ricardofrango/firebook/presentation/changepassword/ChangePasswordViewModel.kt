@@ -7,6 +7,7 @@ import com.ricardofrango.firebook.auth.domain.ChangePasswordUseCase
 import com.ricardofrango.firebook.auth.domain.LogoutUseCase
 import com.ricardofrango.firebook.offline.PendingOfflineChanges
 import com.ricardofrango.firebook.presentation.account.LogoutBlocked
+import com.ricardofrango.firebook.presentation.account.LogoutError
 import com.ricardofrango.firebook.presentation.account.LogoutGuard
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,9 @@ class ChangePasswordViewModel(
 
     /** While logout is refused: how many changes wait and whether they can be sent now. Null otherwise. */
     val logoutBlocked: StateFlow<LogoutBlocked?> = guard.blocked
+
+    /** Why the last logout did not end the session: it needs a connection, or the server failed. Null otherwise. */
+    val logoutError: StateFlow<LogoutError?> = guard.error
 
     private val _uiState = MutableStateFlow<ChangePasswordUiState>(ChangePasswordUiState.Idle)
     val uiState: StateFlow<ChangePasswordUiState> = _uiState.asStateFlow()
@@ -55,7 +59,7 @@ class ChangePasswordViewModel(
         if (state is ChangePasswordUiState.Error || state == ChangePasswordUiState.Changed) _uiState.value = ChangePasswordUiState.Idle
     }
 
-    /** "Terminar sessão": logs out, or refuses while changes wait to be sent. */
+    /** "Terminar sessão": logs out through the server, or refuses while changes wait to be sent or with no connection. */
     fun logout(): Job = guard.logout()
 
     /** "Enviar agora" on the refusal: a sync pass. */

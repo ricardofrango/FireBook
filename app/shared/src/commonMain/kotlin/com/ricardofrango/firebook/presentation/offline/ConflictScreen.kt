@@ -15,9 +15,11 @@ import com.ricardofrango.firebook.offline.ConflictKind
 import com.ricardofrango.firebook.offline.FailureReason
 import com.ricardofrango.firebook.offline.SyncState
 import com.ricardofrango.firebook.presentation.components.ConfirmDialog
+import com.ricardofrango.firebook.presentation.components.MessageDialog
 import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.presentation.components.SecondaryButton
 import firebook.app.shared.generated.resources.Res
+import firebook.app.shared.generated.resources.action_close
 import firebook.app.shared.generated.resources.loading
 import firebook.app.shared.generated.resources.sync_conflict_in_other_installation
 import firebook.app.shared.generated.resources.sync_conflict_message
@@ -33,6 +35,7 @@ import firebook.app.shared.generated.resources.sync_duplicate_serial
 import firebook.app.shared.generated.resources.sync_failed
 import firebook.app.shared.generated.resources.sync_remove_added
 import firebook.app.shared.generated.resources.sync_remove_added_message
+import firebook.app.shared.generated.resources.sync_remove_added_replaces_another
 import firebook.app.shared.generated.resources.sync_keep_mine
 import firebook.app.shared.generated.resources.sync_retry
 import firebook.app.shared.generated.resources.sync_use_server
@@ -56,9 +59,10 @@ fun ConflictScreen(viewModel: SyncViewModel, state: SyncUiState, modifier: Modif
         onDiscardLocal = viewModel::askDiscardLocal,
         onConfirmDiscardLocal = { viewModel.confirmDiscardLocal() },
         onCancelDiscardLocal = viewModel::cancelDiscardLocal,
-        onRemoveAdded = viewModel::askRemoveAdded,
+        onRemoveAdded = { viewModel.askRemoveAdded(it) },
         onConfirmRemoveAdded = { viewModel.confirmRemoveAdded() },
         onCancelRemoveAdded = viewModel::cancelRemoveAdded,
+        onDismissRemoveAddedRefused = viewModel::dismissRemoveAddedRefused,
         modifier = modifier,
     )
 }
@@ -77,6 +81,7 @@ fun ConflictContent(
     onRemoveAdded: (extinguisherId: String) -> Unit,
     onConfirmRemoveAdded: () -> Unit,
     onCancelRemoveAdded: () -> Unit,
+    onDismissRemoveAddedRefused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sync = state.sync
@@ -143,6 +148,14 @@ fun ConflictContent(
             dismissText = stringResource(Res.string.sync_discard_cancel),
             onConfirm = onConfirmRemoveAdded,
             onDismiss = onCancelRemoveAdded,
+        )
+    }
+    // Another extinguisher of the visit is replaced by this one: removing it would leave that record refused for good
+    if (state.removeAddedRefused != null) {
+        MessageDialog(
+            message = stringResource(Res.string.sync_remove_added_replaces_another),
+            closeText = stringResource(Res.string.action_close),
+            onDismiss = onDismissRemoveAddedRefused,
         )
     }
 }

@@ -11,6 +11,7 @@ import com.ricardofrango.firebook.auth.api.UserResponse
 import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.LoginResult
+import com.ricardofrango.firebook.auth.domain.LogoutResult
 import com.ricardofrango.firebook.auth.testUser
 import com.ricardofrango.firebook.config.AppConfig
 import com.ricardofrango.firebook.config.Environment
@@ -35,6 +36,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AuthRepositoryImplTest {
+
+    private val storedTestUser = StoredUser(testUser.id, testUser.name, testUser.role.id)
 
     private val config = AppConfig(Environment.DEV, "http://api.test")
     private val storage = InMemoryTokenStorage()
@@ -70,7 +73,8 @@ class AuthRepositoryImplTest {
         val result = repository.login("ana@example.com", "password")
 
         assertEquals(LoginResult.Success(testUser), result)
-        assertEquals(SessionTokens("access-1", "refresh-1"), storage.tokens)
+        // The user is stored with the tokens (no email), so a restart with no connection knows who is signed in
+        assertEquals(SessionTokens("access-1", "refresh-1", storedTestUser), storage.tokens)
         assertTrue(repository.isSignedIn.value)
         val request = requests.single()
         assertEquals("http://api.test/auth/login", request.url.toString())
@@ -157,7 +161,7 @@ class AuthRepositoryImplTest {
         assertEquals(listOf("/auth/me", "/auth/refresh", "/auth/me"), requests.map { it.url.encodedPath })
         val refreshBody = ApiJson.decodeFromString<RefreshRequest>(requests[1].body.toByteArray().decodeToString())
         assertEquals("refresh-1", refreshBody.refreshToken)
-        assertEquals(SessionTokens("access-2", "refresh-2"), storage.tokens)
+        assertEquals(SessionTokens("access-2", "refresh-2", storedTestUser), storage.tokens)
     }
 
     @Test
@@ -285,7 +289,7 @@ class AuthRepositoryImplTest {
         handler = { respond("", HttpStatusCode.NoContent) }
         val repository = repository()
 
-        repository.logout()
+        assertEquals(LogoutResult.LoggedOut, repository.logout())
 
         val request = requests.single()
         assertEquals("/auth/logout", request.url.encodedPath)
@@ -295,15 +299,59 @@ class AuthRepositoryImplTest {
     }
 
     @Test
-    fun logout_offline_stillEndsSessionOnDevice() = runTest {
-        storage.tokens = SessionTokens("access-1", "refresh-1")
+    fun logout_offline_isRefused_andKeepsTheSession() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1", storedTestUser)
         handler = { throw RuntimeException("offline") }
         val repository = repository()
 
-        repository.logout()
+        assertEquals(LogoutResult.NoConnection, repository.logout())
+
+        assertTrue(repository.isSignedIn.value)
+        assertEquals(SessionTokens("access-1", "refresh-1", storedTestUser), storage.tokens)
+        assertEquals(testUser.id, repository.signedInUser.value?.id)
+    }
+
+    @Test
+    fun logout_whenTheServerFails_keepsTheSession() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1")
+        handler = { json(HttpStatusCode.InternalServerError, errorBody("internal")) }
+        val repository = repository()
+
+        assertEquals(LogoutResult.UnexpectedError, repository.logout())
+
+        assertTrue(repository.isSignedIn.value)
+        assertEquals(SessionTokens("access-1", "refresh-1"), storage.tokens)
+    }
+
+    @Test
+    fun logout_whenTheServerAlreadyEndedTheSession_endsItOnTheDevice() = runTest {
+        storage.tokens = SessionTokens("expired", "revoked")
+        handler = { request ->
+            when (request.url.encodedPath) {
+                "/auth/refresh" -> json(HttpStatusCode.Unauthorized, errorBody("invalid_refresh_token"))
+                else -> json(HttpStatusCode.Unauthorized, errorBody("unauthorized"))
+            }
+        }
+        val repository = repository()
+
+        assertEquals(LogoutResult.LoggedOut, repository.logout())
 
         assertFalse(repository.isSignedIn.value)
         assertNull(storage.tokens)
+    }
+
+    @Test
+    fun restart_withNoConnection_knowsTheStoredUser() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1", storedTestUser)
+        handler = { throw RuntimeException("offline") }
+
+        val repository = repository()
+
+        // Known before (and without) any request: id, name, role; the email waits for the server
+        assertEquals(testUser.copy(email = ""), repository.signedInUser.value)
+        assertTrue(requests.isEmpty())
+        assertEquals(CurrentUserResult.NoConnection, repository.currentUser())
+        assertEquals(testUser.copy(email = ""), repository.signedInUser.value)
     }
 
     @Test

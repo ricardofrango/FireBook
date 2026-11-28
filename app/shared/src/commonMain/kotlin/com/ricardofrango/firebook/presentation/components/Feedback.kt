@@ -83,6 +83,23 @@ fun ConfirmDialog(message: String, confirmText: String, dismissText: String, onC
     )
 }
 
+/** A message the user only reads and closes: why something they asked for cannot be done. */
+@Composable
+fun MessageDialog(message: String, closeText: String, onDismiss: () -> Unit, title: String? = null) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = title?.let { { Text(it, style = MaterialTheme.typography.titleLarge) } },
+        text = { Text(message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(closeText, style = MaterialTheme.typography.labelLarge)
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.extraLarge,
+    )
+}
+
 /** Round badge with the person's initials, for lists of people. Decorative: the name is next to it. */
 @Composable
 fun InitialsAvatar(name: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 40.dp) {

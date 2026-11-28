@@ -4,6 +4,7 @@ import com.ricardofrango.firebook.auth.FakeAuthRepository
 import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.GetCurrentUserUseCase
+import com.ricardofrango.firebook.auth.domain.LogoutResult
 import com.ricardofrango.firebook.auth.domain.LogoutUseCase
 import com.ricardofrango.firebook.auth.domain.ObserveSignedInUserUseCase
 import com.ricardofrango.firebook.auth.testUser
@@ -15,6 +16,7 @@ import com.ricardofrango.firebook.planning.testSummary
 import com.ricardofrango.firebook.offline.FakePendingOfflineChanges
 import com.ricardofrango.firebook.presentation.account.AccountViewModel
 import com.ricardofrango.firebook.presentation.account.LogoutBlocked
+import com.ricardofrango.firebook.presentation.account.LogoutError
 import com.ricardofrango.firebook.presentation.home.HomeError
 import com.ricardofrango.firebook.presentation.home.HomeUiState
 import com.ricardofrango.firebook.presentation.home.HomeViewModel
@@ -119,7 +121,7 @@ class HomeViewModelTest : ViewModelTest() {
         testScheduler.advanceUntilIdle()
 
         // Refused, with the reason; nothing is sent or deleted until the technician asks
-        assertEquals(LogoutBlocked(pending = 3, online = true, sending = false), account.logoutBlocked.value)
+        assertEquals(LogoutBlocked(mine = 3, othersWaiting = false, online = true, sending = false), account.logoutBlocked.value)
         assertEquals(0, repository.logoutCalls)
         assertEquals(true, repository.isSignedIn.value)
         assertEquals(3, pending.pending.value)
@@ -142,7 +144,7 @@ class HomeViewModelTest : ViewModelTest() {
         account.logout()
         testScheduler.advanceUntilIdle()
 
-        assertEquals(LogoutBlocked(pending = 2, online = false, sending = false), account.logoutBlocked.value)
+        assertEquals(LogoutBlocked(mine = 2, othersWaiting = false, online = false, sending = false), account.logoutBlocked.value)
         assertEquals(0, repository.logoutCalls)
         assertEquals(2, pending.pending.value)
     }
@@ -153,7 +155,7 @@ class HomeViewModelTest : ViewModelTest() {
         val account = account(pending)
         account.logout()
         testScheduler.advanceUntilIdle()
-        assertEquals(3, account.logoutBlocked.value?.pending)
+        assertEquals(3, account.logoutBlocked.value?.mine)
 
         account.sendNow()
         testScheduler.advanceUntilIdle()
@@ -179,9 +181,85 @@ class HomeViewModelTest : ViewModelTest() {
         account.sendNow()
         testScheduler.advanceUntilIdle()
 
-        assertEquals(LogoutBlocked(pending = 3, online = false, sending = false), account.logoutBlocked.value)
+        assertEquals(LogoutBlocked(mine = 3, othersWaiting = false, online = false, sending = false), account.logoutBlocked.value)
         account.logout()
         testScheduler.advanceUntilIdle()
         assertEquals(0, repository.logoutCalls)
+    }
+
+    // N-7: the count is the signed-in technician's; another technician's changes are mentioned, never counted
+
+    @Test
+    fun logoutRefusal_countsOnlyTheSignedInTechniciansChanges() = runTest(dispatcher) {
+        val pending = FakePendingOfflineChanges(pending = 2, online = true, others = 5)
+        val account = account(pending)
+
+        account.logout()
+        testScheduler.advanceUntilIdle()
+
+        val blocked = account.logoutBlocked.value
+        assertEquals(LogoutBlocked(mine = 2, othersWaiting = true, online = true, sending = false), blocked)
+        assertTrue(blocked!!.canSend)
+        assertEquals(0, repository.logoutCalls)
+    }
+
+    @Test
+    fun logout_isStillRefused_whenOnlyAnotherTechniciansChangesWait() = runTest(dispatcher) {
+        val pending = FakePendingOfflineChanges(pending = 0, online = true, others = 4)
+        val account = account(pending)
+
+        account.logout()
+        testScheduler.advanceUntilIdle()
+
+        val blocked = account.logoutBlocked.value
+        assertEquals(LogoutBlocked(mine = 0, othersWaiting = true, online = true, sending = false), blocked)
+        // Nothing of this technician to send: no "Enviar agora"
+        assertFalse(blocked!!.canSend)
+        assertEquals(0, repository.logoutCalls)
+        assertEquals(true, repository.isSignedIn.value)
+    }
+
+    // Logout always needs the server
+
+    @Test
+    fun logout_isRefusedOffline_andTheSessionStays() = runTest(dispatcher) {
+        repository.logoutResult = LogoutResult.NoConnection
+        val account = account(FakePendingOfflineChanges(pending = 0))
+
+        account.logout()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(LogoutError.NO_CONNECTION, account.logoutError.value)
+        assertNull(account.logoutBlocked.value)
+        assertEquals(1, repository.logoutCalls)
+        assertEquals(true, repository.isSignedIn.value)
+        assertEquals(testUser, account.user.value)
+
+        account.dismissLogoutBlocked()
+        assertNull(account.logoutError.value)
+    }
+
+    @Test
+    fun logout_whenTheServerFails_keepsTheSession() = runTest(dispatcher) {
+        repository.logoutResult = LogoutResult.UnexpectedError
+        val account = account(FakePendingOfflineChanges(pending = 0))
+
+        account.logout()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(LogoutError.UNEXPECTED, account.logoutError.value)
+        assertEquals(true, repository.isSignedIn.value)
+    }
+
+    @Test
+    fun logout_online_withAnEmptyOutbox_endsTheSession() = runTest(dispatcher) {
+        val account = account(FakePendingOfflineChanges(pending = 0, online = true))
+
+        account.logout()
+        testScheduler.advanceUntilIdle()
+
+        assertNull(account.logoutError.value)
+        assertEquals(1, repository.logoutCalls)
+        assertEquals(false, repository.isSignedIn.value)
     }
 }

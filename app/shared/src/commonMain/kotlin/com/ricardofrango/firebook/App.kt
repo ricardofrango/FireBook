@@ -19,6 +19,7 @@ import com.ricardofrango.firebook.presentation.main.MainTab
 import com.ricardofrango.firebook.presentation.main.NavTransitions
 import com.ricardofrango.firebook.presentation.main.TabScreen
 import com.ricardofrango.firebook.presentation.account.LogoutBlockedDialog
+import com.ricardofrango.firebook.presentation.account.LogoutErrorDialog
 import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import androidx.navigation.NavBackStackEntry
 import com.ricardofrango.firebook.presentation.extinguisher.ExtinguisherDetailsScreen
@@ -335,11 +336,14 @@ private fun SignedInNavigation(
     val accountViewModel = koinViewModel<AccountViewModel>()
     val account by accountViewModel.user.collectAsStateWithLifecycle()
     val logoutBlocked by accountViewModel.logoutBlocked.collectAsStateWithLifecycle()
+    val logoutError by accountViewModel.logoutError.collectAsStateWithLifecycle()
     val onChangePassword = { navController.navigate(ChangePasswordRoute) }
     // Changes made offline wait on the device: logout is refused until they are sent
     logoutBlocked?.let { blocked ->
         LogoutBlockedDialog(blocked, onSendNow = { accountViewModel.sendNow() }, onDismiss = accountViewModel::dismissLogoutBlocked)
     }
+    // Logout needs the server: with no connection the session stays
+    logoutError?.let { LogoutErrorDialog(it, onDismiss = accountViewModel::dismissLogoutBlocked) }
     MainShell(
         selectedTab = selectedTab,
         tabs = tabs,

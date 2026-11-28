@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ricardofrango.firebook.presentation.account.LogoutBlockedDialog
+import com.ricardofrango.firebook.presentation.account.LogoutErrorDialog
 import com.ricardofrango.firebook.presentation.components.BrandPanel
 import com.ricardofrango.firebook.presentation.components.ErrorAlert
 import com.ricardofrango.firebook.presentation.components.FireBookLogo
@@ -90,6 +91,9 @@ fun ChangePasswordScreen(forced: Boolean, onBack: () -> Unit = {}, viewModel: Ch
     logoutBlocked?.let { blocked ->
         LogoutBlockedDialog(blocked, onSendNow = { viewModel.sendNow() }, onDismiss = viewModel::dismissLogoutBlocked)
     }
+    // Logout needs the server: with no connection the session stays
+    val logoutError by viewModel.logoutError.collectAsStateWithLifecycle()
+    logoutError?.let { LogoutErrorDialog(it, onDismiss = viewModel::dismissLogoutBlocked) }
     ChangePasswordContent(
         forced = forced,
         uiState = uiState,

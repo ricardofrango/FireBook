@@ -32,6 +32,7 @@ import com.ricardofrango.firebook.visits.domain.NewVisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
 import com.ricardofrango.firebook.visits.domain.VisitError
 import com.ricardofrango.firebook.visits.domain.VisitRecord
+import com.ricardofrango.firebook.visits.domain.VisitPreparation
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -52,7 +53,7 @@ class OfflineVisitsRepositoryTest {
         override fun now() = now
     }
     private var nextId = 0
-    private var technician = UserRef("u1", "Ana Mendes")
+    private var technician: UserRef? = UserRef("u1", "Ana Mendes")
     private val repository = OfflineVisitsRepository(store, online, { technician }, clock, { "id-${++nextId}" })
 
     private val workshop = WorkshopDto(id = "w1", kind = WorkshopKind.FIXED, name = "Oficina")
@@ -297,5 +298,48 @@ class OfflineVisitsRepositoryTest {
         assertEquals(AddToVisitResult.Failed(VisitError.OTHER_TECHNICIAN), repository.addExtinguisher(visitId, newExtinguisher("9")))
         assertEquals(listOf(ChangeKind.OPEN), store.pending().map { it.change.kind })
         assertEquals("u1", store.visitOwner(visitId))
+    }
+
+    // N-4: while the signed-in user is unknown, nothing is queued
+
+    @Test
+    fun unknownSignedInUser_isRefused_andNothingIsQueued() = runTest {
+        val visitId = openVisit()
+
+        technician = null
+        assertEquals(VisitChangeResult.Failed(VisitError.USER_UNKNOWN), repository.saveRecord(visitId, "e1", complete))
+        assertEquals(AddToVisitResult.Failed(VisitError.USER_UNKNOWN), repository.addExtinguisher(visitId, newExtinguisher("9")))
+        assertEquals(VisitChangeResult.Failed(VisitError.USER_UNKNOWN), repository.submit(visitId, signatures))
+
+        assertEquals(listOf(ChangeKind.OPEN), store.pending().map { it.change.kind })
+        // Not kept under the stored owner either: the visit and its owner are unchanged
+        assertEquals("u1", store.visitOwner(visitId))
+        assertEquals(VisitExtinguisherStatus.PLANNED, store.visit(visitId)!!.extinguishers.first { it.id == "e1" }.status)
+        assertEquals(emptyList(), online.opened)
+    }
+
+    @Test
+    fun unknownSignedInUser_cannotOpenAVisit() = runTest {
+        downloadPackage()
+        technician = null
+
+        assertEquals(VisitChangeResult.Failed(VisitError.USER_UNKNOWN), repository.open("i1", "w1", true, emptySet(), emptySet()))
+        assertEquals(emptyList(), store.pending())
+        assertEquals(emptyList(), online.opened)
+    }
+
+    // N-6: the start screen leads to the device's visit with no connection
+
+    @Test
+    fun preparation_offline_outsideThePackage_withAVisitOnTheDevice_leadsToThatVisit() = runTest {
+        val visitId = openVisit()
+        store.replacePackage(OfflinePackageResponse("2026-07-02T08:00:00Z", emptyList(), listOf(workshop), emptyList()))
+        online.preparationResult = LoadResult.NoConnection
+
+        val preparation = assertIs<LoadResult.Loaded<VisitPreparation>>(repository.preparation("i1")).value
+
+        assertEquals(visitId, preparation.visitInProgressId)
+        assertEquals("Padaria", preparation.installation.name)
+        assertEquals(2, preparation.extinguisherCount)
     }
 }

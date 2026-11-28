@@ -50,4 +50,38 @@ class SessionStoreTest {
         store.clear()
         assertNull(store.user.value)
     }
+
+    @Test
+    fun user_isStoredWithTheSession_andRestoredOnStart_withNoNetwork() {
+        val storage = InMemoryTokenStorage()
+        val user = com.ricardofrango.firebook.auth.testUser
+        SessionStore(storage).save(SessionTokens("access", "refresh"), user)
+        // Only what the owner check and the screens need: no email
+        assertEquals(StoredUser(user.id, user.name, user.role.id), storage.tokens?.user)
+
+        // A restart: the user is known from storage alone
+        val restarted = SessionStore(storage)
+        assertTrue(restarted.isSignedIn.value)
+        assertEquals(user.copy(email = ""), restarted.user.value)
+
+        // A refresh keeps the user with the new tokens; the server's answer replaces it
+        restarted.save(SessionTokens("access-2", "refresh-2"))
+        assertEquals(StoredUser(user.id, user.name, user.role.id), storage.tokens?.user)
+        restarted.setUser(user.copy(name = "Ana S.", mustChangePassword = true))
+        assertEquals(StoredUser(user.id, "Ana S.", user.role.id, mustChangePassword = true), storage.tokens?.user)
+        assertEquals("access-2", storage.tokens?.accessToken)
+
+        restarted.clear()
+        assertNull(SessionStore(storage).user.value)
+    }
+
+    @Test
+    fun storedUser_withARoleThisBuildDoesNotKnow_isNotRestored() {
+        val storage = InMemoryTokenStorage(SessionTokens("access", "refresh", StoredUser("u1", "Ana", "retired_role")))
+
+        val store = SessionStore(storage)
+
+        assertTrue(store.isSignedIn.value)
+        assertNull(store.user.value)
+    }
 }

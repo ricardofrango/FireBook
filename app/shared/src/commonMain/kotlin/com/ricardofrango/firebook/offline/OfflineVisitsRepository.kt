@@ -13,6 +13,7 @@ import com.ricardofrango.firebook.visits.api.OpenVisitRequest
 import com.ricardofrango.firebook.visits.api.SubmitVisitRequest
 import com.ricardofrango.firebook.visits.api.VisitBlockerDto
 import com.ricardofrango.firebook.visits.api.VisitExtinguisherDto
+import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
 import com.ricardofrango.firebook.visits.api.VisitRecordDto
 import com.ricardofrango.firebook.visits.api.VisitResponse
 import com.ricardofrango.firebook.visits.api.VisitSignaturesDto
@@ -64,7 +65,8 @@ class OfflineVisitsRepository(
             val onDevice = io { store.visitInProgress(installationId) } ?: return online.preparation(installationId)
             return when (val remote = online.preparation(installationId)) {
                 is LoadResult.Loaded -> LoadResult.Loaded(remote.value.copy(visitInProgressId = onDevice.id))
-                else -> remote
+                // Offline (or the server failed): the device's visit is enough to lead the start screen to it
+                else -> LoadResult.Loaded(preparationOf(onDevice).toDomain())
             }
         }
         val inProgress = io { localVisitInProgress(installationId) }
@@ -97,7 +99,7 @@ class OfflineVisitsRepository(
             if (localVisitInProgress(installationId) != null) return@io VisitChangeResult.Failed(VisitError.VISIT_IN_PROGRESS)
             val workshop = (installation.preparation.workshops + store.workshops()).firstOrNull { it.id == workshopId }
                 ?: return@io VisitChangeResult.Failed(VisitError.UNEXPECTED)
-            val technician = currentUser() ?: return@io VisitChangeResult.Failed(VisitError.UNEXPECTED)
+            val technician = currentUser() ?: return@io VisitChangeResult.Failed(VisitError.USER_UNKNOWN)
             val now = clock.now()
             val visitDate = CalendarDate.inPortugal(now).toIso()
             val extinguishers = installation.extinguishers.map { e ->
@@ -136,8 +138,9 @@ class OfflineVisitsRepository(
     override suspend fun saveRecord(visitId: String, extinguisherId: String, record: VisitRecord): VisitChangeResult = writes.withLock {
         io {
             val visit = localVisit(visitId) ?: return@io null
+            val user = currentUser() ?: return@io VisitChangeResult.Failed(VisitError.USER_UNKNOWN)
             if (visit.status != VisitStatus.IN_PROGRESS) return@io VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS)
-            if (heldForAnother(visitId)) return@io VisitChangeResult.Failed(VisitError.OTHER_TECHNICIAN)
+            if (heldForAnother(visitId, user.id)) return@io VisitChangeResult.Failed(VisitError.OTHER_TECHNICIAN)
             val before = visit.extinguishers.firstOrNull { it.id == extinguisherId } ?: return@io VisitChangeResult.Failed(VisitError.NOT_FOUND)
             // As the server stores it: what only differs in that is the same record, and the server keeps its version
             val dto = record.toDto().normalised()
@@ -156,7 +159,7 @@ class OfflineVisitsRepository(
                     ChangeKind.SAVE_RECORD, visitId, "PUT", "visits/$visitId/extinguishers/$extinguisherId",
                     encode(VisitRecordDto.serializer(), dto), ifMatch = before.version,
                 ),
-                owner = currentUser()?.id,
+                owner = user.id,
             )
             VisitChangeResult.Changed(changed.toDomain())
         }
@@ -165,8 +168,9 @@ class OfflineVisitsRepository(
     override suspend fun addExtinguisher(visitId: String, extinguisher: NewVisitExtinguisher): AddToVisitResult = writes.withLock {
         io {
             val visit = localVisit(visitId) ?: return@io null
+            val user = currentUser() ?: return@io AddToVisitResult.Failed(VisitError.USER_UNKNOWN)
             if (visit.status != VisitStatus.IN_PROGRESS) return@io AddToVisitResult.Failed(VisitError.NOT_IN_PROGRESS)
-            if (heldForAnother(visitId)) return@io AddToVisitResult.Failed(VisitError.OTHER_TECHNICIAN)
+            if (heldForAnother(visitId, user.id)) return@io AddToVisitResult.Failed(VisitError.OTHER_TECHNICIAN)
             duplicateOf(visit, extinguisher)?.let { return@io AddToVisitResult.Failed(it) }
             val id = newId()
             val capacityUnit = extinguisher.capacity?.let { extinguisher.capacityUnit }
@@ -190,7 +194,7 @@ class OfflineVisitsRepository(
                     ChangeKind.ADD_EXTINGUISHER, visitId, "POST", "visits/$visitId/extinguishers?extinguisherId=$id",
                     encode(ExtinguisherRequest.serializer(), request), ifMatch = null,
                 ),
-                owner = currentUser()?.id,
+                owner = user.id,
             )
             AddToVisitResult.Added(changed.toDomain())
         }
@@ -202,6 +206,7 @@ class OfflineVisitsRepository(
     override suspend fun submit(visitId: String, signatures: VisitSignatures): VisitChangeResult = writes.withLock {
         io {
             val visit = localVisit(visitId) ?: return@io null
+            val user = currentUser() ?: return@io VisitChangeResult.Failed(VisitError.USER_UNKNOWN)
             // The same rules as the server: trimmed signatures, a resend of the same submission changes nothing
             val cleaned = VisitSignaturesDto(
                 technician = signatures.technician.trim(), coordinator = signatures.coordinator.clean(),
@@ -211,7 +216,7 @@ class OfflineVisitsRepository(
             if (visit.status != VisitStatus.IN_PROGRESS) {
                 return@io if (visit.signatures == cleaned) VisitChangeResult.Changed(visit.toDomain()) else VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS)
             }
-            if (heldForAnother(visitId)) return@io VisitChangeResult.Failed(VisitError.OTHER_TECHNICIAN)
+            if (heldForAnother(visitId, user.id)) return@io VisitChangeResult.Failed(VisitError.OTHER_TECHNICIAN)
             if (visit.blockers.isNotEmpty()) return@io VisitChangeResult.Failed(VisitError.INCOMPLETE)
             if (cleaned.technician.isEmpty() || cleaned.customer.isEmpty() || cleaned.customerName.isEmpty()) {
                 return@io VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE)
@@ -220,7 +225,7 @@ class OfflineVisitsRepository(
             store.saveAndEnqueue(
                 changed,
                 OutboxChange(ChangeKind.SUBMIT, visitId, "POST", "visits/$visitId/submit", encode(SubmitVisitRequest.serializer(), SubmitVisitRequest(cleaned)), ifMatch = null),
-                owner = currentUser()?.id,
+                owner = user.id,
             )
             VisitChangeResult.Changed(changed.toDomain())
         }
@@ -249,11 +254,11 @@ class OfflineVisitsRepository(
     }
 
     /**
-     * True when [visitId] has changes queued by another user than the one signed in: those are sent only under that
-     * user, so a change made now would be sent in their name. Unknown signed-in user: not refused.
+     * True when [visitId] has changes queued by another user than [user] (the one signed in): those are sent only under
+     * that user, so a change made now would be sent in their name. The callers refuse every change first while the
+     * signed-in user is unknown ([VisitError.USER_UNKNOWN]).
      */
-    private fun heldForAnother(visitId: String): Boolean {
-        val user = currentUser()?.id ?: return false
+    private fun heldForAnother(visitId: String, user: String): Boolean {
         val owner = store.visitOwner(visitId) ?: return false
         return owner != user && store.pendingFor(visitId).isNotEmpty()
     }
@@ -285,6 +290,22 @@ class OfflineVisitsRepository(
         store.visitInProgress(installationId)
             ?: store.packageInstallation(installationId)?.visitInProgress
                 ?.takeIf { it.status == VisitStatus.IN_PROGRESS && store.visit(it.id) == null }
+
+    /**
+     * A preparation built from the visit [visit] the device holds, for an installation outside the package when the
+     * server cannot be read: enough for the start screen to lead to that visit ([VisitPreparationResponse.visitInProgressId]).
+     */
+    private fun preparationOf(visit: VisitResponse) = VisitPreparationResponse(
+        installation = visit.installation,
+        extinguisherCount = visit.extinguishers.size,
+        annualMaintenance = emptyList(),
+        charges = emptyList(),
+        hydraulicTests = emptyList(),
+        newForecast = emptyList(),
+        workshops = listOf(visit.workshop),
+        contacts = emptyList(),
+        visitInProgressId = visit.id,
+    )
 
     private fun blockersOf(extinguishers: List<VisitExtinguisherDto>): List<VisitBlockerDto> = extinguishers.flatMap { e ->
         val r = e.record

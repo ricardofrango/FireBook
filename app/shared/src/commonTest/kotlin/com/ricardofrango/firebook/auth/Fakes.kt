@@ -7,6 +7,7 @@ import com.ricardofrango.firebook.auth.domain.AuthUser
 import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.LoginResult
+import com.ricardofrango.firebook.auth.domain.LogoutResult
 import kotlinx.coroutines.flow.MutableStateFlow
 
 val testUser = AuthUser(id = "user-1", email = "ana@example.com", name = "Ana Silva", role = Role.MAINTENANCE_TECHNICIAN)
@@ -21,6 +22,7 @@ class FakeAuthRepository(
     var loginResult: LoginResult = LoginResult.Success(testUser),
     var currentUserResult: CurrentUserResult = CurrentUserResult.Success(testUser),
     var changePasswordResult: ChangePasswordResult = ChangePasswordResult.Changed,
+    var logoutResult: LogoutResult = LogoutResult.LoggedOut,
 ) : AuthRepository {
     override val isSignedIn = MutableStateFlow(false)
     override val signedInUser = MutableStateFlow<AuthUser?>(null)
@@ -47,10 +49,14 @@ class FakeAuthRepository(
         return changePasswordResult
     }
 
-    override suspend fun logout() {
+    override suspend fun logout(): LogoutResult {
         logoutCalls++
-        isSignedIn.value = false
-        signedInUser.value = null
+        // As the real one: the session ends on the device only when the server ended it
+        if (logoutResult == LogoutResult.LoggedOut) {
+            isSignedIn.value = false
+            signedInUser.value = null
+        }
+        return logoutResult
     }
 
     /** Signs [user] in directly, as after a login or a restart that loaded the user. */

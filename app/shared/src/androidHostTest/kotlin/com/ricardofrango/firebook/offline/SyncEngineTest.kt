@@ -7,6 +7,7 @@ import com.ricardofrango.firebook.customers.api.UserRefDto
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
 import com.ricardofrango.firebook.network.ApiJson
 import com.ricardofrango.firebook.offline.db.FireBookDatabase
+import com.ricardofrango.firebook.visits.QuickOutcome
 import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
 import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.WorkshopKind
@@ -569,10 +570,10 @@ class SyncEngineTest {
         assertEquals(4, pendingFor("v1").size)
 
         // Only for that extinguisher
-        engine.removeAddedExtinguisher("v1", "e1")
+        assertEquals(RemoveAddedResult.NOT_ALLOWED, engine.removeAddedExtinguisher("v1", "e1"))
         assertEquals(4, pendingFor("v1").size)
 
-        engine.removeAddedExtinguisher("v1", "x1")
+        assertEquals(RemoveAddedResult.REMOVED, engine.removeAddedExtinguisher("v1", "x1"))
         assertEquals(listOf("visits/v1/extinguishers/e1", "visits/v1/submit"), pendingFor("v1").map { it.change.path })
         assertEquals(listOf("e1"), store.visit("v1")?.extinguishers?.map { it.id })
         assertEquals(SyncState.Idle, engine.state.value)
@@ -619,5 +620,68 @@ class SyncEngineTest {
         assertEquals(emptyList(), sent)
         assertEquals(rowsBefore, pendingFor("v1"))
         assertEquals(localBefore, store.visit("v1"))
+    }
+
+    // N-1: an added extinguisher that replaces another cannot be removed
+
+    private val replacedByX1 = VisitRecordDto(outcome = QuickOutcome.REPLACED, replacedById = "x1")
+
+    private suspend fun duplicateAddOfX1(vararg queued: OutboxChange): SyncEngine {
+        enqueue(add("v1", "x1"), *queued)
+        server = { errorReply(HttpStatusCode.Conflict, ErrorCodes.SERIAL_NUMBER_IN_USE) }
+        return engine().also { it.syncOnce() }
+    }
+
+    @Test
+    fun removeAdded_isRefused_whileAQueuedSaveNamesItAsReplacement() = runTest {
+        val replaceE1 = OutboxChange(
+            ChangeKind.SAVE_RECORD, "v1", "PUT", "visits/v1/extinguishers/e1",
+            ApiJson.encodeToString(VisitRecordDto.serializer(), replacedByX1), ifMatch = 0,
+        )
+        store.saveVisit(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1"), extinguisher("x1")))
+        val engine = duplicateAddOfX1(replaceE1)
+        val failed = assertIs<SyncState.Failed>(engine.state.value)
+        assertEquals("x1", failed.extinguisherId)
+        assertTrue(engine.replacesAnother("v1", "x1"))
+
+        assertEquals(RemoveAddedResult.REPLACES_ANOTHER, engine.removeAddedExtinguisher("v1", "x1"))
+
+        // Nothing dropped: the add, the save naming it, and the extinguisher in the local visit all stay
+        assertEquals(listOf(ChangeKind.ADD_EXTINGUISHER, ChangeKind.SAVE_RECORD), pendingFor("v1").map { it.change.kind })
+        assertEquals(listOf("e1", "x1"), store.visit("v1")?.extinguishers?.map { it.id })
+        assertEquals(failed, engine.state.value)
+    }
+
+    @Test
+    fun removeAdded_isRefused_whileTheLocalVisitNamesItAsReplacement() = runTest {
+        val e1 = extinguisher("e1").copy(record = replacedByX1)
+        store.saveVisit(visit("v1", VisitStatus.IN_PROGRESS, e1, extinguisher("x1")))
+        val engine = duplicateAddOfX1()
+
+        assertEquals(RemoveAddedResult.REPLACES_ANOTHER, engine.removeAddedExtinguisher("v1", "x1"))
+        assertEquals(1, pendingFor("v1").size)
+    }
+
+    @Test
+    fun removeAdded_isAllowed_whenNothingNamesItAsReplacement() = runTest {
+        store.saveVisit(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1"), extinguisher("x1")))
+        val engine = duplicateAddOfX1(save("v1", "e1", 0, 6.0))
+        assertEquals(false, engine.replacesAnother("v1", "x1"))
+
+        assertEquals(RemoveAddedResult.REMOVED, engine.removeAddedExtinguisher("v1", "x1"))
+        assertEquals(listOf("visits/v1/extinguishers/e1"), pendingFor("v1").map { it.change.path })
+    }
+
+    // N-7: the outbox split by whose changes they are
+
+    @Test
+    fun pendingChanges_countsTheSignedInUsersApartFromOthers() = runTest {
+        enqueue(open("v1"), save("v1", "e1", 0, 5.0))
+        store.saveAndEnqueue(visit("v2"), open("v2"), owner = "u2")
+        val engine = engine()
+
+        assertEquals(PendingChanges(mine = 2, others = 1), engine.pendingChanges("u1"))
+        assertEquals(PendingChanges(mine = 1, others = 2), engine.pendingChanges("u2"))
+        assertEquals(PendingChanges(mine = 0, others = 3), engine.pendingChanges(null))
     }
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.ricardofrango.firebook.offline.FailureReason
 import com.ricardofrango.firebook.offline.OfflineVisitStore
 import com.ricardofrango.firebook.offline.OutboxEntry
+import com.ricardofrango.firebook.offline.RemoveAddedResult
 import com.ricardofrango.firebook.offline.SyncEngine
 import com.ricardofrango.firebook.offline.SyncState
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,11 @@ data class SyncUiState(
     val confirmingDiscardLocal: String? = null,
     /** The extinguisher added on the device, refused as a duplicate, that the user is being asked to remove. */
     val confirmingRemoveAdded: String? = null,
+    /**
+     * The extinguisher the user asked to remove that cannot be: another extinguisher of the visit names it as its
+     * replacement ("Este extintor substitui outro…").
+     */
+    val removeAddedRefused: String? = null,
 ) {
     /** How many changes of [visitId] wait on the device: what a discard of that visit would drop. */
     fun pendingCountFor(visitId: String): Int = pending.count { it.change.visitId == visitId }
@@ -47,19 +53,24 @@ class SyncViewModel(
     private val confirmingDiscard = MutableStateFlow<String?>(null)
     private val confirmingDiscardLocal = MutableStateFlow<String?>(null)
     private val confirmingRemoveAdded = MutableStateFlow<String?>(null)
+    private val removeAddedRefused = MutableStateFlow<String?>(null)
+    private val questions = combine(confirmingDiscard, confirmingDiscardLocal, confirmingRemoveAdded, removeAddedRefused) { a, b, c, d ->
+        Questions(a, b, c, d)
+    }
 
-    val state: StateFlow<SyncUiState> = combine(
-        engine.state, engine.pendingCount(), confirmingDiscard, confirmingDiscardLocal, confirmingRemoveAdded,
-    ) { sync, _, confirming, confirmingLocal, confirmingRemove ->
+    private data class Questions(val discard: String?, val discardLocal: String?, val removeAdded: String?, val removeRefused: String?)
+
+    val state: StateFlow<SyncUiState> = combine(engine.state, engine.pendingCount(), questions) { sync, _, q ->
         // The count only tells that the outbox changed; the list is read again each time
         val pending = withContext(Dispatchers.Default) { store.pending() }
         SyncUiState(
             pending = pending,
             sync = sync,
             online = sync !is SyncState.Waiting,
-            confirmingDiscard = confirming?.takeIf { sync.isConflictOf(it) },
-            confirmingDiscardLocal = confirmingLocal?.takeIf { sync.isGoneOf(it) },
-            confirmingRemoveAdded = confirmingRemove?.takeIf { sync.isDuplicateOf(it) },
+            confirmingDiscard = q.discard?.takeIf { sync.isConflictOf(it) },
+            confirmingDiscardLocal = q.discardLocal?.takeIf { sync.isGoneOf(it) },
+            confirmingRemoveAdded = q.removeAdded?.takeIf { sync.isDuplicateOf(it) },
+            removeAddedRefused = q.removeRefused?.takeIf { sync.isDuplicateOf(it) },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SyncUiState())
 
@@ -70,6 +81,7 @@ class SyncViewModel(
                 if (confirmingDiscard.value?.let { sync.isConflictOf(it) } == false) confirmingDiscard.value = null
                 if (confirmingDiscardLocal.value?.let { sync.isGoneOf(it) } == false) confirmingDiscardLocal.value = null
                 if (confirmingRemoveAdded.value?.let { sync.isDuplicateOf(it) } == false) confirmingRemoveAdded.value = null
+                if (removeAddedRefused.value?.let { sync.isDuplicateOf(it) } == false) removeAddedRefused.value = null
             }
         }
     }
@@ -118,26 +130,47 @@ class SyncViewModel(
         return viewModelScope.launch { engine.useServer(visitId) }
     }
 
-    /** "Remover este extintor", first step: asks the user to confirm. Nothing is removed yet. */
-    fun askRemoveAdded(extinguisherId: String) {
-        if (engine.state.value.isDuplicateOf(extinguisherId)) confirmingRemoveAdded.value = extinguisherId
+    /**
+     * "Remover este extintor", first step: asks the user to confirm, or says why it cannot be removed when another
+     * extinguisher of the visit names it as its replacement ([SyncUiState.removeAddedRefused]). Nothing is removed yet.
+     * Null when the extinguisher is not the one refused; the returned job ends once the question is set.
+     */
+    fun askRemoveAdded(extinguisherId: String): Job? {
+        val failed = engine.state.value as? SyncState.Failed
+        if (failed == null || !failed.isDuplicateOf(extinguisherId)) return null
+        return viewModelScope.launch {
+            if (engine.replacesAnother(failed.visitId, extinguisherId)) {
+                removeAddedRefused.value = extinguisherId
+            } else {
+                confirmingRemoveAdded.value = extinguisherId
+            }
+        }
     }
 
     fun cancelRemoveAdded() {
         confirmingRemoveAdded.value = null
     }
 
+    /** Closes the message saying the extinguisher cannot be removed. */
+    fun dismissRemoveAddedRefused() {
+        removeAddedRefused.value = null
+    }
+
     /**
      * The user confirmed: drops the refused extinguisher, its add and its records from the device, then sends the
-     * visit's other changes. Null when nothing was asked or the state moved on.
+     * visit's other changes. If the engine refuses because another extinguisher names it as its replacement, nothing
+     * is removed or sent and [SyncUiState.removeAddedRefused] says why. Null when nothing was asked or the state moved on.
      */
     fun confirmRemoveAdded(): Job? {
         val extinguisherId = confirmingRemoveAdded.getAndUpdate { null } ?: return null
         val failed = engine.state.value as? SyncState.Failed
         if (failed == null || !failed.isDuplicateOf(extinguisherId)) return null
         return viewModelScope.launch {
-            engine.removeAddedExtinguisher(failed.visitId, extinguisherId)
-            engine.syncOnce()
+            when (engine.removeAddedExtinguisher(failed.visitId, extinguisherId)) {
+                RemoveAddedResult.REMOVED -> engine.syncOnce()
+                RemoveAddedResult.REPLACES_ANOTHER -> removeAddedRefused.value = extinguisherId
+                RemoveAddedResult.NOT_ALLOWED -> Unit
+            }
         }
     }
 

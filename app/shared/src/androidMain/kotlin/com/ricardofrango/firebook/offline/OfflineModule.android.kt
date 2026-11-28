@@ -12,6 +12,7 @@ import com.ricardofrango.firebook.offline.db.FireBookDatabase
 import com.ricardofrango.firebook.visits.data.VisitsRepositoryImpl
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -73,8 +74,11 @@ internal fun offlineCoreModule(): Module = module {
     single<PendingOfflineChanges> {
         if (get<OfflineStorage>() !is OfflineStorage.Ready) return@single PendingOfflineChanges.None
         val engine = get<SyncEngine>()
+        val session = get<SessionStore>()
         object : PendingOfflineChanges {
-            override val count: Flow<Int> = engine.pendingCount()
+            // Read again whenever the outbox or the signed-in user changes
+            override val changes: Flow<PendingChanges> =
+                combine(engine.pendingCount(), session.user) { _, user -> engine.pendingChanges(user?.id) }
             override val online: Flow<Boolean> = engine.state.map { it !is SyncState.Waiting }
             override suspend fun sendNow() = engine.syncOnce()
         }

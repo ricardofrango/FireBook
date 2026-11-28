@@ -8,6 +8,7 @@ import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.api.OfflineInstallationDto
 import com.ricardofrango.firebook.visits.api.OfflinePackageResponse
 import com.ricardofrango.firebook.visits.api.RejectionReasonDto
+import com.ricardofrango.firebook.visits.api.VisitRecordDto
 import com.ricardofrango.firebook.visits.api.VisitResponse
 import com.ricardofrango.firebook.visits.api.WorkshopDto
 import kotlinx.coroutines.Dispatchers
@@ -220,6 +221,24 @@ class OfflineVisitStore(
             )
         }
         rows.size
+    }
+
+    /**
+     * True when another extinguisher of [visitId] names [extinguisherId] as the one that replaces it
+     * (`replacedById`), in the local visit or in a queued save of its record. Removing [extinguisherId] then would leave
+     * that save refused by the server for good (`invalid_replacement`).
+     */
+    fun namedAsReplacement(visitId: String, extinguisherId: String): Boolean {
+        val local = visit(visitId)?.extinguishers.orEmpty()
+            .any { it.id != extinguisherId && it.record.replacedById == extinguisherId }
+        if (local) return true
+        return pendingFor(visitId).any { entry ->
+            val change = entry.change
+            change.kind == ChangeKind.SAVE_RECORD && change.path.substringAfterLast('/') != extinguisherId &&
+                change.body?.let { body ->
+                    runCatching { json.decodeFromString(VisitRecordDto.serializer(), body).replacedById }.getOrNull()
+                } == extinguisherId
+        }
     }
 
     /**

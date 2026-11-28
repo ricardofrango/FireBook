@@ -11,6 +11,7 @@ import com.ricardofrango.firebook.auth.domain.AuthUser
 import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.LoginResult
+import com.ricardofrango.firebook.auth.domain.LogoutResult
 import com.ricardofrango.firebook.config.AppConfig
 import com.ricardofrango.firebook.network.bodyOrNull
 import com.ricardofrango.firebook.network.sendOrNull
@@ -24,6 +25,7 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 
 /** [AuthRepository] backed by the server's `/auth` endpoints and secure token storage. */
 class AuthRepositoryImpl(
@@ -51,9 +53,9 @@ class AuthRepositoryImpl(
             HttpStatusCode.OK -> {
                 val body = response.bodyOrNull<AuthResponse>() ?: return LoginResult.UnexpectedError
                 forgetCachedTokens()
-                sessionStore.save(SessionTokens(body.accessToken, body.refreshToken))
                 val user = body.user.toDomain()
-                sessionStore.setUser(user)
+                // The user is stored with the session, so a restart with no connection still knows who is signed in
+                sessionStore.save(SessionTokens(body.accessToken, body.refreshToken), user)
                 LoginResult.Success(user)
             }
             HttpStatusCode.Unauthorized -> LoginResult.InvalidCredentials
@@ -99,13 +101,19 @@ class AuthRepositoryImpl(
         }
     }
 
-    override suspend fun logout() {
+    override suspend fun logout(): LogoutResult {
         if (isSignedIn.value && config.isApiConfigured) {
-            // Best effort: the session is removed from this device even if the server cannot be reached
-            sendOrNull { client.post("auth/logout") }
+            // Logout needs the server (it ends the session there, and later the device's data such as push tokens):
+            // the device keeps its session until the server has ended it
+            val response = sendOrNull { client.post("auth/logout") } ?: return LogoutResult.NoConnection
+            val ended = response.status.isSuccess() ||
+                // The client already tried a refresh; if the server rejected it, the session is gone everywhere
+                (response.status == HttpStatusCode.Unauthorized && !isSignedIn.value)
+            if (!ended) return LogoutResult.UnexpectedError
         }
         forgetCachedTokens()
         sessionStore.clear()
+        return LogoutResult.LoggedOut
     }
 
     /** The client keeps the last tokens in memory; drop them so the next request reads the stored ones. */

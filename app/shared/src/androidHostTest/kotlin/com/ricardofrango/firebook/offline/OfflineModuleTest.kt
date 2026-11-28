@@ -128,7 +128,7 @@ class OfflineModuleTest {
     @Test
     fun logout_countsTheOutbox_andBothLogoutsResolve() = kotlinx.coroutines.test.runTest {
         val store = koin.get<OfflineVisitStore>()
-        assertEquals(0, koin.get<PendingOfflineChanges>().count.first())
+        assertEquals(0, koin.get<PendingOfflineChanges>().changes.first().total)
         store.saveAndEnqueue(
             com.ricardofrango.firebook.visits.api.VisitResponse(
                 id = "v1",
@@ -144,11 +144,11 @@ class OfflineModuleTest {
             ),
             OutboxChange(ChangeKind.OPEN, "v1", "POST", "installations/i1/visits", "{}", null),
         )
-        assertEquals(1, koin.get<PendingOfflineChanges>().count.first())
+        assertEquals(1, koin.get<PendingOfflineChanges>().changes.first().total)
         koin.get<com.ricardofrango.firebook.presentation.account.AccountViewModel>()
         koin.get<com.ricardofrango.firebook.presentation.changepassword.ChangePasswordViewModel>()
 
         start(OfflineStorage.Unavailable(IllegalStateException("cannot open")))
-        assertEquals(0, koin.get<PendingOfflineChanges>().count.first())
+        assertEquals(0, koin.get<PendingOfflineChanges>().changes.first().total)
     }
 }

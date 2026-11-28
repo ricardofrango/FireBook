@@ -743,6 +743,7 @@
     <string name="visit_error_number_in_use">Já existe um extintor com este número nesta instalação.</string>
     <string name="visit_error_serial_in_use">Já existe um extintor com este número de série.</string>
     <string name="visit_error_other_technician">Esta visita tem alterações de outro técnico por enviar neste dispositivo. Só pode ser alterada depois de esse técnico iniciar sessão e as enviar.</string>
+    <string name="visit_error_user_unknown">Não foi possível confirmar o técnico com sessão iniciada, por isso a alteração não foi guardada. Ligue-se à internet e tente novamente.</string>
     <string name="visit_error_missing_number">Introduza o número do extintor.</string>
     <string name="visit_error_incomplete">Ainda há extintores por verificar.</string>
     <string name="visit_error_missing_signature">Faltam assinaturas obrigatórias.</string>
@@ -879,12 +880,17 @@
     <string name="sync_duplicate_serial">Já existe um extintor com este número de série. O extintor acrescentado sem ligação não pode ser enviado.</string>
     <string name="sync_remove_added">Remover este extintor</string>
     <string name="sync_remove_added_message">O extintor acrescentado sem ligação e os registos feitos nele serão removidos deste dispositivo. As restantes alterações da manutenção serão enviadas.</string>
+    <string name="sync_remove_added_replaces_another">Este extintor substitui outro nesta manutenção e não pode ser removido. Peça ao escritório para corrigir o número ou o número de série repetido e depois toque em «Tentar novamente».</string>
     <string name="sync_held_for_technician">%1$d alterações aguardam o técnico que as registou</string>
     <!-- Logout refused while changes made offline wait on the device: copy not on the canvas, for the design team to confirm -->
     <string name="logout_blocked_title">Não é possível terminar sessão</string>
     <string name="logout_blocked_message">Tem %1$d alterações por enviar. Envie-as antes de terminar sessão.</string>
     <string name="logout_blocked_offline_message">Tem %1$d alterações por enviar e não há ligação. As alterações têm de ser enviadas antes de terminar sessão.</string>
     <string name="logout_blocked_sending">A enviar…</string>
+    <string name="logout_blocked_other_technician">Há também alterações de outro técnico por enviar neste dispositivo.</string>
+    <string name="logout_blocked_other_technician_only">Há alterações de outro técnico por enviar neste dispositivo. Não é possível terminar sessão enquanto não forem enviadas.</string>
+    <!-- Logout needs the server: refused with no connection -->
+    <string name="logout_no_connection">É preciso ligação à internet para terminar sessão. Verifique a ligação e tente novamente.</string>
     <!-- Offline data lost (the database key could not be used): copy not on the canvas, for the design team to confirm -->
     <string name="offline_reset_title">Dados do dispositivo apagados</string>
     <string name="offline_reset_message">Não foi possível abrir os dados guardados neste dispositivo, por isso foram apagados. As alterações que ainda não tinham sido enviadas perderam-se. Confirme com o escritório as manutenções feitas sem ligação e prepare de novo os dados antes de sair.</string>

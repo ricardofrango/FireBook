@@ -74,6 +74,17 @@ enum class ConflictKind {
     }
 }
 
+/** What [SyncEngine.removeAddedExtinguisher] did. */
+enum class RemoveAddedResult {
+    REMOVED,
+
+    /** Another extinguisher of the visit names it as its replacement: nothing was removed. */
+    REPLACES_ANOTHER,
+
+    /** Not the refused extinguisher of the current failure, or not the signed-in user's visit: nothing was removed. */
+    NOT_ALLOWED,
+}
+
 /** Where the sending of the outbox stands, for the "Sincronização" screens. */
 sealed interface SyncState {
     /** Nothing waiting, or the last pass sent everything it could. */
@@ -274,17 +285,35 @@ class SyncEngine(
     /**
      * "Remover este extintor": drops the extinguisher [extinguisherId] added on the device to [visitId] that the server
      * refused as a duplicate, with its queued add and saves; the visit's other changes stay queued. This loses what was
-     * recorded on that extinguisher, so callers ask the user first. Does nothing unless the engine is still in
-     * [SyncState.Failed] with [FailureReason.DUPLICATE_NUMBER] or [FailureReason.DUPLICATE_SERIAL] for that
-     * extinguisher. Then the state moves to the next conflict, or [SyncState.Idle]; the next pass sends the rest.
+     * recorded on that extinguisher, so callers ask the user first. Does nothing ([RemoveAddedResult.NOT_ALLOWED])
+     * unless the engine is still in [SyncState.Failed] with [FailureReason.DUPLICATE_NUMBER] or
+     * [FailureReason.DUPLICATE_SERIAL] for that extinguisher and the signed-in user made the visit's changes. Refused
+     * ([RemoveAddedResult.REPLACES_ANOTHER]) while another extinguisher of the visit names it as its replacement, in the
+     * local visit or a queued save: without it the server would refuse that save for good. Once removed, the state
+     * moves to the next conflict, or [SyncState.Idle]; the next pass sends the rest.
      */
-    suspend fun removeAddedExtinguisher(visitId: String, extinguisherId: String) = running.withLock {
+    suspend fun removeAddedExtinguisher(visitId: String, extinguisherId: String): RemoveAddedResult = running.withLock {
         val current = _state.value
-        if (current !is SyncState.Failed || current.visitId != visitId || current.extinguisherId != extinguisherId) return@withLock
-        if (current.reason != FailureReason.DUPLICATE_NUMBER && current.reason != FailureReason.DUPLICATE_SERIAL) return@withLock
-        if (!ownedBySignedInUser(visitId)) return@withLock settle()
+        if (current !is SyncState.Failed || current.visitId != visitId || current.extinguisherId != extinguisherId) {
+            return@withLock RemoveAddedResult.NOT_ALLOWED
+        }
+        if (current.reason != FailureReason.DUPLICATE_NUMBER && current.reason != FailureReason.DUPLICATE_SERIAL) {
+            return@withLock RemoveAddedResult.NOT_ALLOWED
+        }
+        if (!ownedBySignedInUser(visitId)) return@withLock RemoveAddedResult.NOT_ALLOWED.also { settle() }
+        if (db { store.namedAsReplacement(visitId, extinguisherId) }) return@withLock RemoveAddedResult.REPLACES_ANOTHER
         db { store.dropAddedExtinguisher(visitId, extinguisherId) }
         settle()
+        RemoveAddedResult.REMOVED
+    }
+
+    /** True while another extinguisher of [visitId] names [extinguisherId] as its replacement: it cannot be removed. */
+    suspend fun replacesAnother(visitId: String, extinguisherId: String): Boolean =
+        db { store.namedAsReplacement(visitId, extinguisherId) }
+
+    /** The queued changes split by whose they are: [userId]'s visits, and every other ([PendingChanges.others]). */
+    suspend fun pendingChanges(userId: String?): PendingChanges = queue(userId).let { queue ->
+        PendingChanges(mine = queue.mine.values.sumOf { it.size }, others = queue.held)
     }
 
     // Sending

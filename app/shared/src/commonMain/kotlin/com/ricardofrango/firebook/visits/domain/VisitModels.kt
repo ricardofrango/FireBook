@@ -218,6 +218,12 @@ enum class VisitError {
      * that technician signs in again, so this user cannot change the visit meanwhile.
      */
     OTHER_TECHNICIAN,
+
+    /**
+     * Offline: the app cannot tell who is signed in, so a change could not be kept under its technician; nothing is
+     * saved on the device.
+     */
+    USER_UNKNOWN,
     NOT_FOUND,
     UNEXPECTED,
 }

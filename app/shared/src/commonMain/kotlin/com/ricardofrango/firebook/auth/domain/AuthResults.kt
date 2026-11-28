@@ -57,3 +57,14 @@ sealed interface CurrentUserResult {
 
     data object UnexpectedError : CurrentUserResult
 }
+
+/** What logout did. The session ends on the device only after the server ended it ([LoggedOut]). */
+enum class LogoutResult {
+    LoggedOut,
+
+    /** The server could not be reached: logout needs a connection, and the session stays. */
+    NoConnection,
+
+    /** The server answered with an error: the session stays. */
+    UnexpectedError,
+}

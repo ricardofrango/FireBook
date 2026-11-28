@@ -8,6 +8,7 @@ import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
 import com.ricardofrango.firebook.network.ApiJson
 import com.ricardofrango.firebook.offline.db.FireBookDatabase
 import com.ricardofrango.firebook.presentation.offline.SyncViewModel
+import com.ricardofrango.firebook.visits.QuickOutcome
 import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
 import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.WorkshopKind
@@ -357,5 +358,33 @@ class SyncViewModelTest {
         val state = model.state.first { it.pending.size == 3 }
         assertEquals(2, state.pendingCountFor("v1"))
         assertEquals(1, state.pendingCountFor("v2"))
+    }
+
+    @Test
+    fun removeAdded_thatReplacesAnother_isRefusedWithItsReason_andNothingIsRemoved() = runTest {
+        val add = OutboxChange(ChangeKind.ADD_EXTINGUISHER, "v1", "POST", "visits/v1/extinguishers?extinguisherId=x1", """{"number":"1"}""", null)
+        val replaceE1 = OutboxChange(
+            ChangeKind.SAVE_RECORD, "v1", "PUT", "visits/v1/extinguishers/e1",
+            ApiJson.encodeToString(VisitRecordDto.serializer(), VisitRecordDto(outcome = QuickOutcome.REPLACED, replacedById = "x1")), 0,
+        )
+        enqueue(add, replaceE1)
+        server = { errorReply(HttpStatusCode.Conflict, ErrorCodes.SERIAL_NUMBER_IN_USE) }
+        engine.syncOnce()
+        val model = viewModel()
+        model.state.first { it.sync is SyncState.Failed }
+        sent.clear()
+
+        model.askRemoveAdded("x1")?.join()
+
+        // No confirmation is offered: the user is told why instead
+        val state = model.state.first { it.removeAddedRefused != null }
+        assertEquals("x1", state.removeAddedRefused)
+        assertNull(state.confirmingRemoveAdded)
+        assertNull(model.confirmRemoveAdded())
+        assertEquals(2, store.pending().size)
+        assertEquals(emptyList(), sent)
+
+        model.dismissRemoveAddedRefused()
+        assertNull(model.state.first { it.removeAddedRefused == null }.removeAddedRefused)
     }
 }
