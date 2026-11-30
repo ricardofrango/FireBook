@@ -39,11 +39,11 @@ class SessionStoreTest {
     @Test
     fun user_isKeptOnlyWhileSignedIn() {
         val store = SessionStore(InMemoryTokenStorage())
-        store.setUser(com.ricardofrango.firebook.auth.testUser)
+        store.setUser(com.ricardofrango.firebook.auth.testUser, store.currentGeneration())
         assertNull(store.user.value)
 
         store.save(SessionTokens("access", "refresh"))
-        store.setUser(com.ricardofrango.firebook.auth.testUser)
+        store.setUser(com.ricardofrango.firebook.auth.testUser, store.currentGeneration())
         assertEquals(com.ricardofrango.firebook.auth.testUser, store.user.value)
 
         // A refresh the server rejects clears the session, and with it the user
@@ -67,12 +67,51 @@ class SessionStoreTest {
         // A refresh keeps the user with the new tokens; the server's answer replaces it
         restarted.save(SessionTokens("access-2", "refresh-2"))
         assertEquals(StoredUser(user.id, user.name, user.role.id), storage.tokens?.user)
-        restarted.setUser(user.copy(name = "Ana S.", mustChangePassword = true))
+        restarted.setUser(user.copy(name = "Ana S.", mustChangePassword = true), restarted.currentGeneration())
         assertEquals(StoredUser(user.id, "Ana S.", user.role.id, mustChangePassword = true), storage.tokens?.user)
         assertEquals("access-2", storage.tokens?.accessToken)
 
         restarted.clear()
         assertNull(SessionStore(storage).user.value)
+    }
+
+    @Test
+    fun lateUserAnswer_fromAnEarlierSession_isIgnored() {
+        val storage = InMemoryTokenStorage()
+        val store = SessionStore(storage)
+        val first = com.ricardofrango.firebook.auth.testUser
+        store.save(SessionTokens("access-1", "refresh-1"), first)
+        // A /auth/me request starts under the first session
+        val asked = store.currentGeneration()
+
+        // The first session ends, and another technician signs in before the answer arrives
+        store.clear()
+        val second = first.copy(id = "user-2", name = "Bruno")
+        store.save(SessionTokens("access-2", "refresh-2"), second)
+
+        store.setUser(first.copy(name = "Ana S."), asked)
+
+        assertEquals(second, store.user.value)
+        assertEquals(StoredUser(second.id, second.name, second.role.id), storage.tokens?.user)
+    }
+
+    @Test
+    fun lateRefresh_fromAnEarlierSession_neitherWritesNorEndsTheCurrentOne() {
+        val storage = InMemoryTokenStorage()
+        val store = SessionStore(storage)
+        store.save(SessionTokens("access-1", "refresh-1"), com.ricardofrango.firebook.auth.testUser)
+        // A refresh starts under the first session
+        val refreshing = store.currentGeneration()
+
+        store.clear()
+        store.save(SessionTokens("access-2", "refresh-2"), com.ricardofrango.firebook.auth.testUser)
+
+        // The old refresh answers: its tokens are not written, and its rejection does not end the new session
+        store.save(SessionTokens("access-old", "refresh-old"), ifGeneration = refreshing)
+        store.clear(ifGeneration = refreshing)
+
+        assertTrue(store.isSignedIn.value)
+        assertEquals("access-2", storage.tokens?.accessToken)
     }
 
     @Test

@@ -23,27 +23,45 @@ class SessionStore(private val storage: TokenStorage) {
 
     val user: StateFlow<AuthUser?> = signedInUser.asStateFlow()
 
+    /**
+     * Identifies the current session. It changes on every login and on every end of session (logout, or a refresh the
+     * server rejects). A request that started under one session passes the generation it saw, so its late answer is
+     * ignored once the session has changed: it cannot rewrite the user or the tokens of the session that replaced it.
+     */
+    private var generation = 0
+
+    fun currentGeneration(): Int = generation
+
     fun tokens(): SessionTokens? = storage.read()
 
     /**
-     * Stores [tokens] with [user], the user they were issued to (a login). Without [user] (a refresh), the signed-in
-     * user is kept with the new tokens.
+     * Stores [tokens] with [user], the user they were issued to (a login), which starts a new session. Without [user]
+     * (a refresh), the signed-in user is kept with the new tokens. With [ifGeneration], the write is ignored unless the
+     * session is still that one.
      */
-    fun save(tokens: SessionTokens, user: AuthUser? = null) {
+    fun save(tokens: SessionTokens, user: AuthUser? = null, ifGeneration: Int? = null) {
+        if (ifGeneration != null && ifGeneration != generation) return
+        if (user != null) generation++
         val owner = user ?: signedInUser.value
         storage.write(tokens.copy(user = owner?.toStored()))
         signedIn.value = true
         if (user != null) signedInUser.value = user
     }
 
-    /** Records the signed-in user returned by the server, and stores it with the session. Ignored when there is no session. */
-    fun setUser(user: AuthUser) {
-        if (!signedIn.value) return
+    /**
+     * Records the signed-in user returned by the server, and stores it with the session. Ignored when there is no
+     * session, or when [ifGeneration] is not the current session's generation.
+     */
+    fun setUser(user: AuthUser, ifGeneration: Int) {
+        if (!signedIn.value || ifGeneration != generation) return
         signedInUser.value = user
         storage.read()?.let { storage.write(it.copy(user = user.toStored())) }
     }
 
-    fun clear() {
+    /** Ends the session. With [ifGeneration], ignored unless the session is still that one. */
+    fun clear(ifGeneration: Int? = null) {
+        if (ifGeneration != null && ifGeneration != generation) return
+        generation++
         storage.clear()
         signedInUser.value = null
         signedIn.value = false

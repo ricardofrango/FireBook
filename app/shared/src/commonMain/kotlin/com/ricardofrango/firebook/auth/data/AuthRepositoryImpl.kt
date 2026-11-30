@@ -66,10 +66,12 @@ class AuthRepositoryImpl(
 
     override suspend fun currentUser(): CurrentUserResult {
         if (!isSignedIn.value) return CurrentUserResult.SignedOut
+        // The answer is for the session that asked: if another one has started since, it is ignored by the store
+        val generation = sessionStore.currentGeneration()
         val response = sendOrNull { client.get("auth/me") } ?: return CurrentUserResult.NoConnection
         return when (response.status) {
             HttpStatusCode.OK -> response.bodyOrNull<UserResponse>()?.toDomain()
-                ?.also(sessionStore::setUser)
+                ?.also { sessionStore.setUser(it, generation) }
                 ?.let { CurrentUserResult.Success(it) }
                 ?: CurrentUserResult.UnexpectedError
             // The client already tried a refresh. If the server rejected it, the session is gone.
@@ -80,6 +82,7 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun changePassword(currentPassword: String, newPassword: String): ChangePasswordResult {
+        val generation = sessionStore.currentGeneration()
         val response = sendOrNull {
             client.post("auth/change-password") {
                 contentType(ContentType.Application.Json)
@@ -88,7 +91,7 @@ class AuthRepositoryImpl(
         } ?: return ChangePasswordResult.NoConnection
         return when (response.status) {
             HttpStatusCode.NoContent -> {
-                signedInUser.value?.let { sessionStore.setUser(it.copy(mustChangePassword = false)) }
+                signedInUser.value?.let { sessionStore.setUser(it.copy(mustChangePassword = false), generation) }
                 ChangePasswordResult.Changed
             }
             HttpStatusCode.BadRequest -> when (response.bodyOrNull<ErrorResponse>()?.code) {
