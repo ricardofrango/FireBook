@@ -14,7 +14,9 @@ androidx-work = "2.12.0"
 androidx-testExt = "1.3.0"
 composeMultiplatform = "1.12.1"
 exposed = "1.5.1"
+firebaseAppDistributionGradle = "5.3.0"
 flyway = "13.9.0"
+googleServices = "4.5.0"
 hikari = "7.1.0"
 junit = "4.13.2"
 kotlin = "2.4.20"
@@ -105,3 +107,5 @@ kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref =
 sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }
 ktor = { id = "io.ktor.plugin", version.ref = "ktor" }
 kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+googleServices = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+firebaseAppDistribution = { id = "com.google.firebase.appdistribution", version.ref = "firebaseAppDistributionGradle" }

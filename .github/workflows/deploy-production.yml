@@ -1,0 +1,57 @@
+name: Deploy production
+
+# Runs on every push to main, which is a merge of develop into main (the production release). Deploys the
+# server to Railway's production environment with the Railway CLI, then the web app (deploy-web.yml).
+# Merges to develop deploy to staging (deploy-staging.yml and deploy-web.yml).
+#
+# Requires a Railway PROJECT TOKEN scoped to the production environment, stored as the RAILWAY_TOKEN repo
+# secret (Railway dashboard -> Project Settings -> Tokens). See https://docs.railway.com/cli/deploying.
+# Repo variables: RAILWAY_SERVER_SERVICE_PRODUCTION (the server service's ID), and the web variables that
+# deploy-web.yml reads.
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      # The server tests start PostgreSQL in a container (Testcontainers), which GitHub's Ubuntu runners provide.
+      - run: ./gradlew :server:test --no-daemon
+
+  deploy-railway-production:
+    needs: test
+    runs-on: ubuntu-latest
+    container: ghcr.io/railwayapp/cli:latest
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      RAILWAY_SERVER_SERVICE: ${{ vars.RAILWAY_SERVER_SERVICE_PRODUCTION }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the token and service
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::error::RAILWAY_TOKEN (the production project token) isn't set"
+            exit 1
+          fi
+          if [ -z "$RAILWAY_SERVER_SERVICE" ]; then
+            echo "::error::Variable RAILWAY_SERVER_SERVICE_PRODUCTION isn't set"
+            exit 1
+          fi
+      # The service builds server/Dockerfile from the repo root (its Dockerfile path is set in Railway).
+      - name: Deploy server
+        run: railway up --service "$RAILWAY_SERVER_SERVICE" --ci
+
+  deploy-web-production:
+    needs: test
+    uses: ./.github/workflows/deploy-web.yml
+    with:
+      environment: production
+    secrets: inherit
