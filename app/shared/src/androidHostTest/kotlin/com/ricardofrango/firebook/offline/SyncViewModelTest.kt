@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook.offline
 
+import androidx.lifecycle.ViewModelStore
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.ricardofrango.firebook.auth.api.ErrorCodes
 import com.ricardofrango.firebook.auth.api.ErrorResponse
@@ -61,11 +62,21 @@ class SyncViewModelTest {
         ApiJson,
     ) { "u1" }
 
-    private fun viewModel() = SyncViewModel(engine, store)
+    /**
+     * Every view model of a test goes here, and is cleared before the Main dispatcher is reset: clearing cancels its
+     * scope. A scope left running would resume on the reset Main dispatcher and fail a later test.
+     */
+    private val models = ViewModelStore()
+    private var modelCount = 0
+
+    private fun viewModel() = SyncViewModel(engine, store).also { models.put(modelCount++, it) }
 
     @BeforeTest fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
-    @AfterTest fun tearDown() = Dispatchers.resetMain()
+    @AfterTest fun tearDown() {
+        models.clear()
+        Dispatchers.resetMain()
+    }
 
     // Fixtures
 

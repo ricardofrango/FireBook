@@ -1,5 +1,7 @@
 package com.ricardofrango.firebook.offline
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.ricardofrango.firebook.auth.data.SessionTokens
 import com.ricardofrango.firebook.auth.data.TokenStorage
@@ -80,8 +82,18 @@ class OfflineModuleTest {
         }.koin
     }
 
+    /**
+     * Every view model a test resolves goes here, and is cleared before the Main dispatcher is reset: clearing cancels
+     * its scope. A scope left running would resume on the reset Main dispatcher and fail a later test.
+     */
+    private val models = ViewModelStore()
+    private var modelCount = 0
+
+    private fun <T : ViewModel> keep(model: T): T = model.also { models.put(modelCount++, it) }
+
     @AfterTest
     fun tearDown() {
+        models.clear()
         koin.close()
         Dispatchers.resetMain()
     }
@@ -96,11 +108,11 @@ class OfflineModuleTest {
         start(OfflineStorage.Unavailable(IllegalStateException("cannot open")))
 
         assertIs<VisitsRepositoryImpl>(koin.get<VisitsRepository>())
-        koin.get<HomeViewModel>()
-        koin.get<VisitStartViewModel> { parametersOf("installation-1") }
-        koin.get<VisitViewModel> { parametersOf("visit-1") }
-        koin.get<VisitRecordViewModel> { parametersOf("visit-1", "extinguisher-1", false) }
-        koin.get<VisitConcludeViewModel> { parametersOf("visit-1") }
+        keep(koin.get<HomeViewModel>())
+        keep(koin.get<VisitStartViewModel> { parametersOf("installation-1") })
+        keep(koin.get<VisitViewModel> { parametersOf("visit-1") })
+        keep(koin.get<VisitRecordViewModel> { parametersOf("visit-1", "extinguisher-1", false) })
+        keep(koin.get<VisitConcludeViewModel> { parametersOf("visit-1") })
     }
 
     @Test
@@ -110,19 +122,19 @@ class OfflineModuleTest {
 
     @Test
     fun homeCard_andSyncScreens_resolveTheirViewModels() {
-        koin.get<HomeViewModel>()
-        koin.get<PrepareViewModel>()
-        koin.get<SyncViewModel>()
+        keep(koin.get<HomeViewModel>())
+        keep(koin.get<PrepareViewModel>())
+        keep(koin.get<SyncViewModel>())
     }
 
     @Test
     fun visitScreens_resolveTheirViewModels() {
-        koin.get<VisitStartViewModel> { parametersOf("installation-1") }
-        koin.get<VisitViewModel> { parametersOf("visit-1") }
-        koin.get<VisitRecordViewModel> { parametersOf("visit-1", "extinguisher-1", false) }
-        koin.get<VisitConcludeViewModel> { parametersOf("visit-1") }
-        koin.get<VisitReviewViewModel> { parametersOf("visit-1") }
-        koin.get<VisitValidationViewModel>()
+        keep(koin.get<VisitStartViewModel> { parametersOf("installation-1") })
+        keep(koin.get<VisitViewModel> { parametersOf("visit-1") })
+        keep(koin.get<VisitRecordViewModel> { parametersOf("visit-1", "extinguisher-1", false) })
+        keep(koin.get<VisitConcludeViewModel> { parametersOf("visit-1") })
+        keep(koin.get<VisitReviewViewModel> { parametersOf("visit-1") })
+        keep(koin.get<VisitValidationViewModel>())
     }
 
     @Test
@@ -145,8 +157,8 @@ class OfflineModuleTest {
             OutboxChange(ChangeKind.OPEN, "v1", "POST", "installations/i1/visits", "{}", null),
         )
         assertEquals(1, koin.get<PendingOfflineChanges>().changes.first().total)
-        koin.get<com.ricardofrango.firebook.presentation.account.AccountViewModel>()
-        koin.get<com.ricardofrango.firebook.presentation.changepassword.ChangePasswordViewModel>()
+        keep(koin.get<com.ricardofrango.firebook.presentation.account.AccountViewModel>())
+        keep(koin.get<com.ricardofrango.firebook.presentation.changepassword.ChangePasswordViewModel>())
 
         start(OfflineStorage.Unavailable(IllegalStateException("cannot open")))
         assertEquals(0, koin.get<PendingOfflineChanges>().changes.first().total)

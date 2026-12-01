@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook.offline
 
+import androidx.lifecycle.ViewModelStore
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.ricardofrango.firebook.network.ApiJson
 import com.ricardofrango.firebook.offline.db.FireBookDatabase
@@ -82,6 +83,10 @@ class PrepareViewModelTest {
         rejectionReasons = listOf(RejectionReasonDto(code = "R1", name = "Corroido")),
     )
 
+    /** Every view model of a test is cleared before the Main dispatcher is reset: clearing cancels its scope. */
+    private val models = ViewModelStore()
+    private var modelCount = 0
+
     private fun viewModel(): PrepareViewModel {
         val engine = MockEngine {
             requests++
@@ -101,12 +106,15 @@ class PrepareViewModelTest {
             install(ContentNegotiation) { json(ApiJson) }
             defaultRequest { url("https://api.test/") }
         }
-        return PrepareViewModel(DownloadOfflinePackageUseCase(client, store), store, clock)
+        return PrepareViewModel(DownloadOfflinePackageUseCase(client, store), store, clock).also { models.put(modelCount++, it) }
     }
 
     @BeforeTest fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
-    @AfterTest fun tearDown() = Dispatchers.resetMain()
+    @AfterTest fun tearDown() {
+        models.clear()
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun prepare_storesThePackage_andShowsTheDate() = runTest {
