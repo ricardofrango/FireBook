@@ -476,7 +476,8 @@ Build these in order. Each item depends on the ones before it, so do not start a
 Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a yes or a change of rule before the PR is merged.
 
 ### [DEC-001] Logout when offline data is kept but cannot be opened (F-3)
-**Status**: Planned
+**Status**: Completed
+**Decision**: Accepted (2026-12-01). Logout is allowed; the data is kept on the device and nothing is deleted.
 **Priority**: 🟡 Medium
 **Description**: If the offline database cannot be opened (the key is missing but not lost, or storage is unavailable), the technician's unsent data stays on the device and logout is allowed. Nothing is deleted. The data cannot be sent or shown until it can be opened.
 **Impact**: Unsent visit changes can stay on a device with no way to send them until the database opens again.
@@ -486,7 +487,8 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 **Related Issues**: MVP-011, PR #23
 
 ### [DEC-002] A visit waits while an added extinguisher duplicates a serial (N-1)
-**Status**: Planned
+**Status**: Completed
+**Decision**: Accepted (2026-12-01). The visit and logout wait until the office fixes the duplicate.
 **Priority**: 🟡 Medium
 **Description**: A technician adds an extinguisher on the device that duplicates a serial number in the registry. The visit is blocked until the office fixes the duplicate, and the technician cannot log out until then.
 **Impact**: The technician can be stuck with a visit and no logout until the office acts.
