@@ -471,6 +471,42 @@ Build these in order. Each item depends on the ones before it, so do not start a
 
 ---
 
+## 🤔 Open Decisions
+
+Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a yes or a change of rule before the PR is merged.
+
+### [DEC-001] Logout when offline data is kept but cannot be opened (F-3)
+**Status**: Planned
+**Priority**: 🟡 Medium
+**Description**: If the offline database cannot be opened (the key is missing but not lost, or storage is unavailable), the technician's unsent data stays on the device and logout is allowed. Nothing is deleted. The data cannot be sent or shown until it can be opened.
+**Impact**: Unsent visit changes can stay on a device with no way to send them until the database opens again.
+**Related Components**: AccountViewModel, LogoutGuard, OfflineDatabaseOpener, DatabaseKey.android
+**Decision needed**: Accept logout with unreadable offline data kept on the device, or block logout until the data can be opened?
+**Estimated Effort**: Small (decision, then a small change if blocked)
+**Related Issues**: MVP-011, PR #23
+
+### [DEC-002] A visit waits while an added extinguisher duplicates a serial (N-1)
+**Status**: Planned
+**Priority**: 🟡 Medium
+**Description**: A technician adds an extinguisher on the device that duplicates a serial number in the registry. The visit is blocked until the office fixes the duplicate, and the technician cannot log out until then.
+**Impact**: The technician can be stuck with a visit and no logout until the office acts.
+**Related Components**: SyncEngine, OfflineVisitsRepository, AccountViewModel
+**Decision needed**: Accept that the visit (and logout) waits for the office to fix the duplicate, or let the technician continue and resolve it later?
+**Estimated Effort**: Small (decision, then a small change if it changes)
+**Related Issues**: MVP-011, PR #23
+
+### [DEC-003] Wording for other technicians' changes (L-2)
+**Status**: Planned
+**Priority**: 🟢 Low
+**Description**: The message about changes made by another technician also counts changes from before the owner of a visit was recorded, so old unowned rows can be included.
+**Impact**: The message may describe changes the current technician did not make.
+**Related Components**: OfflineVisitStore (visit owner), sync and logout copy
+**Decision needed**: Which copy or policy should apply to unowned changes from before the owner was recorded?
+**Estimated Effort**: Small
+**Related Issues**: MVP-011, PR #23
+
+---
+
 ## 📌 Features Planned
 
 ### [FEAT-004] Consent form and report signatures
