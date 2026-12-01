@@ -157,6 +157,9 @@ object ErrorCodes {
     /** Validating or correcting a visit that is not awaiting validation. */
     const val VISIT_NOT_SUBMITTED = "visit_not_submitted"
 
+    /** The extinguisher's record changed since the version sent in `If-Match`. */
+    const val VISIT_CHANGED = "visit_changed"
+
     /** The extinguisher is registered in another installation (see ExtinguisherElsewhereResponse). */
     const val EXTINGUISHER_IN_OTHER_INSTALLATION = "extinguisher_in_other_installation"
 }

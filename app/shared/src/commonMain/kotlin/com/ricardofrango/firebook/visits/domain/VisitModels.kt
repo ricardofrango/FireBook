@@ -208,7 +208,22 @@ enum class VisitError {
     /** A correction after submission without its reason. */
     MISSING_REASON,
     NUMBER_IN_USE,
+
+    /** An extinguisher added to the visit has a serial number the installation already has. */
+    SERIAL_NUMBER_IN_USE,
     MISSING_NUMBER,
+
+    /**
+     * Offline: the visit has changes on this device, not sent yet, made by another technician. They are sent only when
+     * that technician signs in again, so this user cannot change the visit meanwhile.
+     */
+    OTHER_TECHNICIAN,
+
+    /**
+     * Offline: the app cannot tell who is signed in, so a change could not be kept under its technician; nothing is
+     * saved on the device.
+     */
+    USER_UNKNOWN,
     NOT_FOUND,
     UNEXPECTED,
 }

@@ -71,6 +71,7 @@ import com.ricardofrango.firebook.presentation.components.SecondaryButton
 import com.ricardofrango.firebook.presentation.components.SegmentedControl
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
 import com.ricardofrango.firebook.presentation.customers.LoadError
+import com.ricardofrango.firebook.presentation.offline.offlineModeEnabled
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import com.ricardofrango.firebook.visits.CheckCode
 import com.ricardofrango.firebook.visits.CheckValue
@@ -383,7 +384,8 @@ private fun RecordFooter(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ErrorAlert(stringResource(Res.string.visit_unsent), icon = FireBookIcons.Offline, modifier = Modifier.weight(1f))
             }
-            LinkButton(stringResource(Res.string.visit_send_now), onClick = onRetrySave, enabled = !state.saving)
+            // With the offline mode on, the sync sends it; the manual retry stays on iOS and the web
+            if (!offlineModeEnabled) LinkButton(stringResource(Res.string.visit_send_now), onClick = onRetrySave, enabled = !state.saving)
         }
         if (!editable) return@Column
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

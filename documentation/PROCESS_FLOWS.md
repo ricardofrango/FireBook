@@ -56,6 +56,8 @@ The login flow handles user authentication using email and password credentials.
 - Access tokens last 60 minutes and sessions 24 hours without a refresh (backend configuration)
 - Refresh token used to obtain new access token without re-entering password. Each refresh token works once; reusing an old one ends the session
 - Logout ends the current session on the server; other devices stay signed in
+- Logout needs a connection: the device ends its session only after the server has. With no connection the app says a connection is needed to sign out, and the user stays signed in
+- The signed-in user (ID, name, profile) is kept with the session, so after a restart with no connection the app still knows who is signed in
 
 ### API
 See TECHNICAL.md, Authentication and sessions: `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`.
@@ -280,81 +282,74 @@ A technician carries out an installation's yearly maintenance (MVP-007, REQUIREM
 
 ### Storage/Database
 - Server: `maintenance_visits`, `visit_extinguishers`, `workshops`, `rejection_reasons` (migration V8)
-- App: nothing stored on the device yet (offline is a later item)
+- App: on Android, visits are kept on the device and sent later (see Offline Sync Flow); iOS and the web store nothing
 
 ---
 
 ## Offline Sync Flow
 
 ### Overview
-When device comes online after being offline, the app synchronizes pending changes (new visits, updates, deletions) to the backend server.
+Android only (MVP-011). Before leaving, the technician downloads their installations ("Preparar para sair"). With no connection, a visit is opened, recorded and submitted on the device; each change is saved on the device and queued in the outbox. When the connection returns, the app sends the outbox in order, and the server applies each change once. iOS and the web work online only.
 
 ### Sequence Diagram
 ```
-┌─────────┐              ┌──────────────┐          ┌──────────┐
-│ Mobile  │              │ Sync UseCase │          │ Backend  │
-│ App     │              │              │          │ API      │
-└────┬────┘              └────────┬─────┘          └────┬─────┘
-     │                           │                     │
-     │ Device comes online       │                     │
-     │─── Check Pending Items ──>│                     │
-     │                           │                     │
-     │                           │─ Get Pending ─────→ │
-     │                           │  (visits, edits)    │
-     │                           │                     │
-     │                           │<─ Check Conflicts ──|
-     │                           │                     │
-     │                           │─ POST/PUT Pending ─>│
-     │                           │   (with idempotency)|
-     │                           │                     │
-     │                           │ (Server validates)  │
-     │                           │                     │
-     │                           │<─ Sync Complete ────│
-     │                           │   (status updates)  │
-     │<─ Update Local State ─────│                     │
-     │                           │                     │
-     │ Show Sync Notification    │                     │
+┌──────────┐        ┌──────────────────┐        ┌────────────┐        ┌──────────┐
+│Technician│        │ Android app      │        │ SyncEngine │        │ Backend  │
+│          │        │ (offline repo)   │        │            │        │ API      │
+└────┬─────┘        └────────┬─────────┘        └─────┬──────┘        └────┬─────┘
+     │ Preparar para sair    │                        │                    │
+     │──────────────────────>│─ GET /technician/offline-package ─────────>│
+     │                       │<─ installations, extinguishers, workshops ─│
+     │                       │  (replaces the earlier package)            │
+     │   (no connection)     │                        │                    │
+     │ Open, record, submit  │                        │                    │
+     │──────────────────────>│ save visit + outbox row│                    │
+     │<─ "Sem ligação · N    │ (one transaction)      │                    │
+     │   alterações guardadas│                        │                    │
+     │   no dispositivo"     │                        │                    │
+     │                       │                        │                    │
+     │   (connection back, or every 15 min, or "Enviar agora")             │
+     │                       │───────── pass ────────>│                    │
+     │                       │                        │─ POST visits ─────>│ (device visitId, visitDate)
+     │                       │                        │─ PUT record ──────>│ (If-Match: version)
+     │                       │                        │─ POST extinguisher>│ (device extinguisherId)
+     │                       │                        │─ POST submit ─────>│
+     │                       │                        │<─ 2xx: row removed │
+     │                       │                        │<─ 409: conflict ───│ (that visit stops)
+     │<─ "Tudo enviado", or the conflict / failure card ─│                  │
 ```
 
 ### Process Steps
-1. App detects internet connection available
-2. Checks local database for items with `pending_sync = true`
-3. For each pending item:
-   - Includes idempotency key (unique identifier) with request
-   - Sends to backend with all required data
-   - Backend validates item
-   - Backend records or updates item
-4. Backend returns sync status for each item
-5. For successful syncs, app marks `pending_sync = false`
-6. For conflicts:
-   - Backend returns conflict (e.g., equipment already visited today)
-   - App notifies user of conflict
-   - User can resolve manually or discard local change
-7. App refreshes local data with backend state
-8. Shows sync completion notification to user
+1. The technician taps "Preparar para sair" on the home screen. The app downloads their usual installations whose maintenance is due this month or overdue, and replaces the earlier download. After 7 days the card asks for a new download.
+2. With no connection, opening a visit of a downloaded installation creates it on the device with a device ID and the device's date. An installation that was not downloaded gives "no connection", unless the device already holds a visit in progress for it: the start screen then leads to that visit. After a restart with no connection the app still knows the signed-in technician, so "Iniciar manutenção" stays available.
+3. Each record, added extinguisher and the submission is saved on the device and queued in the outbox, in the same transaction. The header shows how many changes wait.
+4. A sync pass starts when a network becomes available, every 15 minutes while changes wait (WorkManager), or on "Enviar agora". It sends one visit at a time, each visit's changes in order.
+5. On success the change leaves the outbox and the device keeps the server's visit. A change sent again after a lost reply (the app was closed mid-send) is accepted with no effect.
+6. With no response, the pass stops and every change stays for the next try.
+7. A refusal or a server error stops that visit only ("Não foi possível enviar. Tente novamente."); the other visits are sent.
+8. A conflict stops that visit, with one message per kind: the visit was changed on another device ("Esta manutenção foi alterada noutro dispositivo."), it is no longer in progress on the server ("Esta manutenção já foi concluída no servidor e não aceita mais alterações."), the server already has another visit in progress for the installation ("Já existe no servidor outra manutenção em curso nesta instalação."), or an added extinguisher is registered in another installation ("Um extintor acrescentado nesta manutenção está registado noutra instalação."). The technician chooses "Manter a minha versão" (send the device's records over the server's) or "Ver a versão do servidor" (after a confirmation that says how many queued changes of that visit are dropped).
+9. If the server no longer has a visit it once had, the device keeps the records; they are discarded only if the technician confirms (the confirmation says how many changes are lost).
+10. An extinguisher added offline with a number or serial number the installation already has is refused on the device, as online. If the server still refuses a queued add as a duplicate, the visit stops with that message and "Remover este extintor" (after a confirmation) drops only that extinguisher, its add and its records; the visit's other changes are then sent. If another extinguisher of the visit is recorded as replaced by it, the removal is refused with that reason (removing it would leave the replacement refused for good); the visit waits until the office corrects the duplicate and the technician taps "Tentar novamente".
+11. A visit's changes are sent only while the technician who made them is signed in; under another technician they wait ("N alterações aguardam o técnico que as registou"), and that technician cannot change the visit meanwhile. While the app cannot tell who is signed in, no change is saved and nothing is sent. Logout (from the account menu, and from the forced change-password screen) always needs a connection, and is refused while any change waits on the device, whoever made it: the app says how many of the signed-in technician's changes wait (changes of another technician are mentioned apart, not counted as theirs) and, when online, offers "Enviar agora"; with no connection the technician cannot log out. Nothing is deleted. Clearing the app's data loses the changes not yet sent; the technician enters them again after the next login.
 
 ### Business Rules
-- Sync happens automatically when connection detected
-- All operations must be idempotent (same request twice = same result)
-- Failed items retry with exponential backoff
-- Conflicts require user intervention
-- Do not modify synced items without user action
-- Sync timeout: 30 seconds per batch
-- Maximum 10 retry attempts before manual intervention
+- The server is the authority: nothing on the device numbers or closes a report.
+- Each visit write is safe to repeat on the server: the same visit ID, the same record, the same extinguisher ID, the same submission. There is no separate idempotency key.
+- A visit opened offline keeps the date it was opened on the device, if not in the future.
+- Records made on site are never dropped without the technician's confirmation.
+- The data on the device is encrypted (SQLCipher, key protected by the Android Keystore). Only if the key is gone (the Keystore no longer has it, or it is no longer stored) is the device data deleted, and the technician is told once that the changes not yet sent were lost. Any other problem opening it keeps the data: the app works online and says "Trabalho sem ligação indisponível" until a later start opens it.
 
 ### Related Entities
-- All entities with `pending_sync` flag
-- SyncLog (timestamp, item_type, status, error_message)
-- ConflictRecord (item_id, local_version, server_version, resolution_status)
+- Device: `package_meta`, `package_installation`, `local_visit`, `outbox`, `sync_log`
+- Server: `maintenance_visits`, `visit_extinguishers` (with `version`, migration V10)
 
 ### Affected Use Cases
-- SyncPendingVisitsUseCase
-- CheckSyncConflictsUseCase
-- ResolveConflictUseCase
+- `DownloadOfflinePackageUseCase`, `OfflineVisitsRepository`, `SyncEngine` (`syncOnce`, `keepMine`, `useServer`, `discardLocal`)
+- Server: `OpenVisitUseCase` (device ID and date), `SaveVisitRecordUseCase` (`If-Match`), `CreateExtinguisherUseCase` (device ID), `SubmitVisitUseCase` (repeat accepted), `OfflinePackageUseCase`
 
 ### Storage/Database
-- Local: Items marked `pending_sync`, SyncLog for tracking
-- Backend: Authoritative state after sync completes
+- Device: the encrypted offline database; the outbox holds what is not yet sent
+- Backend: authoritative state after each change is applied
 
 ---
 

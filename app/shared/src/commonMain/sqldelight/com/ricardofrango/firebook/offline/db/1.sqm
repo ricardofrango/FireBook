@@ -1,0 +1,5 @@
+-- Schema 1 -> 2: local_visit gains opened_by (the user whose queued changes the visit holds).
+-- A database from an earlier build has no owner recorded for its visits. They get '' (no user), which is never the
+-- signed-in user, so their queued changes are sent under nobody rather than under a guessed technician. A visit with
+-- nothing queued is taken by the next user who changes it (OfflineVisitStore.saveAndEnqueue).
+ALTER TABLE local_visit ADD COLUMN opened_by TEXT NOT NULL DEFAULT '';

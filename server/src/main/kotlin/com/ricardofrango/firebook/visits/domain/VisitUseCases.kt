@@ -20,6 +20,9 @@ import com.ricardofrango.firebook.visits.VisitBlockerKind
 import com.ricardofrango.firebook.visits.VisitOperation
 import com.ricardofrango.firebook.visits.VisitResult
 import com.ricardofrango.firebook.visits.VisitStatus
+import com.ricardofrango.firebook.visits.cleanText
+import com.ricardofrango.firebook.visits.keptOperationalOnSite
+import com.ricardofrango.firebook.visits.storedMeasure
 import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -77,12 +80,18 @@ sealed interface OpenVisitResult {
     data class Opened(val visit: Visit) : OpenVisitResult
     data class AlreadyInProgress(val visit: Visit) : OpenVisitResult
     data object InvalidWorkshop : OpenVisitResult
+
+    /** A visit date after today, or a visit ID already used by a visit of another installation. */
+    data class InvalidRequest(val message: String) : OpenVisitResult
     data object NotFound : OpenVisitResult
 }
 
 /**
  * Opens a visit with the installation's active extinguishers, each planned for its annual maintenance and for the
  * charges and hydraulic tests the technician confirmed ([charges], [hydraulicTests]).
+ *
+ * A device that opened the visit offline sends its own [visitId] and [visitDate]: opening again with the same ID
+ * returns that visit (the device may not have heard the first answer), and the date is kept unless it is after today.
  */
 class OpenVisitUseCase(
     private val getInstallation: GetInstallationUseCase,
@@ -90,14 +99,26 @@ class OpenVisitUseCase(
     private val visits: VisitRepository,
     private val clock: Clock,
 ) {
-    operator fun invoke(actorId: UUID, installationId: UUID, workshopId: UUID, contactsConfirmed: Boolean, charges: Set<UUID>, hydraulicTests: Set<UUID>): OpenVisitResult {
+    operator fun invoke(
+        actorId: UUID,
+        installationId: UUID,
+        workshopId: UUID,
+        contactsConfirmed: Boolean,
+        charges: Set<UUID>,
+        hydraulicTests: Set<UUID>,
+        visitId: UUID? = null,
+        visitDate: LocalDate? = null,
+    ): OpenVisitResult {
         getInstallation(installationId) ?: return OpenVisitResult.NotFound
+        visitId?.let { alreadyOpened(it, installationId) }?.let { return it }
+        val today = clock.today()
+        if (visitDate != null && visitDate.isAfter(today)) return OpenVisitResult.InvalidRequest("The visit date cannot be after today")
         visits.findInProgress(installationId)?.let { return OpenVisitResult.AlreadyInProgress(it) }
         if (visits.workshops().none { it.id == workshopId }) return OpenVisitResult.InvalidWorkshop
         val now = clock.instant()
         val visit = Visit(
-            id = UUID.randomUUID(), installationId = installationId, status = VisitStatus.IN_PROGRESS, workshopId = workshopId,
-            technicianId = actorId, openedAt = now, visitDate = clock.today(), contactsConfirmed = contactsConfirmed,
+            id = visitId ?: UUID.randomUUID(), installationId = installationId, status = VisitStatus.IN_PROGRESS, workshopId = workshopId,
+            technicianId = actorId, openedAt = now, visitDate = visitDate ?: today, contactsConfirmed = contactsConfirmed,
             updatedAt = now, updatedBy = actorId,
         )
         val rows = extinguishers.findByInstallation(installationId).filter { it.status == RegistryStatus.ACTIVE }.mapIndexed { index, e ->
@@ -112,8 +133,18 @@ class OpenVisitUseCase(
             visits.create(visit, rows)
             OpenVisitResult.Opened(visit)
         } catch (e: VisitInProgressException) {
-            visits.findInProgress(installationId)?.let { OpenVisitResult.AlreadyInProgress(it) } ?: throw e
+            // The same device ID sent twice at once: the other request created it
+            visitId?.let { alreadyOpened(it, installationId) }
+                ?: visits.findInProgress(installationId)?.let { OpenVisitResult.AlreadyInProgress(it) }
+                ?: throw e
         }
+    }
+
+    /** The visit with the device's [visitId], whatever its status now; refused if it belongs to another installation. */
+    private fun alreadyOpened(visitId: UUID, installationId: UUID): OpenVisitResult? {
+        val existing = visits.findById(visitId) ?: return null
+        return if (existing.installationId == installationId) OpenVisitResult.Opened(existing)
+        else OpenVisitResult.InvalidRequest("This visit ID belongs to another installation")
     }
 }
 
@@ -166,6 +197,9 @@ enum class VisitError {
 
     /** A correction after submission without its reason. */
     MISSING_REASON,
+
+    /** The record changed since the version the device based its save on. */
+    CHANGED,
 }
 
 sealed interface VisitChangeResult {
@@ -177,17 +211,30 @@ sealed interface VisitChangeResult {
 /**
  * Saves what was recorded for one extinguisher. A replacement is final: it links both extinguishers in the registry
  * at once, so the record cannot change afterwards.
+ *
+ * With [expectedVersion] (a device's `If-Match`): a save equal to the stored record changes nothing and succeeds (a
+ * resend of one already applied), and otherwise the stored version must still be [expectedVersion]
+ * ([VisitError.CHANGED]). Without it, the save goes through as it always did.
  */
 class SaveVisitRecordUseCase(
     private val visits: VisitRepository,
     private val changeStatus: ChangeExtinguisherStatusUseCase,
     private val clock: Clock,
 ) {
-    operator fun invoke(actorId: UUID, visitId: UUID, extinguisherId: UUID, record: VisitRecord): VisitChangeResult {
+    operator fun invoke(actorId: UUID, visitId: UUID, extinguisherId: UUID, record: VisitRecord, expectedVersion: Int? = null): VisitChangeResult =
+        // Checks, replacement and save as one step per visit: two copies of one save cannot both pass the checks
+        visits.withVisitLocked(visitId) { save(actorId, visitId, extinguisherId, record, expectedVersion) }
+
+    private fun save(actorId: UUID, visitId: UUID, extinguisherId: UUID, record: VisitRecord, expectedVersion: Int?): VisitChangeResult {
         val visit = visits.findById(visitId) ?: return VisitChangeResult.NotFound
-        if (visit.status != VisitStatus.IN_PROGRESS) return VisitChangeResult.Invalid(VisitError.NOT_IN_PROGRESS)
         val rows = visits.extinguishers(visitId)
-        val row = rows.firstOrNull { it.extinguisherId == extinguisherId } ?: return VisitChangeResult.NotFound
+        val row = rows.firstOrNull { it.extinguisherId == extinguisherId }
+        val sent = record.cleaned().asStored()
+        // Before any other check: a resend of a replacement, or of a save made before submitting, must not fail
+        if (expectedVersion != null && row != null && row.record == sent) return VisitChangeResult.Changed
+        if (visit.status != VisitStatus.IN_PROGRESS) return VisitChangeResult.Invalid(VisitError.NOT_IN_PROGRESS)
+        row ?: return VisitChangeResult.NotFound
+        if (expectedVersion != null && row.version != expectedVersion) return VisitChangeResult.Invalid(VisitError.CHANGED)
         if (row.record.outcome == QuickOutcome.REPLACED) return VisitChangeResult.Invalid(VisitError.INVALID_RECORD)
         if (!record.isConsistent(visits.rejectionReasons())) return VisitChangeResult.Invalid(VisitError.INVALID_RECORD)
         if (record.outcome == QuickOutcome.REPLACED) {
@@ -199,10 +246,18 @@ class SaveVisitRecordUseCase(
                 return VisitChangeResult.Invalid(VisitError.INVALID_REPLACEMENT)
             }
         }
-        visits.saveRecord(visitId, extinguisherId, record.cleaned(), clock.instant(), actorId)
+        // The repository checks the version again in the write itself; if another write got there first and saved
+        // exactly this record, this one is a repeat and succeeds
+        if (!visits.saveRecord(visitId, extinguisherId, record.cleaned(), clock.instant(), actorId, expectedVersion)) {
+            val now = visits.extinguishers(visitId).firstOrNull { it.extinguisherId == extinguisherId }
+            return if (now?.record == sent) VisitChangeResult.Changed else VisitChangeResult.Invalid(VisitError.CHANGED)
+        }
         return VisitChangeResult.Changed
     }
 }
+
+/** The record as it reads back from the database, whose measures keep two decimals. */
+private fun VisitRecord.asStored() = copy(pressureBar = pressureBar?.let(::storedMeasure), finalWeightKg = finalWeightKg?.let(::storedMeasure))
 
 /** False for APV with a blocking rejection reason, a result together with a quick outcome, or an unknown reason. */
 private fun VisitRecord.isConsistent(catalog: List<RejectionReason>): Boolean {
@@ -214,13 +269,12 @@ private fun VisitRecord.isConsistent(catalog: List<RejectionReason>): Boolean {
 }
 
 private fun VisitRecord.cleaned() = copy(
-    powderBatch = powderBatch.clean(),
-    conditionsNote = conditionsNote.clean(),
-    replacedParts = replacedParts.clean(),
-    observations = observations.clean(),
-    rejections = rejections.map { it.copy(component = it.component.clean(), description = it.description.clean()) },
-    // Only a rejection says whether the extinguisher stayed operational on site
-    operationalOnSite = operationalOnSite.takeIf { result == VisitResult.REJECTED },
+    powderBatch = cleanText(powderBatch),
+    conditionsNote = cleanText(conditionsNote),
+    replacedParts = cleanText(replacedParts),
+    observations = cleanText(observations),
+    rejections = rejections.map { it.copy(component = cleanText(it.component), description = cleanText(it.description)) },
+    operationalOnSite = keptOperationalOnSite(result, operationalOnSite),
 )
 
 sealed interface AddToVisitResult {
@@ -230,12 +284,18 @@ sealed interface AddToVisitResult {
     /** Its serial number belongs to an extinguisher of another installation, which can be moved here instead. */
     data class InOtherInstallation(val extinguisher: Extinguisher, val installation: InstallationDetails) : AddToVisitResult
     data class VisitInvalid(val error: VisitError) : AddToVisitResult
+
+    /** The device's extinguisher ID belongs to an extinguisher of another installation. */
+    data object IdInUse : AddToVisitResult
     data object NotFound : AddToVisitResult
 }
 
 /**
  * Registers on site an extinguisher missing from the customer's registry (decision 23): it joins the registry and
  * this visit. Technicians may do it during a visit, unlike in the registry screens.
+ *
+ * A device sends the [id] it gave the extinguisher: sending it again adds nothing, and if an earlier send registered
+ * it without adding it to the visit, it is added now.
  */
 class AddExtinguisherToVisitUseCase(
     private val visits: VisitRepository,
@@ -244,10 +304,24 @@ class AddExtinguisherToVisitUseCase(
     private val getInstallation: GetInstallationUseCase,
     private val changeStatus: ChangeExtinguisherStatusUseCase,
 ) {
-    operator fun invoke(actorId: UUID, visitId: UUID, input: ExtinguisherInput): AddToVisitResult {
+    operator fun invoke(actorId: UUID, visitId: UUID, input: ExtinguisherInput, id: UUID? = null): AddToVisitResult = try {
+        // The check that the ID is not in the visit yet and the inserts run as one step per visit
+        visits.withVisitLocked(visitId) { add(actorId, visitId, input, id) }
+    } catch (e: DuplicateKeyException) {
+        // Another copy of this add inserted it first (its transaction rolled back this one): a repeat succeeds
+        if (id != null && visits.extinguishers(visitId).any { it.extinguisherId == id }) AddToVisitResult.Added else throw e
+    }
+
+    private fun add(actorId: UUID, visitId: UUID, input: ExtinguisherInput, id: UUID?): AddToVisitResult {
         val visit = visits.findById(visitId) ?: return AddToVisitResult.NotFound
+        if (id != null && visits.extinguishers(visitId).any { it.extinguisherId == id }) return AddToVisitResult.Added
         if (visit.status != VisitStatus.IN_PROGRESS) return AddToVisitResult.VisitInvalid(VisitError.NOT_IN_PROGRESS)
-        return when (val result = create(actorId, visit.installationId, input)) {
+        id?.let { extinguishers.findById(it) }?.let { existing ->
+            if (existing.installationId != visit.installationId) return AddToVisitResult.IdInUse
+            visits.addExtinguisher(newRow(visit, existing.id))
+            return AddToVisitResult.Added
+        }
+        return when (val result = create(actorId, visit.installationId, input, id)) {
             is SaveExtinguisherResult.Saved -> {
                 visits.addExtinguisher(newRow(visit, result.extinguisher.id))
                 AddToVisitResult.Added
@@ -299,12 +373,15 @@ class SubmitVisitUseCase(
     operator fun invoke(actorId: UUID, visitId: UUID, signatures: VisitSignatures): VisitChangeResult {
         val details = getVisit(visitId) ?: return VisitChangeResult.NotFound
         val visit = details.visit
-        if (visit.status != VisitStatus.IN_PROGRESS) return VisitChangeResult.Invalid(VisitError.NOT_IN_PROGRESS)
-        if (details.blockers.isNotEmpty()) return VisitChangeResult.Invalid(VisitError.INCOMPLETE)
         val cleaned = signatures.copy(
             technician = signatures.technician.trim(), coordinator = signatures.coordinator.clean(),
             coordinatorName = signatures.coordinatorName.clean(), customer = signatures.customer.trim(), customerName = signatures.customerName.trim(),
         )
+        if (visit.status != VisitStatus.IN_PROGRESS) {
+            // A resend of this same submission (the device did not hear back) succeeds and changes nothing
+            return if (visit.signatures == cleaned) VisitChangeResult.Changed else VisitChangeResult.Invalid(VisitError.NOT_IN_PROGRESS)
+        }
+        if (details.blockers.isNotEmpty()) return VisitChangeResult.Invalid(VisitError.INCOMPLETE)
         if (cleaned.technician.isEmpty() || cleaned.customer.isEmpty() || cleaned.customerName.isEmpty()) {
             return VisitChangeResult.Invalid(VisitError.MISSING_SIGNATURE)
         }

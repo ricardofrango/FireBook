@@ -88,6 +88,9 @@ import firebook.app.shared.generated.resources.visit_error_not_submitted
 import firebook.app.shared.generated.resources.visit_error_not_found
 import firebook.app.shared.generated.resources.visit_error_not_in_progress
 import firebook.app.shared.generated.resources.visit_error_number_in_use
+import firebook.app.shared.generated.resources.visit_error_other_technician
+import firebook.app.shared.generated.resources.visit_error_user_unknown
+import firebook.app.shared.generated.resources.visit_error_serial_in_use
 import firebook.app.shared.generated.resources.visit_error_save
 import firebook.app.shared.generated.resources.visit_operation_annual_maintenance
 import firebook.app.shared.generated.resources.visit_operation_charge
@@ -180,6 +183,9 @@ fun VisitError.message(): StringResource = when (this) {
     VisitError.NOT_SUBMITTED -> Res.string.visit_error_not_submitted
     VisitError.MISSING_REASON -> Res.string.visit_error_missing_reason
     VisitError.NUMBER_IN_USE -> Res.string.visit_error_number_in_use
+    VisitError.SERIAL_NUMBER_IN_USE -> Res.string.visit_error_serial_in_use
+    VisitError.OTHER_TECHNICIAN -> Res.string.visit_error_other_technician
+    VisitError.USER_UNKNOWN -> Res.string.visit_error_user_unknown
     VisitError.MISSING_NUMBER -> Res.string.visit_error_missing_number
     VisitError.NOT_FOUND -> Res.string.visit_error_not_found
     VisitError.UNEXPECTED -> Res.string.error_unexpected

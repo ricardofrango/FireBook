@@ -5,6 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.ChangePasswordUseCase
 import com.ricardofrango.firebook.auth.domain.LogoutUseCase
+import com.ricardofrango.firebook.offline.PendingOfflineChanges
+import com.ricardofrango.firebook.presentation.account.LogoutBlocked
+import com.ricardofrango.firebook.presentation.account.LogoutError
+import com.ricardofrango.firebook.presentation.account.LogoutGuard
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,12 +17,22 @@ import kotlinx.coroutines.launch
 
 /**
  * Replaces the signed-in user's password: forced after logging in with a temporary password, or by choice.
- * After a forced change the app leaves this screen by itself (see AppViewModel).
+ * After a forced change the app leaves this screen by itself (see AppViewModel). The forced screen's logout is refused
+ * while changes made offline wait on the device, as the account menu's is ([LogoutGuard]).
  */
 class ChangePasswordViewModel(
     private val changePasswordUseCase: ChangePasswordUseCase,
-    private val logoutUseCase: LogoutUseCase,
+    logoutUseCase: LogoutUseCase,
+    pendingOfflineChanges: PendingOfflineChanges,
 ) : ViewModel() {
+
+    private val guard = LogoutGuard(pendingOfflineChanges, logoutUseCase, viewModelScope)
+
+    /** While logout is refused: how many changes wait and whether they can be sent now. Null otherwise. */
+    val logoutBlocked: StateFlow<LogoutBlocked?> = guard.blocked
+
+    /** Why the last logout did not end the session: it needs a connection, or the server failed. Null otherwise. */
+    val logoutError: StateFlow<LogoutError?> = guard.error
 
     private val _uiState = MutableStateFlow<ChangePasswordUiState>(ChangePasswordUiState.Idle)
     val uiState: StateFlow<ChangePasswordUiState> = _uiState.asStateFlow()
@@ -44,7 +59,11 @@ class ChangePasswordViewModel(
         if (state is ChangePasswordUiState.Error || state == ChangePasswordUiState.Changed) _uiState.value = ChangePasswordUiState.Idle
     }
 
-    fun logout() {
-        viewModelScope.launch { logoutUseCase() }
-    }
+    /** "Terminar sessão": logs out through the server, or refuses while changes wait to be sent or with no connection. */
+    fun logout(): Job = guard.logout()
+
+    /** "Enviar agora" on the refusal: a sync pass. */
+    fun sendNow(): Job? = guard.sendNow()
+
+    fun dismissLogoutBlocked() = guard.dismiss()
 }

@@ -1,0 +1,144 @@
+-- Offline package for technicians (documentation/specs/2026-11-25-offline-visits-design.md, "Local database").
+-- JSON payloads are kept as text; the store decodes them with ApiJson.
+
+CREATE TABLE package_meta (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    downloaded_at TEXT NOT NULL,
+    workshops TEXT NOT NULL,
+    rejection_reasons TEXT NOT NULL
+);
+
+CREATE TABLE package_installation (
+    installation_id TEXT PRIMARY KEY,
+    payload TEXT NOT NULL
+);
+
+-- opened_by: the user whose queued changes the visit holds (who opened it, or first worked on it, on this device).
+-- The sync sends a visit's changes only while that user is signed in.
+CREATE TABLE local_visit (
+    id TEXT PRIMARY KEY,
+    installation_id TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    opened_by TEXT NOT NULL
+);
+
+CREATE INDEX local_visit_installation ON local_visit(installation_id);
+
+CREATE TABLE outbox (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    visit_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    method TEXT NOT NULL,
+    path TEXT NOT NULL,
+    body TEXT,
+    if_match INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    conflict INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX outbox_visit ON outbox(visit_id);
+
+CREATE TABLE sync_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    visit_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    message TEXT
+);
+
+-- package_meta
+selectPackageMeta:
+SELECT * FROM package_meta WHERE id = 1;
+
+upsertPackageMeta:
+INSERT OR REPLACE INTO package_meta(id, downloaded_at, workshops, rejection_reasons)
+VALUES (1, :downloaded_at, :workshops, :rejection_reasons);
+
+deletePackageMeta:
+DELETE FROM package_meta;
+
+-- package_installation
+selectInstallations:
+SELECT * FROM package_installation ORDER BY installation_id;
+
+selectInstallation:
+SELECT * FROM package_installation WHERE installation_id = :installation_id;
+
+upsertInstallation:
+INSERT OR REPLACE INTO package_installation(installation_id, payload) VALUES (:installation_id, :payload);
+
+deleteInstallations:
+DELETE FROM package_installation;
+
+-- local_visit
+selectVisit:
+SELECT * FROM local_visit WHERE id = :id;
+
+selectVisits:
+SELECT * FROM local_visit ORDER BY id;
+
+selectVisitsForInstallation:
+SELECT * FROM local_visit WHERE installation_id = :installation_id ORDER BY id;
+
+upsertVisit:
+INSERT OR REPLACE INTO local_visit(id, installation_id, payload, opened_by) VALUES (:id, :installation_id, :payload, :opened_by);
+
+deleteVisit:
+DELETE FROM local_visit WHERE id = :id;
+
+deleteVisits:
+DELETE FROM local_visit;
+
+-- outbox
+insertOutbox:
+INSERT INTO outbox(visit_id, kind, method, path, body, if_match, created_at)
+VALUES (:visit_id, :kind, :method, :path, :body, :if_match, :created_at);
+
+pendingOutbox:
+SELECT * FROM outbox ORDER BY seq;
+
+outboxForVisit:
+SELECT * FROM outbox WHERE visit_id = :visit_id ORDER BY seq;
+
+outboxCount:
+SELECT COUNT(*) FROM outbox;
+
+recordOutboxAttempt:
+UPDATE outbox SET attempts = attempts + 1, last_error = :last_error WHERE seq = :seq;
+
+markOutboxConflict:
+UPDATE outbox SET conflict = 1, last_error = :last_error WHERE seq = :seq;
+
+updateOutboxIfMatch:
+UPDATE outbox SET if_match = :if_match WHERE seq = :seq;
+
+clearOutboxConflicts:
+UPDATE outbox SET conflict = 0, last_error = NULL WHERE visit_id = :visit_id;
+
+deleteOutboxEntry:
+DELETE FROM outbox WHERE seq = :seq;
+
+deleteOutboxForVisit:
+DELETE FROM outbox WHERE visit_id = :visit_id;
+
+deleteOutboxEntries:
+DELETE FROM outbox WHERE seq IN :seqs;
+
+deleteOutbox:
+DELETE FROM outbox;
+
+-- sync_log
+insertSyncLog:
+INSERT INTO sync_log(at, visit_id, kind, outcome, message) VALUES (:at, :visit_id, :kind, :outcome, :message);
+
+recentSyncLog:
+SELECT * FROM sync_log ORDER BY id DESC LIMIT :limit;
+
+trimSyncLog:
+DELETE FROM sync_log WHERE id NOT IN (SELECT id FROM sync_log ORDER BY id DESC LIMIT :keep);
+
+deleteSyncLog:
+DELETE FROM sync_log;

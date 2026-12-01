@@ -151,6 +151,7 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
         ErrorCodes.VISIT_NOT_SUBMITTED -> VisitError.NOT_SUBMITTED
         ErrorCodes.MISSING_REASON -> VisitError.MISSING_REASON
         ErrorCodes.EXTINGUISHER_NUMBER_IN_USE -> VisitError.NUMBER_IN_USE
+        ErrorCodes.SERIAL_NUMBER_IN_USE -> VisitError.SERIAL_NUMBER_IN_USE
         ErrorCodes.INVALID_EXTINGUISHER_NUMBER -> VisitError.MISSING_NUMBER
         ErrorCodes.NOT_FOUND -> VisitError.NOT_FOUND
         else -> VisitError.UNEXPECTED
@@ -179,7 +180,7 @@ private fun WorkshopDto.toDomain() = Workshop(id, kind, name, address, licensePl
 
 private fun PlannedExtinguisherDto.toDomain() = PlannedExtinguisher(id, number, lastOn.toDate())
 
-private fun VisitPreparationResponse.toDomain() = VisitPreparation(
+internal fun VisitPreparationResponse.toDomain() = VisitPreparation(
     installation = installation.toDomain(),
     extinguisherCount = extinguisherCount,
     annualMaintenance = annualMaintenance.map { it.toDomain() },
@@ -219,7 +220,7 @@ private fun ExtinguisherHistoryItemDto.toDomain() = ExtinguisherHistoryItem(
     corrections = corrections.map { HistoryCorrection(it.reason, Instant.parse(it.correctedAt), UserRef(it.correctedBy.id, it.correctedBy.name)) },
 )
 
-private fun VisitResponse.toDomain() = Visit(
+internal fun VisitResponse.toDomain() = Visit(
     id = id,
     installation = installation.toDomain(),
     status = status,

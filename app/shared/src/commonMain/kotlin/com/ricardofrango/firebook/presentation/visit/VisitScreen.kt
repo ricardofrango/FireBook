@@ -62,6 +62,7 @@ import com.ricardofrango.firebook.presentation.components.SecondaryButton
 import com.ricardofrango.firebook.presentation.components.SegmentedControl
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
 import com.ricardofrango.firebook.presentation.customers.LoadError
+import com.ricardofrango.firebook.presentation.offline.OfflineSyncChipSlot
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
 import com.ricardofrango.firebook.visits.VisitStatus
@@ -126,6 +127,7 @@ fun VisitScreen(
                 val visit = (uiState as? VisitUiState.Content)?.visit
                 BackLink(visit?.installation?.name.orEmpty(), onBack)
                 Text(stringResource(Res.string.visit_title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.semantics { heading() })
+                OfflineSyncChipSlot(Modifier.align(Alignment.Start))
                 ListBody(uiState, selectedId, viewModel, onOpen, onConclude)
             }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -164,6 +166,7 @@ fun VisitScreen(
                         )
                     }
                 }
+                OfflineSyncChipSlot()
             }
             Column(modifier = Modifier.weight(1f).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ListBody(uiState, selectedId = null, viewModel, onOpen, onConclude)

@@ -18,6 +18,7 @@ This document tracks bugs, improvements, technical debt, and planned features fo
 - **In Review** - PR open, awaiting review
 - **Completed** - Done and merged
 - **On hold** - Not wanted for now, kept in case it is decided later
+- **Closed** - Not done, replaced by another item (named in its status)
 
 ---
 
@@ -133,6 +134,13 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Scope**: The "Histórico" of an extinguisher's details (REQUIREMENTS section 9, Phase 1 "Checklist and annual history"): the validated maintenance visits it took part in, newest first, with its result or outcome, its measures, the rejection note, and the corrections made. Apps: the "Histórico" section on Android, iOS, and the web, from the Claude Design canvas "Extintores".
 **Done when**: Every profile sees the history of an extinguisher on all three platforms; submitted or open visits do not appear; and the server and apps have tests.
 **Notes**: Server: `GET /extinguishers/{id}/history` (`ExtinguisherHistoryUseCase`). Only validated visits count, so the history changes when a visit is validated. Not yet: the PDF of each visit (with the report item, decision 5) and the changes to the extinguisher's registry (the extinguisher's change history is a separate block, designed on the canvas). See TECHNICAL.md, Extinguisher history.
+
+### [MVP-011] Offline visits on Android
+**Status**: In Review
+**Depends on**: MVP-007
+**Scope**: Offline work of REQUIREMENTS section 20, Phase 1, for maintenance visits on Android: "Preparar para sair" downloads the technician's installations due this month or overdue; with no connection a visit is opened, recorded and submitted on the device; the changes are sent in order when the connection returns, each applied once on the server; the "Sincronização" screens show what waits, conflicts and failures. iOS and the web stay online.
+**Done when**: A technician carries out and submits a whole visit in airplane mode on Android, and it reaches the server exactly once, with the device's date, when the connection returns, also after the app is closed while sending; the server, the store, the repository, the sync engine and the view models have tests.
+**Notes**: Server: migration V10 (`visit_extinguishers.version`), device IDs and dates on open and add, `If-Match` on record saves (`409 visit_changed`), repeated writes accepted, `GET /technician/offline-package`. App: encrypted SQLDelight database (SQLCipher, key wrapped by the Android Keystore), outbox, `SyncEngine`, `SyncScheduler` (connectivity and WorkManager). Deviation from the design: each visit write is made safe to repeat on its own instead of an `Idempotency-Key` table. If the database key is lost, the device data is deleted and the technician is told once that unsent changes were lost. Copy not on the canvas, for design to confirm: the error of "Preparar para sair", the discard dialogs, the change names, and the lost-data notice. Manual airplane-mode run on an emulator still to do. See TECHNICAL.md, Offline & Sync Architecture, and PROCESS_FLOWS.md, Offline Sync Flow.
 
 ### [MVP-008] Charge and hydraulic test rules per NP 4413
 **Status**: Planned (waiting for the norm's rules from the company)
@@ -460,6 +468,44 @@ Build these in order. Each item depends on the ones before it, so do not start a
 
 **Estimated Effort**: Medium
 **Related Issues**: None
+
+---
+
+## 🤔 Open Decisions
+
+Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a yes or a change of rule before the PR is merged.
+
+### [DEC-001] Logout when offline data is kept but cannot be opened (F-3)
+**Status**: Completed
+**Decision**: Accepted (2026-12-01). Logout is allowed; the data is kept on the device and nothing is deleted.
+**Priority**: 🟡 Medium
+**Description**: If the offline database cannot be opened (the key is missing but not lost, or storage is unavailable), the technician's unsent data stays on the device and logout is allowed. Nothing is deleted. The data cannot be sent or shown until it can be opened.
+**Impact**: Unsent visit changes can stay on a device with no way to send them until the database opens again.
+**Related Components**: AccountViewModel, LogoutGuard, OfflineDatabaseOpener, DatabaseKey.android
+**Decision needed**: Accept logout with unreadable offline data kept on the device, or block logout until the data can be opened?
+**Estimated Effort**: Small (decision, then a small change if blocked)
+**Related Issues**: MVP-011, PR #23
+
+### [DEC-002] A visit waits while an added extinguisher duplicates a serial (N-1)
+**Status**: Completed
+**Decision**: Accepted (2026-12-01). The visit and logout wait until the office fixes the duplicate.
+**Priority**: 🟡 Medium
+**Description**: A technician adds an extinguisher on the device that duplicates a serial number in the registry. The visit is blocked until the office fixes the duplicate, and the technician cannot log out until then.
+**Impact**: The technician can be stuck with a visit and no logout until the office acts.
+**Related Components**: SyncEngine, OfflineVisitsRepository, AccountViewModel
+**Decision needed**: Accept that the visit (and logout) waits for the office to fix the duplicate, or let the technician continue and resolve it later?
+**Estimated Effort**: Small (decision, then a small change if it changes)
+**Related Issues**: MVP-011, PR #23
+
+### [DEC-003] Wording for other technicians' changes (L-2)
+**Status**: Planned
+**Priority**: 🟢 Low
+**Description**: The message about changes made by another technician also counts changes from before the owner of a visit was recorded, so old unowned rows can be included.
+**Impact**: The message may describe changes the current technician did not make.
+**Related Components**: OfflineVisitStore (visit owner), sync and logout copy
+**Decision needed**: Which copy or policy should apply to unowned changes from before the owner was recorded?
+**Estimated Effort**: Small
+**Related Issues**: MVP-011, PR #23
 
 ---
 

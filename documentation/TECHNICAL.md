@@ -421,48 +421,7 @@ actual class PlatformCamera {
 
 ## Repository Pattern (Network + Database)
 
-### Online-First with Offline Fallback
-
-```kotlin
-class MaintenanceRepositoryImpl(
-    private val remoteDataSource: MaintenanceRemoteDataSource,
-    private val localDataSource: MaintenanceLocalDataSource
-) : MaintenanceRepository {
-    
-    override suspend fun create(command: CreateVisitCommand): MaintenanceVisit {
-        return try {
-            // Try online first
-            val dto = remoteDataSource.create(command)
-            val entity = mapper.fromDtoToDomain(dto)
-            
-            // Cache locally
-            localDataSource.save(entity)
-            
-            entity
-        } catch (e: NetworkException) {
-            // Offline: save locally with sync pending flag
-            val entity = command.toDomain().copy(
-                syncPending = true,
-                syncId = UUID.randomUUID()
-            )
-            localDataSource.save(entity)
-            entity
-        }
-    }
-    
-    override suspend fun list(filters: MaintenanceFilters): List<MaintenanceVisit> {
-        return try {
-            // Online: fetch from server
-            remoteDataSource.list(filters)
-                .map { mapper.fromDtoToDomain(it) }
-                .also { localDataSource.save(it) }
-        } catch (e: NetworkException) {
-            // Offline: use cached data
-            localDataSource.list(filters)
-        }
-    }
-}
-```
+Repositories call the server through the shared Ktor client and map its answers to domain results. The one exception is `VisitsRepository` on Android, which is offline-first (see Offline & Sync Architecture).
 
 ## Use Case Design (Single Responsibility)
 
@@ -666,42 +625,35 @@ fun MaintenanceScreenPreview() {
 
 ## Offline & Sync Architecture
 
-### Sync Flow with Idempotency
+MVP-011. A technician carries out and submits a whole maintenance visit on Android with no connection, and it reaches the server once when the connection returns. **Android only**: iOS and the web keep the online `VisitsRepositoryImpl` and do not load any of this. Design: `documentation/specs/2026-11-25-offline-visits-design.md`; plan: `documentation/plans/2026-11-25-offline-visits.md`.
 
-1. **Changes are made locally** with UUID + version
-2. **Pending sync flag** set on each entity
-3. **Sync operation** sends all pending changes
-4. **Server processes** with idempotency keys
-5. **Conflict resolution** if version mismatch
-6. **Local update** after successful sync
-7. **Clear pending flag**
+**Where the code is.** Shared logic in `app/shared/src/commonMain/.../offline` (`OfflineVisitStore`, `OfflineVisitsRepository`, `SyncEngine`, `DownloadOfflinePackageUseCase`, `openOfflineDatabase`) and `presentation/offline` (the "Preparar para sair" card, the sync chip and screens). Android only, in `androidMain/.../offline`: the encrypted driver and its key, `SyncScheduler`, `SyncWorker`, and the Koin module. The visit rules (statuses, blockers, record normalisation) are in `core` (`visits/VisitRules.kt`), shared by the server and the app.
 
-```kotlin
-class SyncMaintenanceVisitsUseCase(
-    private val repository: MaintenanceRepository,
-    private val syncRepository: SyncRepository
-) {
-    suspend operator fun invoke(): Result<SyncReport> {
-        return try {
-            val pendingVisits = repository.getPendingSync()
-            val results = mutableListOf<SyncResult>()
-            
-            for (visit in pendingVisits) {
-                val result = syncRepository.sync(visit)
-                results.add(result)
-                
-                if (result.success) {
-                    repository.clearSyncPending(visit.id)
-                }
-            }
-            
-            Result.success(SyncReport(results))
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-}
-```
+**Local database.** SQLDelight (`FireBookDatabase`, `commonMain/sqldelight/.../Offline.sq`), encrypted with SQLCipher. Its key is 32 random bytes kept in app-private preferences, wrapped by an AES-GCM key of the Android Keystore (`DatabaseKey`); it is never stored in plain text. Tables: `package_meta` and `package_installation` (the downloaded package, as JSON of the API types), `local_visit` (visits opened or changed on the device, as `VisitResponse` JSON), `outbox` (the changes waiting to be sent, in `seq` order: method, path, body, `If-Match`, attempts, last error, conflict flag) and `sync_log` (the last 200 outcomes, for diagnosis).
+
+**Lost key.** The database is opened when the app starts (`openOfflineDatabase`, through `startOfflineSync()` in `FireBookApplication.onCreate`). The key is lost only when the Keystore no longer has the wrapping key (`getKey` returns null; `isKeyLost`), or when no key is stored in the preferences while the database file exists (`isStoredKeyMissing`): then, if a database existed, the app records a notice, deletes the database file and the key, and opens a new empty database. The notice is kept in separate preferences until the technician closes it: a dialog at the root of the app ("Dados do dispositivo apagados") says that the changes not yet sent were lost. Reading the key is tried 3 times (100 ms, 200 ms apart), since Keystore errors can pass; any Keystore error, including `UnrecoverableKeyException`, and a database that does not decrypt, are never treated as a lost key and delete nothing.
+
+**Database that cannot be opened.** Any other open error is caught at start (`openOfflineStorage` → `OfflineStorage.Unavailable`): the app starts, the database and its key are kept, `VisitsRepository` is the online one (as on iOS), the sync is not started (the WorkManager job retries), and the home card, the sync chip of the home and visit screens, and the sync screen say "Trabalho sem ligação indisponível". The next start tries again.
+
+**Download ("Preparar para sair").** `GET /technician/offline-package` returns the technician's own installations (usual technician) whose next maintenance is due this month or overdue, with their extinguishers and previous values, any visit in progress, the workshops and the rejection reasons. It replaces the earlier package in one transaction; visits on the device stay. The card on the home screen shows the last download and warns after 7 days.
+
+**Offline-first repository.** `OfflineVisitsRepository` replaces `VisitsRepository` on Android and wraps the online one. Visits of downloaded installations are prepared, opened, recorded and submitted on the device: each write changes `local_visit` and adds its outbox row in one transaction. Statuses and blockers come from the `core` rules. IDs of visits and added extinguishers are UUIDs made on the device; the visit date is the device's Lisbon date. Installations not downloaded, and the coordinator's work (validation, corrections, history), go to the server as before; with no connection that is a "no connection" result.
+
+**Sync.** `SyncEngine` (one instance) sends the outbox one visit at a time, each visit's changes in order. The server makes each write safe to repeat, so a change sent again after a lost reply is not applied twice:
+- open with the device's `visitId` and `visitDate` (the same ID again returns the same visit);
+- record saves with `If-Match: <version>` (the same body again is accepted with no change; a different version is `409 visit_changed`);
+- added extinguishers with the device's `extinguisherId` (the same ID again adds nothing);
+- submit again with the same signatures is accepted.
+
+Outcomes: a success removes the row and stores the server's visit; no response stops the pass and keeps every row (`Waiting`); a refusal or a server error stops only that visit and the others go on (`Failed`); `visit_changed`, `visit_in_progress`, `visit_not_in_progress` or an extinguisher of another installation mark the visit in conflict (`Conflict`). The user then chooses "Manter a minha versão" (the queued saves are re-based on the server's versions and sent) or "Ver a versão do servidor" (after a confirmation, the visit's queued changes are dropped and the server's visit kept). A visit the server once had and no longer has is never dropped on its own: it stays `Failed` and can only be discarded after a confirmation that says the records will be lost.
+
+**Logout and user switch.** Each `local_visit` row records `opened_by`: the technician whose changes it holds (who opened it on the device, or first changed it there when nothing was queued). `SyncEngine` sends, re-bases, replaces or discards a visit only while that technician is the signed-in user (`signedInUserId`: the session's user, else `GET auth/me`); the other visits' changes stay queued and the state is `HeldForTechnician` ("N alterações aguardam o técnico que as registou"). With no known user nothing is sent (`Waiting`). The offline repository refuses every change while the signed-in user is unknown (`VisitError.USER_UNKNOWN`; nothing is queued or saved), and changes to a visit whose queued changes belong to another technician (`VisitError.OTHER_TECHNICIAN`). The user is stored with the session, so it is known after a restart with no connection. Logout always needs a connection (the server ends the session first, see Authentication) and is also blocked while changes are pending: `LogoutGuard` (used by `AccountViewModel` for the account menu and by `ChangePasswordViewModel` for the forced change-password screen) reads the outbox (`PendingOfflineChanges.changes`: the signed-in technician's rows and the others', from `SyncEngine.pendingChanges`; always empty on iOS, the web, or with no offline database) and refuses logout while any row waits, whoever made it. The refusal (`LogoutBlockedDialog`) counts only the signed-in technician's changes; when rows of another technician wait it says so on its own line, never counting them as this user's. When online (the engine is not `Waiting`) and this technician has changes, it offers "Enviar agora", a sync pass, and closes by itself once the outbox is empty; offline it only says the changes must be sent first, so with no connection the technician cannot log out. When the outbox is empty, logout with no connection is refused too ("É preciso ligação à internet para terminar sessão"). Nothing is deleted on any logout path. Clearing the app's data (Android settings) deletes the database and loses the changes not yet sent; the technician must enter them again after the next login. The package and local visits are not yet scoped per user (follow-up). Visits saved by builds before `opened_by` existed are migrated with `opened_by = ''` (`1.sqm`, schema version 2): no user, so their queued changes are never sent under a guessed technician.
+
+**Duplicates and conflict messages.** Adding an extinguisher on the device refuses a number or serial number already in the installation (the package's extinguishers and the visit's), as the server does. A queued add the server still refuses (`409 extinguisher_number_in_use` / `serial_number_in_use`) is `Failed` with `DUPLICATE_NUMBER` / `DUPLICATE_SERIAL` and offers a confirmed "Remover este extintor" (`removeAddedExtinguisher`), which drops only that add, its saves and the extinguisher in the local visit. It is refused (`RemoveAddedResult.REPLACES_ANOTHER`, message `sync_remove_added_replaces_another`) while another extinguisher of the visit names it as its replacement (`replacedById`) in the local visit or a queued save: removing it would leave that save refused for good (`invalid_replacement`). The visit then waits until the office fixes the duplicate in the registry and the technician retries. Each `Conflict` carries its `ConflictKind`, shown with its own message; the discard confirmations state how many queued changes they drop. `useServer` re-checks under the engine lock that the visit is still in conflict.
+
+**When it runs.** `SyncScheduler` (Android) runs a pass when a network becomes available (also right after start when already online) and keeps a 15-minute WorkManager job (`SyncWorker`, needs a connection) while changes are pending. "Enviar agora" on the sync screen runs a pass at once.
+
+**Wiring.** `initKoin(config, tokenStorage, extraModules)`: the Android app passes `offlineModule(context)` (driver, `FireBookDatabase`, `OfflineVisitStore`, `SyncEngine`, `SyncScheduler`, the notice, the offline `VisitsRepository`, and the view models of the card and the sync screens), which replaces the shared online `VisitsRepository`. iOS and the web pass nothing. `OfflineModuleTest` checks that the offline screens and the visit screens resolve their view models in that graph, with and without an offline database.
 
 ## Performance Requirements
 
@@ -913,7 +865,8 @@ Errors always use the JSON body `{"code": ..., "message": ...}`. Malformed bodie
 
 - The HTTP client (`network/HttpClientFactory.kt`, Ktor) sends the access token on every request. On a `401` it refreshes once and retries. If the server rejects the refresh token, the session is cleared and the app returns to login. A network failure during a refresh keeps the session, so being offline does not sign the user out;
 - `App()` shows login when there is no session and the home screen otherwise. When the session ends, the screen history is cleared so no data of the old session remains;
-- Logout calls `POST /auth/logout` and always removes the tokens from the device, even without a connection;
+- Logout needs a connection: it calls `POST /auth/logout` and removes the stored session from the device only once the server has ended it (`204`, or a `401` after the server already rejected the refresh). With no connection, or when the server fails, the session stays and the app says that a connection is needed to sign out (`LogoutResult`, `LogoutGuard.error`, `LogoutErrorDialog`). Android also refuses logout while offline changes wait on the device (see Offline visits, Logout and user switch). A later server step will clear the device's own data at logout (push tokens);
+- The signed-in user is stored with the tokens (`SessionTokens.user`, a `StoredUser`: ID, name, role and whether the password must be changed; no email) and restored when the app starts, so after a restart with no connection the app knows who is signed in (menus, "Iniciar manutenção", the offline owner check). The server's answer (`GET /auth/me`, login, a password change) replaces it; a refresh keeps it with the new tokens; a role this build does not know is not restored;
 - Tokens are never logged (`SessionTokens.toString()` hides them).
 
 **Still open**
@@ -948,7 +901,7 @@ MVP-001, REQUIREMENTS sections 3.1 and 23.1. Server in `server/.../users` (use c
 - Who did what is in the request logs (user, session, method, path). A dedicated audit history (REQUIREMENTS section 9) comes with the audit feature.
 
 **Apps** (`app/shared`, packages `users`, `presentation/users`, `presentation/userform`, `presentation/changepassword`, `presentation/main`), following the Claude Design screens:
-- Navigation: `App()` shows one of three parts, each with its own navigation and ViewModel store that is cleared when the part closes: signed out (login), password change required (the forced change password screen, no navigation), and signed in (`MainShell`). `AppViewModel` decides from the session and the signed-in user (`AuthRepository.signedInUser`, kept in memory by `SessionStore` and cleared with the session);
+- Navigation: `App()` shows one of three parts, each with its own navigation and ViewModel store that is cleared when the part closes: signed out (login), password change required (the forced change password screen, no navigation), and signed in (`MainShell`). `AppViewModel` decides from the session and the signed-in user (`AuthRepository.signedInUser`, kept by `SessionStore` with the stored session, restored at start and cleared with the session);
 - `MainShell` is the signed-in navigation: a bottom bar on phones and a rail on wide screens, with "Início" and, for administrators, "Utilizadores". It provides `LocalWideLayout` so screens inside it pick their layout from the window width;
 - "Utilizadores": the list with search (name or email) and a profile filter; a table on wide screens. "Novo utilizador" and tapping a user open the form: full screen on phones, a 480dp side panel over the list on wide screens. The form shares the list's ViewModel (from the list's back stack entry) to show it behind the panel and reload it after a change;
 - Deactivating a user and resetting a password ask for confirmation first. After creating a user or resetting a password, the temporary password is shown once, in groups of four, with "Copiar";

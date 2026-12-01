@@ -11,6 +11,8 @@ import com.ricardofrango.firebook.visits.VisitOperation
 import com.ricardofrango.firebook.visits.VisitResult
 import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.WorkshopKind
+import com.ricardofrango.firebook.visits.extinguisherStatus
+import com.ricardofrango.firebook.visits.recordBlockers
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -70,32 +72,11 @@ data class VisitRecord(
 ) {
     /** The extinguisher's state in the visit (REQUIREMENTS section 7.6). */
     val status: VisitExtinguisherStatus
-        get() = when {
-            outcome == QuickOutcome.NOT_FOUND -> VisitExtinguisherStatus.NOT_FOUND
-            outcome == QuickOutcome.INACCESSIBLE -> VisitExtinguisherStatus.INACCESSIBLE
-            outcome == QuickOutcome.REMOVED_TO_WORKSHOP -> VisitExtinguisherStatus.REMOVED_TO_WORKSHOP
-            outcome == QuickOutcome.REPLACED -> VisitExtinguisherStatus.REPLACED
-            result == VisitResult.APPROVED -> VisitExtinguisherStatus.APPROVED
-            result == VisitResult.REJECTED -> VisitExtinguisherStatus.REJECTED
-            // The operations come pre-filled from the plan, so they alone do not make it verified
-            copy(operations = emptySet()) == VisitRecord() -> VisitExtinguisherStatus.PLANNED
-            else -> VisitExtinguisherStatus.VERIFIED
-        }
+        get() = extinguisherStatus(result, outcome, recordedAnything = copy(operations = emptySet()) != VisitRecord())
 
     /** What still keeps this extinguisher from letting the visit conclude, with how many verifications are missing. */
-    fun blockers(): List<Pair<VisitBlockerKind, Int>> = buildList {
-        if (outcome != null) return@buildList
-        if (result == null) {
-            add(VisitBlockerKind.UNVERIFIED to 1)
-            return@buildList
-        }
-        val missing = CheckCode.entries.count { it !in checks }
-        if (missing > 0) add(VisitBlockerKind.MISSING_CHECKS to missing)
-        if (result == VisitResult.REJECTED && rejections.isEmpty()) add(VisitBlockerKind.MISSING_REJECTION_REASON to 1)
-        if (conditions.any { (code, value) -> code.isNonConforming(value) } && conditionsNote.isNullOrBlank()) {
-            add(VisitBlockerKind.MISSING_CONDITIONS_NOTE to 1)
-        }
-    }
+    fun blockers(): List<Pair<VisitBlockerKind, Int>> =
+        recordBlockers(result, outcome, checks.keys, conditions, conditionsNote, rejections.size)
 }
 
 /** An extinguisher in a visit. */
@@ -108,6 +89,8 @@ data class VisitExtinguisher(
     val record: VisitRecord,
     val updatedAt: Instant? = null,
     val updatedBy: UUID? = null,
+    /** Goes up by one on each change of [record]. */
+    val version: Int = 0,
 )
 
 /** A change to an extinguisher's record after the visit was submitted (REQUIREMENTS section 9). [previous] is the record before it. */
@@ -152,7 +135,11 @@ interface VisitRepository {
 
     fun addExtinguisher(extinguisher: VisitExtinguisher)
 
-    fun saveRecord(visitId: UUID, extinguisherId: UUID, record: VisitRecord, at: Instant, by: UUID)
+    /**
+     * Replaces an extinguisher's record and adds 1 to its version. With [expectedVersion], only if the stored version is
+     * still that one. @return false if the version had changed (nothing was saved).
+     */
+    fun saveRecord(visitId: UUID, extinguisherId: UUID, record: VisitRecord, at: Instant, by: UUID, expectedVersion: Int? = null): Boolean
 
     /** Replaces an extinguisher's record in a submitted visit, keeping [correction] in its history. */
     fun correctRecord(correction: VisitCorrection, record: VisitRecord)
@@ -161,7 +148,17 @@ interface VisitRepository {
     fun corrections(visitId: UUID): List<VisitCorrection>
 
     fun update(visit: Visit)
+
+    /**
+     * Runs [block] in one transaction that holds a lock on the visit's row, so that writes to one visit (and what they
+     * change in the registry) happen one at a time and each sees what the one before it saved. Repository calls made in
+     * [block] join that transaction. @throws DuplicateKeyException if [block] inserted a row whose key already exists.
+     */
+    fun <T> withVisitLocked(visitId: UUID, block: () -> T): T
 }
+
+/** An insert hit a unique key; the transaction was rolled back. */
+class DuplicateKeyException(cause: Throwable) : RuntimeException(cause)
 
 /** Another visit was opened for the installation at the same time. */
 class VisitInProgressException : RuntimeException()

@@ -8,8 +8,9 @@ interface AuthRepository {
     val isSignedIn: StateFlow<Boolean>
 
     /**
-     * The signed-in user as last returned by the server (login, `currentUser`, or a password change), or null
-     * when signed out or not loaded yet in this run of the app.
+     * The signed-in user as last returned by the server (login, `currentUser`, or a password change), kept with the
+     * stored session so it is known after a restart with no connection. Null when signed out, or for a session stored
+     * before the user was kept with it until the server answers.
      */
     val signedInUser: StateFlow<AuthUser?>
 
@@ -22,6 +23,9 @@ interface AuthRepository {
     /** Replaces the signed-in user's password. On success the user no longer has a temporary password. */
     suspend fun changePassword(currentPassword: String, newPassword: String): ChangePasswordResult
 
-    /** Ends the session on the server (best effort) and removes the stored tokens. */
-    suspend fun logout()
+    /**
+     * Ends the session on the server, then removes the stored session from the device. Logout needs a connection: when
+     * the server cannot be reached or refuses, nothing is removed and the user stays signed in.
+     */
+    suspend fun logout(): LogoutResult
 }

@@ -741,6 +741,9 @@
     <string name="visit_error_not_in_progress">Esta manutenção já foi submetida e não pode ser alterada.</string>
     <string name="visit_error_in_progress">Já há uma manutenção em curso nesta instalação.</string>
     <string name="visit_error_number_in_use">Já existe um extintor com este número nesta instalação.</string>
+    <string name="visit_error_serial_in_use">Já existe um extintor com este número de série.</string>
+    <string name="visit_error_other_technician">Esta visita tem alterações de outro técnico por enviar neste dispositivo. Só pode ser alterada depois de esse técnico iniciar sessão e as enviar.</string>
+    <string name="visit_error_user_unknown">Não foi possível confirmar o técnico com sessão iniciada, por isso a alteração não foi guardada. Ligue-se à internet e tente novamente.</string>
     <string name="visit_error_missing_number">Introduza o número do extintor.</string>
     <string name="visit_error_incomplete">Ainda há extintores por verificar.</string>
     <string name="visit_error_missing_signature">Faltam assinaturas obrigatórias.</string>
@@ -842,4 +845,57 @@
     <string name="visit_correct_reason_hint">Ex.: peso trocado com o de outro extintor</string>
     <string name="visit_error_not_submitted">Esta manutenção já foi validada e não pode ser alterada.</string>
     <string name="visit_error_missing_reason">Indique o motivo da correção.</string>
+    <string name="offline_prepare_action">Preparar para sair</string>
+    <string name="offline_prepare_last">Última preparação: %1$s às %2$s · %3$d instalações</string>
+    <string name="offline_prepare_never">Ainda não preparou os dados para trabalhar sem ligação.</string>
+    <string name="offline_prepare_stale">Dados preparados há mais de 7 dias. Prepare de novo antes de sair.</string>
+    <string name="offline_prepare_error_no_connection">Não foi possível preparar os dados. Verifique a ligação.</string>
+    <string name="offline_prepare_error_failed">Não foi possível preparar os dados. Verifique a ligação.</string>
+    <!-- Sincronização (canvas "FireBook — Sincronização") -->
+    <string name="sync_offline_pending">Sem ligação · %1$d alterações guardadas no dispositivo</string>
+    <string name="sync_all_sent">Tudo enviado</string>
+    <string name="sync_pending">Por enviar</string>
+    <string name="sync_send_now">Enviar agora</string>
+    <string name="sync_sending">A enviar %1$d de %2$d…</string>
+    <string name="sync_conflict_message">Esta manutenção foi alterada noutro dispositivo.</string>
+    <string name="sync_keep_mine">Manter a minha versão</string>
+    <string name="sync_use_server">Ver a versão do servidor</string>
+    <string name="sync_failed">Não foi possível enviar. Tente novamente.</string>
+    <string name="sync_retry">Tentar novamente</string>
+    <!-- Sincronização: copy not on the canvas, for the design team to confirm -->
+    <string name="sync_title">Sincronização</string>
+    <string name="sync_change_open">Abertura da visita</string>
+    <string name="sync_change_save_record">Registo de extintor</string>
+    <string name="sync_change_add_extinguisher">Extintor acrescentado</string>
+    <string name="sync_change_submit">Conclusão da visita</string>
+    <string name="sync_discard_message">As %1$d alterações guardadas neste dispositivo para esta visita serão descartadas e substituídas pela versão do servidor.</string>
+    <string name="sync_discard_confirm">Descartar as minhas alterações</string>
+    <string name="sync_discard_local_message">Esta visita já não existe no servidor. Se continuar, as %1$d alterações feitas neste dispositivo serão perdidas.</string>
+    <string name="sync_discard_local_confirm">Descartar a visita</string>
+    <string name="sync_discard_cancel">Cancelar</string>
+    <string name="sync_conflict_not_in_progress">Esta manutenção já foi concluída no servidor e não aceita mais alterações.</string>
+    <string name="sync_conflict_visit_in_progress">Já existe no servidor outra manutenção em curso nesta instalação.</string>
+    <string name="sync_conflict_in_other_installation">Um extintor acrescentado nesta manutenção está registado noutra instalação.</string>
+    <string name="sync_duplicate_number">Já existe um extintor com este número nesta instalação. O extintor acrescentado sem ligação não pode ser enviado.</string>
+    <string name="sync_duplicate_serial">Já existe um extintor com este número de série. O extintor acrescentado sem ligação não pode ser enviado.</string>
+    <string name="sync_remove_added">Remover este extintor</string>
+    <string name="sync_remove_added_message">O extintor acrescentado sem ligação e os registos feitos nele serão removidos deste dispositivo. As restantes alterações da manutenção serão enviadas.</string>
+    <string name="sync_remove_added_replaces_another">Este extintor substitui outro nesta manutenção e não pode ser removido. Peça ao escritório para corrigir o número ou o número de série repetido e depois toque em «Tentar novamente».</string>
+    <string name="sync_held_for_technician">%1$d alterações aguardam o técnico que as registou</string>
+    <!-- Logout refused while changes made offline wait on the device: copy not on the canvas, for the design team to confirm -->
+    <string name="logout_blocked_title">Não é possível terminar sessão</string>
+    <string name="logout_blocked_message">Tem %1$d alterações por enviar. Envie-as antes de terminar sessão.</string>
+    <string name="logout_blocked_offline_message">Tem %1$d alterações por enviar e não há ligação. As alterações têm de ser enviadas antes de terminar sessão.</string>
+    <string name="logout_blocked_sending">A enviar…</string>
+    <string name="logout_blocked_other_technician">Há também alterações de outro técnico por enviar neste dispositivo.</string>
+    <string name="logout_blocked_other_technician_only">Há alterações de outro técnico por enviar neste dispositivo. Não é possível terminar sessão enquanto não forem enviadas.</string>
+    <!-- Logout needs the server: refused with no connection -->
+    <string name="logout_no_connection">É preciso ligação à internet para terminar sessão. Verifique a ligação e tente novamente.</string>
+    <!-- Offline data lost (the database key could not be used): copy not on the canvas, for the design team to confirm -->
+    <string name="offline_reset_title">Dados do dispositivo apagados</string>
+    <string name="offline_reset_message">Não foi possível abrir os dados guardados neste dispositivo, por isso foram apagados. As alterações que ainda não tinham sido enviadas perderam-se. Confirme com o escritório as manutenções feitas sem ligação e prepare de novo os dados antes de sair.</string>
+    <string name="offline_reset_ok">Compreendi</string>
+    <!-- Offline data cannot be opened on this run (kept, not deleted): copy not on the canvas, for the design team to confirm -->
+    <string name="offline_unavailable_chip">Trabalho sem ligação indisponível</string>
+    <string name="offline_unavailable_message">Não foi possível abrir os dados guardados neste dispositivo. Pode continuar a trabalhar com ligação. As alterações já guardadas no dispositivo não foram apagadas e serão enviadas quando os dados voltarem a abrir. Reinicie a aplicação e, se o problema continuar, contacte o escritório.</string>
 </resources>

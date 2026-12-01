@@ -55,6 +55,8 @@ import com.ricardofrango.firebook.presentation.components.LoadErrorState
 import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import com.ricardofrango.firebook.presentation.components.SegmentedControl
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
+import com.ricardofrango.firebook.presentation.offline.OfflinePrepareSlot
+import com.ricardofrango.firebook.presentation.offline.OfflineSyncChipSlot
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_retry
@@ -114,6 +116,7 @@ fun HomeContent(uiState: HomeUiState, account: AuthUser?, actions: HomeActions, 
             Row(modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FireBookLogo(markSize = 32.dp, markCornerRadius = 10.dp, fontSize = 20.sp, lineHeight = 28.sp)
                 Box(modifier = Modifier.weight(1f))
+                OfflineSyncChipSlot()
                 AccountButton(account, actions.onChangePassword, actions.onLogout)
             }
         }
@@ -149,6 +152,7 @@ fun HomeContent(uiState: HomeUiState, account: AuthUser?, actions: HomeActions, 
 @Composable
 private fun ColumnScope.Dashboard(state: HomeUiState.Content, wide: Boolean, actions: HomeActions, onMineChanged: (Boolean) -> Unit) {
     val summary = state.summary
+    if (wide) OfflineSyncChipSlot(Modifier.align(Alignment.End))
     Text(
         stringResource(Res.string.home_greeting, state.user.name.trim().substringBefore(' ')),
         style = if (wide) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
@@ -184,6 +188,7 @@ private fun ColumnScope.Dashboard(state: HomeUiState.Content, wide: Boolean, act
         }
     }
     Alerts(summary, wide, actions)
+    OfflinePrepareSlot()
 }
 
 /** A count with its label; the whole card opens the matching list. */

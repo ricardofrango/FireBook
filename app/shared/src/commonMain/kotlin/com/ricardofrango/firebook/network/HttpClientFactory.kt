@@ -58,6 +58,8 @@ fun createHttpClient(
                 loadTokens { sessionStore.tokens()?.toBearer() }
                 refreshTokens {
                     val refreshToken = oldTokens?.refreshToken ?: return@refreshTokens null
+                    // A refresh that started under an earlier session must not write its tokens or end the current one
+                    val generation = sessionStore.currentGeneration()
                     val response = client.post("auth/refresh") {
                         markAsRefreshTokenRequest()
                         contentType(ContentType.Application.Json)
@@ -67,11 +69,11 @@ fun createHttpClient(
                         HttpStatusCode.OK -> {
                             val body = response.body<AuthResponse>()
                             val tokens = SessionTokens(body.accessToken, body.refreshToken)
-                            sessionStore.save(tokens)
+                            sessionStore.save(tokens, ifGeneration = generation)
                             tokens.toBearer()
                         }
                         HttpStatusCode.Unauthorized -> {
-                            sessionStore.clear()
+                            sessionStore.clear(ifGeneration = generation)
                             null
                         }
                         else -> null

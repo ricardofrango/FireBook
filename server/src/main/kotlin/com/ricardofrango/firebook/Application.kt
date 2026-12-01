@@ -61,6 +61,7 @@ import com.ricardofrango.firebook.visits.data.PostgresVisitRepository
 import com.ricardofrango.firebook.visits.domain.AddExtinguisherToVisitUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
 import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
+import com.ricardofrango.firebook.visits.domain.OfflinePackageUseCase
 import com.ricardofrango.firebook.visits.domain.PrepareVisitUseCase
 import com.ricardofrango.firebook.visits.domain.SaveVisitRecordUseCase
 import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
@@ -208,9 +209,11 @@ fun Application.module() {
         )
         val visits = PostgresVisitRepository(database)
         val getVisit = GetVisitUseCase(visits, getInstallation, extinguishers)
+        val planning = PostgresPlanningRepository(database)
+        val prepareVisit = PrepareVisitUseCase(getInstallation, extinguishers, visits, dueDates, clock)
         visitsRoutes(
             VisitUseCases(
-                prepare = PrepareVisitUseCase(getInstallation, extinguishers, visits, dueDates, clock),
+                prepare = prepareVisit,
                 open = OpenVisitUseCase(getInstallation, extinguishers, visits, clock),
                 get = getVisit,
                 saveRecord = SaveVisitRecordUseCase(visits, changeExtinguisherStatus, clock),
@@ -221,10 +224,10 @@ fun Application.module() {
                 correct = CorrectVisitRecordUseCase(visits, clock),
                 validate = ValidateVisitUseCase(getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock),
                 visits = visits,
+                offlinePackage = OfflinePackageUseCase(planning, schedule, prepareVisit, getVisit, visits, clock),
             ),
             users,
         )
-        val planning = PostgresPlanningRepository(database)
         val dueExtinguishers = ListDueExtinguishersUseCase(planning, extinguishers, dueDates, clock)
         planningRoutes(
             list = ListPlanningUseCase(planning, schedule, clock),
