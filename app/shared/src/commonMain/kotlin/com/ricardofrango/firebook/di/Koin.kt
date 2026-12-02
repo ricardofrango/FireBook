@@ -144,7 +144,7 @@ private val useCaseModule = module {
 
 private val viewModelModule = module {
     viewModel { AppViewModel(get(), get()) }
-    viewModel { LoginViewModel(get()) }
+    viewModel { LoginViewModel(get(), get()) }
     viewModel { HomeViewModel(get(), get()) }
     viewModel { AccountViewModel(get(), get(), get()) }
     viewModel { params -> PlanningViewModel(params.get(), get(), get()) }

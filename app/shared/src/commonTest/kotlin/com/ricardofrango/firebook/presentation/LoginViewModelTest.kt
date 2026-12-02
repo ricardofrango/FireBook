@@ -1,26 +1,33 @@
 package com.ricardofrango.firebook.presentation
 
 import com.ricardofrango.firebook.auth.FakeAuthRepository
+import com.ricardofrango.firebook.auth.testUser
 import com.ricardofrango.firebook.auth.domain.LoginResult
 import com.ricardofrango.firebook.auth.domain.LoginUseCase
+import com.ricardofrango.firebook.credentials.PasswordSaveRequest
+import com.ricardofrango.firebook.credentials.PasswordSaveRequests
 import com.ricardofrango.firebook.presentation.login.LoginError
 import com.ricardofrango.firebook.presentation.login.LoginUiState
 import com.ricardofrango.firebook.presentation.login.LoginViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class LoginViewModelTest : ViewModelTest() {
 
     private val repository = FakeAuthRepository()
+    private val saveRequests = PasswordSaveRequests()
     private lateinit var viewModel: LoginViewModel
 
     @BeforeTest
     fun before() {
         setUp()
-        viewModel = LoginViewModel(LoginUseCase(repository))
+        viewModel = LoginViewModel(LoginUseCase(repository), saveRequests)
     }
 
     @AfterTest
@@ -90,5 +97,31 @@ class LoginViewModelTest : ViewModelTest() {
         viewModel.onInputChanged()
 
         assertEquals(LoginUiState.Idle, viewModel.uiState.value)
+    }
+
+    @Test
+    fun login_success_offersToSaveWithTheServersEmail() = runTest(dispatcher) {
+        viewModel.login("Ana@Example.com", "my-password-123")
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(PasswordSaveRequest(testUser.email, "my-password-123"), saveRequests.requests.first())
+    }
+
+    @Test
+    fun login_failure_offersNothing() = runTest(dispatcher) {
+        repository.loginResult = LoginResult.InvalidCredentials
+        viewModel.login("ana@example.com", "wrong-password")
+        testScheduler.advanceUntilIdle()
+
+        assertNull(withTimeoutOrNull(100) { saveRequests.requests.first() })
+    }
+
+    @Test
+    fun login_withTemporaryPassword_offersNothing() = runTest(dispatcher) {
+        repository.loginResult = LoginResult.Success(testUser.copy(mustChangePassword = true))
+        viewModel.login("ana@example.com", "temporary-password")
+        testScheduler.advanceUntilIdle()
+
+        assertNull(withTimeoutOrNull(100) { saveRequests.requests.first() })
     }
 }
