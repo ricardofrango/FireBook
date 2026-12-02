@@ -70,6 +70,7 @@ import com.ricardofrango.firebook.presentation.app.AppUiState
 import com.ricardofrango.firebook.presentation.app.AppViewModel
 import com.ricardofrango.firebook.presentation.comingsoon.ComingSoonScreen
 import com.ricardofrango.firebook.presentation.home.HomeScreen
+import com.ricardofrango.firebook.credentials.PasswordSaveHost
 import com.ricardofrango.firebook.presentation.login.LoginScreen
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.login_forgot_password
@@ -111,7 +112,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @SerialName("login")
 private data object LoginRoute
 
-// Temporary: both show ComingSoonScreen until FOUND-005 (forgot password) and FOUND-008 (create account)
+// Temporary: shows ComingSoonScreen until FOUND-005 (forgot password)
 @Serializable
 @SerialName("recuperar-palavra-passe")
 private data object ForgotPasswordRoute
@@ -230,6 +231,8 @@ fun App() {
             val environment = koinInject<AppConfig>().environment
             // Once for the whole app, so it is seen whatever screen is showing
             OfflineNoticeSlot()
+            // Saves the password after login or a change, with the platform password manager
+            PasswordSaveHost()
 
             // Screens handle the bottom insets themselves (keyboard, navigation bar)
             Column(
