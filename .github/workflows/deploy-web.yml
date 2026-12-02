@@ -45,7 +45,8 @@ concurrency:
   cancel-in-progress: ${{ (inputs.environment || 'staging') == 'staging' }}
 
 env:
-  FIREBOOK_WEB_ENV: ${{ inputs.environment || 'staging' }}
+  # The app's environment names: stg and prod (Gradle rejects "staging").
+  FIREBOOK_WEB_ENV: ${{ (inputs.environment || 'staging') == 'production' && 'prod' || 'stg' }}
 
 jobs:
   build:
@@ -75,7 +76,7 @@ jobs:
           free -h
       - name: Check the API address for this environment
         run: |
-          if [ "$FIREBOOK_WEB_ENV" = "production" ]; then
+          if [ "$FIREBOOK_WEB_ENV" = "prod" ]; then
             if [ -z "$FIREBOOK_PROD_API_BASE_URL" ]; then echo "::error::FIREBOOK_PROD_API_BASE_URL isn't set"; exit 1; fi
           else
             if [ -z "$FIREBOOK_STG_API_BASE_URL" ]; then echo "::error::FIREBOOK_STG_API_BASE_URL isn't set"; exit 1; fi
