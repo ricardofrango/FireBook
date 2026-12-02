@@ -150,7 +150,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: The rules live in `DueDates` on the server; the apps only show what the server computes.
 
 ### [FOUND-009] Save login in the password manager
-**Status**: Planned
+**Status**: In progress: Android saves after login and after a password change (`feature/save-password`); filling in the login form, iOS and the web are open
 **Depends on**: FOUND-003; the stg and prod web domains (for linking the apps to the website)
 **Scope**: After a successful login, offer to save the email and password in the platform's password manager, and let the login screen fill them in from it, on Android, iOS, and the web (REQUIREMENTS section 23.1). Only after the server accepts the login, never after a failed one; the user can refuse; the app keeps only its tokens, never the password. See TECHNICAL.md, Authentication and sessions, Still open, for the approach per platform.
 **Done when**: On each platform, a successful login offers to save, a saved login can be used to fill in the form, a refused or failed login saves nothing, and the save and fill steps have unit tests where the platform allows.
