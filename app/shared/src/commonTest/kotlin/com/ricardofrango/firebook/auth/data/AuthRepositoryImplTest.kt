@@ -37,7 +37,7 @@ import kotlin.test.assertTrue
 
 class AuthRepositoryImplTest {
 
-    private val storedTestUser = StoredUser(testUser.id, testUser.name, testUser.role.id)
+    private val storedTestUser = StoredUser(testUser.id, testUser.name, testUser.role.id, email = testUser.email)
 
     private val config = AppConfig(Environment.DEV, "http://api.test")
     private val storage = InMemoryTokenStorage()
@@ -73,7 +73,7 @@ class AuthRepositoryImplTest {
         val result = repository.login("ana@example.com", "password")
 
         assertEquals(LoginResult.Success(testUser), result)
-        // The user is stored with the tokens (no email), so a restart with no connection knows who is signed in
+        // The user is stored with the tokens, so a restart with no connection knows who is signed in
         assertEquals(SessionTokens("access-1", "refresh-1", storedTestUser), storage.tokens)
         assertTrue(repository.isSignedIn.value)
         val request = requests.single()
@@ -347,11 +347,11 @@ class AuthRepositoryImplTest {
 
         val repository = repository()
 
-        // Known before (and without) any request: id, name, role; the email waits for the server
-        assertEquals(testUser.copy(email = ""), repository.signedInUser.value)
+        // Known before (and without) any request, from storage: id, name, role and email
+        assertEquals(testUser, repository.signedInUser.value)
         assertTrue(requests.isEmpty())
         assertEquals(CurrentUserResult.NoConnection, repository.currentUser())
-        assertEquals(testUser.copy(email = ""), repository.signedInUser.value)
+        assertEquals(testUser, repository.signedInUser.value)
     }
 
     @Test

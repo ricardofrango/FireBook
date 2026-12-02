@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.auth.data
 
 import com.ricardofrango.firebook.auth.InMemoryTokenStorage
+import com.ricardofrango.firebook.auth.testUser
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -52,23 +53,39 @@ class SessionStoreTest {
     }
 
     @Test
+    fun user_emailIsStored_andRestoredAfterARestart() {
+        val storage = InMemoryTokenStorage()
+        SessionStore(storage).save(SessionTokens("access", "refresh"), testUser)
+
+        assertEquals(testUser.email, storage.tokens?.user?.email)
+        assertEquals(testUser.email, SessionStore(storage).user.value?.email)
+    }
+
+    @Test
+    fun user_storedBeforeEmailWasKept_restoresWithEmptyEmail() {
+        val storage = InMemoryTokenStorage(SessionTokens("access", "refresh", StoredUser("u1", "Ana", "maintenance_technician")))
+
+        assertEquals("", SessionStore(storage).user.value?.email)
+    }
+
+    @Test
     fun user_isStoredWithTheSession_andRestoredOnStart_withNoNetwork() {
         val storage = InMemoryTokenStorage()
         val user = com.ricardofrango.firebook.auth.testUser
         SessionStore(storage).save(SessionTokens("access", "refresh"), user)
-        // Only what the owner check and the screens need: no email
-        assertEquals(StoredUser(user.id, user.name, user.role.id), storage.tokens?.user)
+        // What the owner check, the screens and the password save need
+        assertEquals(StoredUser(user.id, user.name, user.role.id, email = user.email), storage.tokens?.user)
 
         // A restart: the user is known from storage alone
         val restarted = SessionStore(storage)
         assertTrue(restarted.isSignedIn.value)
-        assertEquals(user.copy(email = ""), restarted.user.value)
+        assertEquals(user, restarted.user.value)
 
         // A refresh keeps the user with the new tokens; the server's answer replaces it
         restarted.save(SessionTokens("access-2", "refresh-2"))
-        assertEquals(StoredUser(user.id, user.name, user.role.id), storage.tokens?.user)
+        assertEquals(StoredUser(user.id, user.name, user.role.id, email = user.email), storage.tokens?.user)
         restarted.setUser(user.copy(name = "Ana S.", mustChangePassword = true), restarted.currentGeneration())
-        assertEquals(StoredUser(user.id, "Ana S.", user.role.id, mustChangePassword = true), storage.tokens?.user)
+        assertEquals(StoredUser(user.id, "Ana S.", user.role.id, mustChangePassword = true, email = user.email), storage.tokens?.user)
         assertEquals("access-2", storage.tokens?.accessToken)
 
         restarted.clear()
@@ -92,7 +109,7 @@ class SessionStoreTest {
         store.setUser(first.copy(name = "Ana S."), asked)
 
         assertEquals(second, store.user.value)
-        assertEquals(StoredUser(second.id, second.name, second.role.id), storage.tokens?.user)
+        assertEquals(StoredUser(second.id, second.name, second.role.id, email = second.email), storage.tokens?.user)
     }
 
     @Test

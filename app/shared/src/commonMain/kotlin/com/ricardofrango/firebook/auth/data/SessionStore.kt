@@ -11,7 +11,8 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * Also keeps the signed-in [user], stored with the tokens ([StoredUser]): after a restart it is restored from storage,
  * with no connection needed, and the server's answer replaces it later ([setUser]). Whatever ends the session, logout
- * or a refresh the server rejects, forgets the user too. A restored user has no email (it is not stored).
+ * or a refresh the server rejects, forgets the user too. A session stored before the email was kept restores with an
+ * empty email.
  */
 class SessionStore(private val storage: TokenStorage) {
 
@@ -68,10 +69,10 @@ class SessionStore(private val storage: TokenStorage) {
     }
 }
 
-private fun AuthUser.toStored() = StoredUser(id = id, name = name, role = role.id, mustChangePassword = mustChangePassword)
+private fun AuthUser.toStored() = StoredUser(id = id, name = name, role = role.id, mustChangePassword = mustChangePassword, email = email)
 
 /** Null when the stored role is not one this build knows: the user is then loaded from the server, as before. */
 private fun StoredUser.toAuthUser(): AuthUser? {
     val role = Role.entries.firstOrNull { it.id == role } ?: return null
-    return AuthUser(id = id, email = "", name = name, role = role, mustChangePassword = mustChangePassword)
+    return AuthUser(id = id, email = email, name = name, role = role, mustChangePassword = mustChangePassword)
 }
