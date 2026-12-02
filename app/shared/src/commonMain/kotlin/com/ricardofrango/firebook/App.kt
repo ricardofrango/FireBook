@@ -72,7 +72,6 @@ import com.ricardofrango.firebook.presentation.comingsoon.ComingSoonScreen
 import com.ricardofrango.firebook.presentation.home.HomeScreen
 import com.ricardofrango.firebook.presentation.login.LoginScreen
 import firebook.app.shared.generated.resources.Res
-import firebook.app.shared.generated.resources.login_create_account
 import firebook.app.shared.generated.resources.login_forgot_password
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -116,10 +115,6 @@ private data object LoginRoute
 @Serializable
 @SerialName("recuperar-palavra-passe")
 private data object ForgotPasswordRoute
-
-@Serializable
-@SerialName("criar-conta")
-private data object CreateAccountRoute
 
 @Serializable
 @SerialName("inicio")
@@ -281,14 +276,10 @@ private fun SignedOutNavigation() {
         composable<LoginRoute> {
             LoginScreen(
                 onForgotPassword = { navController.navigate(ForgotPasswordRoute) },
-                onCreateAccount = { navController.navigate(CreateAccountRoute) },
             )
         }
         composable<ForgotPasswordRoute> {
             ComingSoonScreen(stringResource(Res.string.login_forgot_password), onBack = navController::popBackStack)
-        }
-        composable<CreateAccountRoute> {
-            ComingSoonScreen(stringResource(Res.string.login_create_account), onBack = navController::popBackStack)
         }
     }
     BindBrowserNavigation(navController)

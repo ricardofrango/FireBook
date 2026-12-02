@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,7 +40,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -56,7 +54,6 @@ import com.ricardofrango.firebook.presentation.components.FireBookLogo
 import com.ricardofrango.firebook.presentation.components.FireBookTextField
 import com.ricardofrango.firebook.presentation.components.LinkButton
 import com.ricardofrango.firebook.presentation.components.PrimaryButton
-import com.ricardofrango.firebook.presentation.components.SecondaryButton
 import com.ricardofrango.firebook.presentation.components.WideLayoutMinWidth
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import com.ricardofrango.firebook.presentation.theme.FireBookTheme
@@ -65,7 +62,6 @@ import firebook.app.shared.generated.resources.company_name
 import firebook.app.shared.generated.resources.error_no_connection
 import firebook.app.shared.generated.resources.error_unexpected
 import firebook.app.shared.generated.resources.loading
-import firebook.app.shared.generated.resources.login_create_account
 import firebook.app.shared.generated.resources.login_email
 import firebook.app.shared.generated.resources.login_error_invalid_credentials
 import firebook.app.shared.generated.resources.login_error_invalid_email
@@ -74,7 +70,6 @@ import firebook.app.shared.generated.resources.login_error_server_not_configured
 import firebook.app.shared.generated.resources.login_error_too_many_attempts
 import firebook.app.shared.generated.resources.login_forgot_password
 import firebook.app.shared.generated.resources.login_hide_password
-import firebook.app.shared.generated.resources.login_or
 import firebook.app.shared.generated.resources.login_password
 import firebook.app.shared.generated.resources.login_show_password
 import firebook.app.shared.generated.resources.login_submit
@@ -86,7 +81,6 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun LoginScreen(
     onForgotPassword: () -> Unit,
-    onCreateAccount: () -> Unit,
     viewModel: LoginViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -95,7 +89,6 @@ fun LoginScreen(
         onLogin = viewModel::login,
         onInputChanged = viewModel::onInputChanged,
         onForgotPassword = onForgotPassword,
-        onCreateAccount = onCreateAccount,
     )
 }
 
@@ -105,9 +98,8 @@ fun LoginContent(
     onLogin: (email: String, password: String) -> Unit,
     onInputChanged: () -> Unit,
     onForgotPassword: () -> Unit,
-    onCreateAccount: () -> Unit,
 ) {
-    val actions = LoginActions(onLogin, onInputChanged, onForgotPassword, onCreateAccount)
+    val actions = LoginActions(onLogin, onInputChanged, onForgotPassword)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (maxWidth >= WideLayoutMinWidth) {
             // Web and tablets: brand panel on the left, form centered on the right
@@ -230,31 +222,6 @@ private fun LoginForm(
             enabled = !isLoading,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = if (wide) 12.dp else 8.dp),
         )
-        OrDivider(modifier = Modifier.padding(top = 12.dp))
-        SecondaryButton(
-            text = stringResource(Res.string.login_create_account),
-            onClick = actions.onCreateAccount,
-            enabled = !isLoading,
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        )
-    }
-}
-
-/** Line, "ou", line: separates signing in from creating an account. */
-@Composable
-private fun OrDivider(modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-        Text(
-            stringResource(Res.string.login_or),
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -263,7 +230,6 @@ private class LoginActions(
     val onLogin: (email: String, password: String) -> Unit,
     val onInputChanged: () -> Unit,
     val onForgotPassword: () -> Unit,
-    val onCreateAccount: () -> Unit,
 )
 
 /** Errors about a field are shown under the field; the others in the block above the button. */
@@ -283,19 +249,19 @@ private fun LoginError.message(): StringResource = when (this) {
 @Preview
 @Composable
 private fun LoginIdlePreview() {
-    FireBookTheme { LoginContent(LoginUiState.Idle, onLogin = { _, _ -> }, onInputChanged = {}, onForgotPassword = {}, onCreateAccount = {}) }
+    FireBookTheme { LoginContent(LoginUiState.Idle, onLogin = { _, _ -> }, onInputChanged = {}, onForgotPassword = {}) }
 }
 
 @Preview
 @Composable
 private fun LoginLoadingPreview() {
-    FireBookTheme { LoginContent(LoginUiState.Loading, onLogin = { _, _ -> }, onInputChanged = {}, onForgotPassword = {}, onCreateAccount = {}) }
+    FireBookTheme { LoginContent(LoginUiState.Loading, onLogin = { _, _ -> }, onInputChanged = {}, onForgotPassword = {}) }
 }
 
 @Preview
 @Composable
 private fun LoginErrorPreview() {
     FireBookTheme {
-        LoginContent(LoginUiState.Error(LoginError.INVALID_CREDENTIALS), onLogin = { _, _ -> }, onInputChanged = {}, onForgotPassword = {}, onCreateAccount = {})
+        LoginContent(LoginUiState.Error(LoginError.INVALID_CREDENTIALS), onLogin = { _, _ -> }, onInputChanged = {}, onForgotPassword = {})
     }
 }
