@@ -2,6 +2,7 @@ package com.ricardofrango.firebook.di
 
 import com.ricardofrango.firebook.auth.data.AuthRepositoryImpl
 import com.ricardofrango.firebook.auth.data.SessionStore
+import com.ricardofrango.firebook.credentials.PasswordSaveRequests
 import com.ricardofrango.firebook.auth.data.TokenStorage
 import com.ricardofrango.firebook.auth.domain.AuthRepository
 import com.ricardofrango.firebook.auth.domain.ChangePasswordUseCase
@@ -87,6 +88,7 @@ import org.koin.mp.KoinPlatformTools
 
 private val dataModule = module {
     single { SessionStore(get()) }
+    single { PasswordSaveRequests() }
     single { AppSession() }
     single { createHttpClient(get(), get(), get()) }
     single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
