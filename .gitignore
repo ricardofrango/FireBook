@@ -19,3 +19,8 @@ captures
 node_modules/
 # Photos and files uploaded to a local server (see server/build.gradle.kts)
 /local-storage/
+
+# Any service-account key and any upload keystore, whatever their names (the rename had left old names unignored).
+*service-account*.json
+
+/keystore
