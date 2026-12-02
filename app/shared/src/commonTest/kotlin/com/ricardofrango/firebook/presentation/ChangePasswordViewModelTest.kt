@@ -5,14 +5,19 @@ import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.ChangePasswordUseCase
 import com.ricardofrango.firebook.auth.domain.LogoutResult
 import com.ricardofrango.firebook.auth.domain.LogoutUseCase
+import com.ricardofrango.firebook.auth.domain.ObserveSignedInUserUseCase
 import com.ricardofrango.firebook.auth.testUser
 import com.ricardofrango.firebook.offline.FakePendingOfflineChanges
+import com.ricardofrango.firebook.credentials.PasswordSaveRequest
+import com.ricardofrango.firebook.credentials.PasswordSaveRequests
 import com.ricardofrango.firebook.presentation.account.LogoutBlocked
 import com.ricardofrango.firebook.presentation.account.LogoutError
 import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordError
 import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordUiState
 import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -26,7 +31,15 @@ class ChangePasswordViewModelTest : ViewModelTest() {
 
     private val pending = FakePendingOfflineChanges()
 
-    private fun viewModel() = ChangePasswordViewModel(ChangePasswordUseCase(repository), LogoutUseCase(repository), pending)
+    private val saveRequests = PasswordSaveRequests()
+
+    private fun viewModel() = ChangePasswordViewModel(
+        ChangePasswordUseCase(repository),
+        LogoutUseCase(repository),
+        pending,
+        ObserveSignedInUserUseCase(repository),
+        saveRequests,
+    )
 
     @BeforeTest
     fun before() = setUp()
@@ -120,5 +133,38 @@ class ChangePasswordViewModelTest : ViewModelTest() {
         testScheduler.advanceUntilIdle()
         assertNull(viewModel.logoutError.value)
         assertEquals(false, repository.isSignedIn.value)
+    }
+
+    @Test
+    fun change_succeeds_offersToSaveTheNewPassword() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.change("temporary-1", "my-new-password", "my-new-password")
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(PasswordSaveRequest(testUser.email, "my-new-password"), saveRequests.requests.first())
+    }
+
+    @Test
+    fun change_fails_offersNothing() = runTest(dispatcher) {
+        repository.changePasswordResult = ChangePasswordResult.WrongCurrentPassword
+        val viewModel = viewModel()
+
+        viewModel.change("wrong", "my-new-password", "my-new-password")
+        testScheduler.advanceUntilIdle()
+
+        assertNull(withTimeoutOrNull(100) { saveRequests.requests.first() })
+    }
+
+    @Test
+    fun change_withNoKnownEmail_stillSucceeds_andOffersNothing() = runTest(dispatcher) {
+        repository.signIn(testUser.copy(email = "", mustChangePassword = true))
+        val viewModel = viewModel()
+
+        viewModel.change("temporary-1", "my-new-password", "my-new-password")
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(ChangePasswordUiState.Changed, viewModel.uiState.value)
+        assertNull(withTimeoutOrNull(100) { saveRequests.requests.first() })
     }
 }

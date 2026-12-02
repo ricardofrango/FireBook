@@ -152,7 +152,7 @@ private val viewModelModule = module {
     viewModel { params -> DueExtinguishersViewModel(params.getOrNull(), get()) }
     viewModel { UsersViewModel(get(), get()) }
     viewModel { params -> UserFormViewModel(params.getOrNull(), get(), get(), get(), get()) }
-    viewModel { ChangePasswordViewModel(get(), get(), get()) }
+    viewModel { ChangePasswordViewModel(get(), get(), get(), get(), get()) }
     viewModel { CustomersViewModel(get()) }
     viewModel { params -> CustomerDetailsViewModel(params.get(), get()) }
     viewModel { params -> CustomerFormViewModel(params.getOrNull(), get()) }
