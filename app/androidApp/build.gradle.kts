@@ -1,3 +1,4 @@
+import com.google.firebase.appdistribution.gradle.firebaseAppDistribution
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -6,6 +7,24 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeCompiler)
+}
+
+// Firebase App Distribution (the staging testers) needs google-services.json from the Firebase console, with an
+// Android app for each package: .dev, .stg and the prod one. Committed, like the file in Squadify, since it holds no
+// secrets. Until it exists these plugins are not applied, so local builds work without Firebase.
+val firebaseConfigured = file("google-services.json").exists()
+if (firebaseConfigured) {
+    apply(plugin = libs.plugins.googleServices.get().pluginId)
+    apply(plugin = libs.plugins.firebaseAppDistribution.get().pluginId)
+}
+
+// Local-only, gitignored, and written by CI from secrets: keystore/keystore.properties and the .jks it names. Without
+// them the release build is signed with the debug key: installable, but not what a release should ship with.
+val keystorePropertiesFile = rootProject.file("keystore/keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
 }
 
 kotlin {
@@ -61,7 +80,8 @@ android {
         applicationId = "com.ricardofrango.firebook"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
+        // CI passes -PversionCode=<run number>, so every build is newer than the last one distributed.
+        versionCode = providers.gradleProperty("versionCode").map(String::toInt).getOrElse(1)
         versionName = "1.0"
     }
     flavorDimensions += "environment"
@@ -88,13 +108,36 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file("keystore/firebook-keystore.jks")
+                storePassword = keystoreProperties.getProperty("password")
+                keyAlias = keystoreProperties.getProperty("alias")
+                keyPassword = keystoreProperties.getProperty("alias-password")
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (firebaseConfigured) {
+                firebaseAppDistribution {
+                    // Gitignored, written by CI from a secret. Lets appDistributionUploadRelease authenticate without `firebase login`.
+                    serviceCredentialsFile = "$projectDir/firebase-service-account.json"
+                    // The tester group in the Firebase console (App Distribution -> Testers & groups). To confirm.
+                    groups = "firebook-testers"
+                }
+            }
         }
     }
     compileOptions {

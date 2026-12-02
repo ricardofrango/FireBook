@@ -1,0 +1,13 @@
+# Keeps the build context small: Railway and `docker build` upload this context, so local build output,
+# IDE files and local data stay out of it. The Dockerfiles copy only what they need.
+.git
+.gradle
+.idea
+.kotlin
+.superpowers
+.claude
+local-storage
+kotlin-js-store
+licenses
+documentation
+**/build
