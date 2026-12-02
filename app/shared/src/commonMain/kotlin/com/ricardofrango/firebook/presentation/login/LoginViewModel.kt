@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ricardofrango.firebook.auth.domain.LoginResult
 import com.ricardofrango.firebook.auth.domain.LoginUseCase
+import com.ricardofrango.firebook.credentials.PasswordSaveRequests
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,9 +12,13 @@ import kotlinx.coroutines.launch
 
 /**
  * Login screen logic. On success the app leaves this screen because the session starts
- * (see AppViewModel), so the state only goes back to [LoginUiState.Idle].
+ * (see AppViewModel), so the state only goes back to [LoginUiState.Idle]. A successful login with the user's own
+ * password offers it to the password manager; one with a temporary password does not.
  */
-class LoginViewModel(private val loginUseCase: LoginUseCase) : ViewModel() {
+class LoginViewModel(
+    private val loginUseCase: LoginUseCase,
+    private val passwordSaveRequests: PasswordSaveRequests,
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow<LoginUiState>(LoginUiState.Idle)
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
@@ -22,8 +27,11 @@ class LoginViewModel(private val loginUseCase: LoginUseCase) : ViewModel() {
         if (_uiState.value == LoginUiState.Loading) return
         _uiState.value = LoginUiState.Loading
         viewModelScope.launch {
-            _uiState.value = when (loginUseCase(email, password)) {
-                is LoginResult.Success -> LoginUiState.Idle
+            _uiState.value = when (val result = loginUseCase(email, password)) {
+                is LoginResult.Success -> {
+                    if (!result.user.mustChangePassword) passwordSaveRequests.offer(result.user.email, password)
+                    LoginUiState.Idle
+                }
                 LoginResult.MissingFields -> LoginUiState.Error(LoginError.MISSING_FIELDS)
                 LoginResult.InvalidEmail -> LoginUiState.Error(LoginError.INVALID_EMAIL)
                 LoginResult.InvalidCredentials -> LoginUiState.Error(LoginError.INVALID_CREDENTIALS)

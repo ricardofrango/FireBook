@@ -2,6 +2,7 @@ package com.ricardofrango.firebook.di
 
 import com.ricardofrango.firebook.auth.data.AuthRepositoryImpl
 import com.ricardofrango.firebook.auth.data.SessionStore
+import com.ricardofrango.firebook.credentials.PasswordSaveRequests
 import com.ricardofrango.firebook.auth.data.TokenStorage
 import com.ricardofrango.firebook.auth.domain.AuthRepository
 import com.ricardofrango.firebook.auth.domain.ChangePasswordUseCase
@@ -87,6 +88,7 @@ import org.koin.mp.KoinPlatformTools
 
 private val dataModule = module {
     single { SessionStore(get()) }
+    single { PasswordSaveRequests() }
     single { AppSession() }
     single { createHttpClient(get(), get(), get()) }
     single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
@@ -142,7 +144,7 @@ private val useCaseModule = module {
 
 private val viewModelModule = module {
     viewModel { AppViewModel(get(), get()) }
-    viewModel { LoginViewModel(get()) }
+    viewModel { LoginViewModel(get(), get()) }
     viewModel { HomeViewModel(get(), get()) }
     viewModel { AccountViewModel(get(), get(), get()) }
     viewModel { params -> PlanningViewModel(params.get(), get(), get()) }
@@ -150,7 +152,7 @@ private val viewModelModule = module {
     viewModel { params -> DueExtinguishersViewModel(params.getOrNull(), get()) }
     viewModel { UsersViewModel(get(), get()) }
     viewModel { params -> UserFormViewModel(params.getOrNull(), get(), get(), get(), get()) }
-    viewModel { ChangePasswordViewModel(get(), get(), get()) }
+    viewModel { ChangePasswordViewModel(get(), get(), get(), get(), get()) }
     viewModel { CustomersViewModel(get()) }
     viewModel { params -> CustomerDetailsViewModel(params.get(), get()) }
     viewModel { params -> CustomerFormViewModel(params.getOrNull(), get()) }

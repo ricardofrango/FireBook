@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.ChangePasswordUseCase
 import com.ricardofrango.firebook.auth.domain.LogoutUseCase
+import com.ricardofrango.firebook.auth.domain.ObserveSignedInUserUseCase
+import com.ricardofrango.firebook.credentials.PasswordSaveRequests
 import com.ricardofrango.firebook.offline.PendingOfflineChanges
 import com.ricardofrango.firebook.presentation.account.LogoutBlocked
 import com.ricardofrango.firebook.presentation.account.LogoutError
@@ -18,12 +20,15 @@ import kotlinx.coroutines.launch
 /**
  * Replaces the signed-in user's password: forced after logging in with a temporary password, or by choice.
  * After a forced change the app leaves this screen by itself (see AppViewModel). The forced screen's logout is refused
- * while changes made offline wait on the device, as the account menu's is ([LogoutGuard]).
+ * while changes made offline wait on the device, as the account menu's is ([LogoutGuard]). A successful change offers
+ * the new password to the password manager, to update the saved one; the email is the signed-in user's.
  */
 class ChangePasswordViewModel(
     private val changePasswordUseCase: ChangePasswordUseCase,
     logoutUseCase: LogoutUseCase,
     pendingOfflineChanges: PendingOfflineChanges,
+    private val observeSignedInUserUseCase: ObserveSignedInUserUseCase,
+    private val passwordSaveRequests: PasswordSaveRequests,
 ) : ViewModel() {
 
     private val guard = LogoutGuard(pendingOfflineChanges, logoutUseCase, viewModelScope)
@@ -42,7 +47,10 @@ class ChangePasswordViewModel(
         _uiState.value = ChangePasswordUiState.Saving
         viewModelScope.launch {
             _uiState.value = when (changePasswordUseCase(currentPassword, newPassword, confirmation)) {
-                ChangePasswordResult.Changed -> ChangePasswordUiState.Changed
+                ChangePasswordResult.Changed -> {
+                    observeSignedInUserUseCase().value?.email?.let { passwordSaveRequests.offer(it, newPassword) }
+                    ChangePasswordUiState.Changed
+                }
                 ChangePasswordResult.WrongCurrentPassword -> ChangePasswordUiState.Error(ChangePasswordError.WRONG_CURRENT)
                 ChangePasswordResult.TooShort -> ChangePasswordUiState.Error(ChangePasswordError.TOO_SHORT)
                 ChangePasswordResult.Mismatch -> ChangePasswordUiState.Error(ChangePasswordError.MISMATCH)

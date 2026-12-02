@@ -17,8 +17,9 @@ data class SessionTokens(
 
 /**
  * The signed-in user as kept with the session, so a restart with no connection knows who is signed in: the ID (whose
- * offline changes these are), the name and role the screens show and the menus depend on, and whether the password
- * must be changed. Nothing else (no email). [role] is the role's [com.ricardofrango.firebook.auth.Role.id].
+ * offline changes these are), the name and role the screens show and the menus depend on, whether the password must
+ * be changed, and the [email], which the change password screen needs to update the saved password. [role] is the
+ * role's [com.ricardofrango.firebook.auth.Role.id]. Empty for a session stored before the email was kept.
  */
 @Serializable
 data class StoredUser(
@@ -26,6 +27,7 @@ data class StoredUser(
     val name: String,
     val role: String,
     val mustChangePassword: Boolean = false,
+    val email: String = "",
 )
 
 /**
