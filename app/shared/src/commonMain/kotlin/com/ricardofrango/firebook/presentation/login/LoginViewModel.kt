@@ -23,13 +23,23 @@ class LoginViewModel(
     private val _uiState = MutableStateFlow<LoginUiState>(LoginUiState.Idle)
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
 
-    fun login(email: String, password: String) {
+    fun login(email: String, password: String) = submit(email, password, fromPasswordManager = false)
+
+    /**
+     * Signs in with a login the user chose from the password manager. It is already saved there, so the success does
+     * not offer to save it again.
+     */
+    fun loginFromPasswordManager(email: String, password: String) = submit(email, password, fromPasswordManager = true)
+
+    private fun submit(email: String, password: String, fromPasswordManager: Boolean) {
         if (_uiState.value == LoginUiState.Loading) return
         _uiState.value = LoginUiState.Loading
         viewModelScope.launch {
             _uiState.value = when (val result = loginUseCase(email, password)) {
                 is LoginResult.Success -> {
-                    if (!result.user.mustChangePassword) passwordSaveRequests.offer(result.user.email, password)
+                    if (!fromPasswordManager && !result.user.mustChangePassword) {
+                        passwordSaveRequests.offer(result.user.email, password)
+                    }
                     LoginUiState.Idle
                 }
                 LoginResult.MissingFields -> LoginUiState.Error(LoginError.MISSING_FIELDS)

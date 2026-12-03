@@ -29,6 +29,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +50,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ricardofrango.firebook.credentials.rememberPasswordSuggester
 import com.ricardofrango.firebook.presentation.components.BrandPanel
 import com.ricardofrango.firebook.presentation.components.ErrorAlert
 import com.ricardofrango.firebook.presentation.components.FireBookLogo
@@ -84,11 +87,17 @@ fun LoginScreen(
     viewModel: LoginViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Offers the saved logins once the screen opens; a chosen one signs in at once, without the login button
+    val suggester = rememberPasswordSuggester()
+    LaunchedEffect(Unit) {
+        suggester.suggest()?.let { viewModel.loginFromPasswordManager(it.email, it.password) }
+    }
     LoginContent(
         uiState = uiState,
         onLogin = viewModel::login,
         onInputChanged = viewModel::onInputChanged,
         onForgotPassword = onForgotPassword,
+        onSignInFromPasswordManager = viewModel::loginFromPasswordManager,
     )
 }
 
@@ -98,8 +107,9 @@ fun LoginContent(
     onLogin: (email: String, password: String) -> Unit,
     onInputChanged: () -> Unit,
     onForgotPassword: () -> Unit,
+    onSignInFromPasswordManager: (email: String, password: String) -> Unit = { _, _ -> },
 ) {
-    val actions = LoginActions(onLogin, onInputChanged, onForgotPassword)
+    val actions = LoginActions(onLogin, onInputChanged, onForgotPassword, onSignInFromPasswordManager)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (maxWidth >= WideLayoutMinWidth) {
             // Web and tablets: brand panel on the left, form centered on the right
@@ -167,16 +177,30 @@ private fun LoginForm(
         Column(modifier = Modifier.padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             FireBookTextField(
                 value = email,
-                onValueChange = { email = it; actions.onInputChanged() },
+                onValueChange = { new ->
+                    val inserted = new.length - email.length
+                    email = new
+                    actions.onInputChanged()
+                    // A keyboard suggestion inserts a whole saved value at once; typing adds one character at a time
+                    if (inserted > 1 && password.isNotBlank()) actions.onSignInFromPasswordManager(new, password)
+                },
                 label = stringResource(Res.string.login_email),
                 enabled = !isLoading,
                 isError = emailMissing || error == LoginError.INVALID_EMAIL,
                 errorMessage = emailMessage,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                autofill = ContentType.Username,
+                // Filled by the password manager with a password already in the form: sign in at once
+                onAutofilled = { filled -> if (password.isNotBlank()) actions.onSignInFromPasswordManager(filled, password) },
             )
             FireBookTextField(
                 value = password,
-                onValueChange = { password = it; actions.onInputChanged() },
+                onValueChange = { new ->
+                    val inserted = new.length - password.length
+                    password = new
+                    actions.onInputChanged()
+                    if (inserted > 1 && email.isNotBlank()) actions.onSignInFromPasswordManager(email, new)
+                },
                 label = stringResource(Res.string.login_password),
                 enabled = !isLoading,
                 isError = passwordMissing,
@@ -184,6 +208,8 @@ private fun LoginForm(
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
+                autofill = ContentType.Password,
+                onAutofilled = { filled -> if (email.isNotBlank()) actions.onSignInFromPasswordManager(email, filled) },
                 trailing = {
                     TextButton(
                         onClick = { passwordVisible = !passwordVisible },
@@ -230,6 +256,7 @@ private class LoginActions(
     val onLogin: (email: String, password: String) -> Unit,
     val onInputChanged: () -> Unit,
     val onForgotPassword: () -> Unit,
+    val onSignInFromPasswordManager: (email: String, password: String) -> Unit,
 )
 
 /** Errors about a field are shown under the field; the others in the block above the button. */

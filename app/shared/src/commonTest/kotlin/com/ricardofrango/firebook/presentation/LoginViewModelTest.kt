@@ -124,4 +124,25 @@ class LoginViewModelTest : ViewModelTest() {
 
         assertNull(withTimeoutOrNull(100) { saveRequests.requests.first() })
     }
+
+    @Test
+    fun loginFromPasswordManager_signsIn_andOffersNothingToSave() = runTest(dispatcher) {
+        viewModel.loginFromPasswordManager("ana@example.com", "my-password-123")
+        assertEquals(LoginUiState.Loading, viewModel.uiState.value)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(LoginUiState.Idle, viewModel.uiState.value)
+        assertEquals(true, repository.isSignedIn.value)
+        assertNull(withTimeoutOrNull(100) { saveRequests.requests.first() })
+    }
+
+    @Test
+    fun loginFromPasswordManager_failure_showsTheError() = runTest(dispatcher) {
+        repository.loginResult = LoginResult.InvalidCredentials
+        viewModel.loginFromPasswordManager("ana@example.com", "changed-elsewhere")
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(LoginUiState.Error(LoginError.INVALID_CREDENTIALS), viewModel.uiState.value)
+        assertNull(withTimeoutOrNull(100) { saveRequests.requests.first() })
+    }
 }
