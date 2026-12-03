@@ -7,6 +7,8 @@ import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
 import com.ricardofrango.firebook.extinguishers.FakeExtinguishersRepository
+import com.ricardofrango.firebook.photos.ImageCompressor
+import com.ricardofrango.firebook.photos.PhotoCompression
 import com.ricardofrango.firebook.presentation.common.formatDecimal
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -113,5 +115,55 @@ class ExtinguisherUseCasesTest {
 
         assertIs<PhotoChangeResult.Changed>(upload("e1", PhotoKind.LOCATION, testJpeg))
         assertEquals(listOf("upload e1 location ${testJpeg.size}"), repository.photoChanges)
+    }
+
+    @Test
+    fun uploadPhoto_sendsTheCompressedPhoto_whenItIsLargerThanTheTarget() = runTest {
+        val compressor = FakeImageCompressor(result = testJpeg)
+        val upload = UploadPhotoUseCase(repository, compressor)
+        val big = testJpeg + ByteArray(PhotoCompression.TARGET_BYTES)
+
+        assertIs<PhotoChangeResult.Changed>(upload("e1", PhotoKind.EQUIPMENT, big))
+        assertEquals(listOf(big.size to PhotoCompression.TARGET_BYTES), compressor.requests)
+        assertEquals(listOf("upload e1 equipment ${testJpeg.size}"), repository.photoChanges)
+    }
+
+    @Test
+    fun uploadPhoto_keepsThePhoto_whenItCannotBeCompressed_andIsUnderTheServerLimit() = runTest {
+        val upload = UploadPhotoUseCase(repository, FakeImageCompressor(result = null))
+        val big = testJpeg + ByteArray(PhotoCompression.TARGET_BYTES)
+
+        assertIs<PhotoChangeResult.Changed>(upload("e1", PhotoKind.EQUIPMENT, big))
+        assertEquals(listOf("upload e1 equipment ${big.size}"), repository.photoChanges)
+    }
+
+    @Test
+    fun uploadPhoto_refusesIt_whenCompressionStillLeavesItOverTheServerLimit() = runTest {
+        val upload = UploadPhotoUseCase(repository, FakeImageCompressor(result = ByteArray(PhotoRules.MAX_BYTES + 1)))
+
+        assertEquals(
+            PhotoChangeResult.Failed(PhotoError.TOO_LARGE),
+            upload("e1", PhotoKind.EQUIPMENT, testJpeg + ByteArray(PhotoCompression.TARGET_BYTES)),
+        )
+        assertTrue(repository.photoChanges.isEmpty())
+    }
+
+    @Test
+    fun uploadPhoto_doesNotCompressSmallPhotos() = runTest {
+        val compressor = FakeImageCompressor(result = ByteArray(10))
+        val upload = UploadPhotoUseCase(repository, compressor)
+
+        assertIs<PhotoChangeResult.Changed>(upload("e1", PhotoKind.EQUIPMENT, testJpeg))
+        assertTrue(compressor.requests.isEmpty())
+        assertEquals(listOf("upload e1 equipment ${testJpeg.size}"), repository.photoChanges)
+    }
+}
+
+private class FakeImageCompressor(private val result: ByteArray?) : ImageCompressor {
+    val requests = mutableListOf<Pair<Int, Int>>()
+
+    override fun compress(image: ByteArray, maxBytes: Int): ByteArray? {
+        requests += image.size to maxBytes
+        return result
     }
 }

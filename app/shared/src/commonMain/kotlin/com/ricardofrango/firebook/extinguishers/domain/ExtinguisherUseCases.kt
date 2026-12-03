@@ -6,6 +6,9 @@ import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
 import com.ricardofrango.firebook.extinguishers.ImageType
 import com.ricardofrango.firebook.extinguishers.PhotoKind
 import com.ricardofrango.firebook.extinguishers.PhotoRules
+import com.ricardofrango.firebook.photos.ImageCompressor
+import com.ricardofrango.firebook.photos.NoImageCompression
+import com.ricardofrango.firebook.photos.PhotoCompression
 
 /** An installation's extinguishers whose number, serial number, or brand contains [query], with [filter]. */
 class ListExtinguishersUseCase(private val repository: ExtinguishersRepository) {
@@ -113,12 +116,20 @@ class GetPhotoUseCase(private val repository: ExtinguishersRepository) {
     suspend operator fun invoke(extinguisherId: String, kind: PhotoKind): LoadResult<ByteArray> = repository.photo(extinguisherId, kind)
 }
 
-/** Adds or replaces a photo. Checks the type and size like the server, so a wrong file is not sent at all. */
-class UploadPhotoUseCase(private val repository: ExtinguishersRepository) {
+/**
+ * Adds or replaces a photo. Checks the type like the server, so a wrong file is not sent at all. A photo over
+ * [PhotoCompression.TARGET_BYTES] is made smaller first when the platform can, so it uploads on a slow connection;
+ * it is refused only when it is still over the server's [PhotoRules.MAX_BYTES] after that.
+ */
+class UploadPhotoUseCase(
+    private val repository: ExtinguishersRepository,
+    private val compressor: ImageCompressor = NoImageCompression,
+) {
     suspend operator fun invoke(extinguisherId: String, kind: PhotoKind, image: ByteArray, onProgress: (Float) -> Unit = {}): PhotoChangeResult {
-        if (image.size > PhotoRules.MAX_BYTES) return PhotoChangeResult.Failed(PhotoError.TOO_LARGE)
         if (ImageType.of(image) == null) return PhotoChangeResult.Failed(PhotoError.UNSUPPORTED_TYPE)
-        return repository.uploadPhoto(extinguisherId, kind, image, onProgress)
+        val prepared = if (image.size > PhotoCompression.TARGET_BYTES) compressor.compress(image, PhotoCompression.TARGET_BYTES) ?: image else image
+        if (prepared.size > PhotoRules.MAX_BYTES) return PhotoChangeResult.Failed(PhotoError.TOO_LARGE)
+        return repository.uploadPhoto(extinguisherId, kind, prepared, onProgress)
     }
 }
 
