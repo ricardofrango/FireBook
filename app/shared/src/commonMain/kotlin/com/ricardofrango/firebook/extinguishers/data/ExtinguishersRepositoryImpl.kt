@@ -45,6 +45,7 @@ import com.ricardofrango.firebook.network.sendOrNull
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.plugins.onUpload
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -123,6 +124,8 @@ class ExtinguishersRepositoryImpl(private val client: HttpClient) : Extinguisher
     override suspend fun uploadPhoto(extinguisherId: String, kind: PhotoKind, image: ByteArray, onProgress: (Float) -> Unit) = photoChange {
         client.put("extinguishers/$extinguisherId/photos/${kind.id}") {
             contentType(ImageType.of(image)?.let { ContentType.parse(it.contentType) } ?: ContentType.Application.OctetStream)
+            // A photo takes longer than a small request to send on a slow mobile connection; no total time limit
+            timeout { socketTimeoutMillis = PHOTO_UPLOAD_IDLE_TIMEOUT_MS }
             setBody(image)
             onUpload { sent, total -> if (total != null && total > 0) onProgress((sent.toFloat() / total).coerceIn(0f, 1f)) }
         }
@@ -180,6 +183,12 @@ class ExtinguishersRepositoryImpl(private val client: HttpClient) : Extinguisher
         setBody(body)
     }
 }
+
+/**
+ * How long a photo upload may stay idle before it fails. Only idle time counts: a slow upload that keeps sending data
+ * is not cut off, so a 10 MB photo on a slow connection still finishes.
+ */
+private const val PHOTO_UPLOAD_IDLE_TIMEOUT_MS = 120_000L
 
 private fun String.orNull() = trim().takeIf { it.isNotEmpty() }
 

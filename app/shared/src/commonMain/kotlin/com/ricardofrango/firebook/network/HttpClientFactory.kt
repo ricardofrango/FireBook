@@ -13,6 +13,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.auth.Auth
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
@@ -49,6 +50,11 @@ fun createHttpClient(
         // Status codes are mapped to results by the repositories
         expectSuccess = false
         install(ContentNegotiation) { json(ApiJson) }
+        // The default socket timeout is short on mobile networks; requests that need longer set their own (see photo upload)
+        install(HttpTimeout) {
+            connectTimeoutMillis = CONNECT_TIMEOUT_MS
+            socketTimeoutMillis = SOCKET_TIMEOUT_MS
+        }
         defaultRequest {
             url("${config.apiBaseUrl}/")
             header(ApiHeaders.APP_SESSION_ID, appSession.id)
@@ -87,3 +93,6 @@ fun createHttpClient(
 }
 
 private fun SessionTokens.toBearer() = BearerTokens(accessToken, refreshToken)
+
+private const val CONNECT_TIMEOUT_MS = 15_000L
+private const val SOCKET_TIMEOUT_MS = 30_000L

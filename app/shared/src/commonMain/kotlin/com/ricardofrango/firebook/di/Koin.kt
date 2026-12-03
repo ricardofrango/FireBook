@@ -39,6 +39,8 @@ import com.ricardofrango.firebook.presentation.extinguisher.ExtinguisherDetailsV
 import com.ricardofrango.firebook.presentation.extinguisherform.ExtinguisherFormViewModel
 import com.ricardofrango.firebook.presentation.extinguishers.ExtinguishersViewModel
 import com.ricardofrango.firebook.network.AppSession
+import com.ricardofrango.firebook.photos.ImageCompressor
+import com.ricardofrango.firebook.photos.createImageCompressor
 import com.ricardofrango.firebook.planning.data.PlanningRepositoryImpl
 import com.ricardofrango.firebook.planning.domain.GetDueExtinguishersUseCase
 import com.ricardofrango.firebook.planning.domain.GetPlanningSummaryUseCase
@@ -89,6 +91,7 @@ import org.koin.mp.KoinPlatformTools
 private val dataModule = module {
     single { SessionStore(get()) }
     single { PasswordSaveRequests() }
+    single<ImageCompressor> { createImageCompressor() }
     single { AppSession() }
     single { createHttpClient(get(), get(), get()) }
     single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
@@ -123,7 +126,7 @@ private val useCaseModule = module {
     factory { SaveExtinguisherUseCase(get()) }
     factory { ChangeExtinguisherStatusUseCase(get()) }
     factory { GetPhotoUseCase(get()) }
-    factory { UploadPhotoUseCase(get()) }
+    factory { UploadPhotoUseCase(get(), get()) }
     factory { DeletePhotoUseCase(get()) }
     factory { SearchInstallationsUseCase(get()) }
     factory { GetPlanningUseCase(get()) }
