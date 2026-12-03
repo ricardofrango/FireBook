@@ -12,13 +12,18 @@ import kotlinx.coroutines.CancellationException
 actual fun rememberPasswordSaver(): PasswordSaver = remember {
     object : PasswordSaver {
         override suspend fun save(request: PasswordSaveRequest) {
-            if (!isSupported()) return
+            if (!isSupported()) {
+                println("Password manager: saving skipped, this browser has no PasswordCredential")
+                return
+            }
             try {
                 storePassword(request.email, request.password)
+                println("Password manager: save requested")
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
-                // Refused or unavailable: nothing to report to the user
+            } catch (e: Throwable) {
+                // Refused or unavailable: nothing to show the user. Logged for diagnosis, never the login itself.
+                println("Password manager: save failed: ${e.message}")
             }
         }
     }
