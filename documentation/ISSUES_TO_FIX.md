@@ -122,21 +122,21 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: Server: migration V8, `GET /installations/{id}/visit-preparation`, `POST /installations/{id}/visits`, `GET /installations/{id}/visit`, `GET /visits/{id}`, `PUT /visits/{id}/extinguishers/{extinguisherId}`, `POST /visits/{id}/extinguishers` (and `/move`), `POST /visits/{id}/submit`. Defaults to confirm with the client: all 13 verifications for every type, the starting list of rejection reasons, and the coordinator's signature optional on site. Until validation exists, submitting updates the registry. Not yet: photos in conditions and rejections, offline work, validation, and the PDF. Deviation from the design: with no connection the app says the changes are not sent (offline work is later), instead of "Guardado no dispositivo". See TECHNICAL.md, Maintenance visits.
 
 ### [MVP-009] Visit validation
-**Status**: In Review
+**Status**: Completed (2026-11-20, [#21](https://github.com/ricardofrango/FireBook/pull/21))
 **Depends on**: MVP-007
 **Scope**: "Validation" of REQUIREMENTS section 20, Phase 1 (sections 3.2, 5.1, 9, and 13). A Coordinator Technician or an Administrator sees the visits awaiting validation, reviews one (what was recorded, the rejections, the signatures), corrects an extinguisher's record with a mandatory reason, and validates it. The registry follows a visit when it is validated, no longer when it is submitted. Apps: the "Manutenções a aguardar validação" card on the dashboard, "Validação de manutenções", "Validar manutenção", and the correction of an extinguisher, on Android, iOS, and the web.
 **Done when**: A coordinator can correct and validate a submitted visit on all three platforms, the registry follows the validated visit, technicians cannot validate, and use cases, repositories, routes, and ViewModels have tests.
 **Notes**: Decision 27 (REQUIREMENTS section 21): the coordinator corrects the visit themselves; sending it back to the technician may come later. Server: migration V9, `GET /visits?status=submitted`, `PUT /visits/{id}/extinguishers/{extinguisherId}/correction`, `POST /visits/{id}/validate`, and `visitsAwaitingValidation` in `GET /planning/summary`. To confirm with the client: a coordinator may validate their own visit; a validated visit cannot be reopened. Not yet: the planning listing's statuses that depend on visits, the report number and the PDF (decision 5), and the screens in the Claude Design canvas (they reuse the existing components). See TECHNICAL.md, Visit validation.
 
 ### [MVP-010] Extinguisher annual history
-**Status**: In Review
+**Status**: Completed (2026-11-25, [#22](https://github.com/ricardofrango/FireBook/pull/22))
 **Depends on**: MVP-003, MVP-009
 **Scope**: The "Histórico" of an extinguisher's details (REQUIREMENTS section 9, Phase 1 "Checklist and annual history"): the validated maintenance visits it took part in, newest first, with its result or outcome, its measures, the rejection note, and the corrections made. Apps: the "Histórico" section on Android, iOS, and the web, from the Claude Design canvas "Extintores".
 **Done when**: Every profile sees the history of an extinguisher on all three platforms; submitted or open visits do not appear; and the server and apps have tests.
 **Notes**: Server: `GET /extinguishers/{id}/history` (`ExtinguisherHistoryUseCase`). Only validated visits count, so the history changes when a visit is validated. Not yet: the PDF of each visit (with the report item, decision 5) and the changes to the extinguisher's registry (the extinguisher's change history is a separate block, designed on the canvas). See TECHNICAL.md, Extinguisher history.
 
 ### [MVP-011] Offline visits on Android
-**Status**: In Review
+**Status**: Completed (2026-12-01, [#23](https://github.com/ricardofrango/FireBook/pull/23))
 **Depends on**: MVP-007
 **Scope**: Offline work of REQUIREMENTS section 20, Phase 1, for maintenance visits on Android: "Preparar para sair" downloads the technician's installations due this month or overdue; with no connection a visit is opened, recorded and submitted on the device; the changes are sent in order when the connection returns, each applied once on the server; the "Sincronização" screens show what waits, conflicts and failures. iOS and the web stay online.
 **Done when**: A technician carries out and submits a whole visit in airplane mode on Android, and it reaches the server exactly once, with the device's date, when the connection returns, also after the app is closed while sending; the server, the store, the repository, the sync engine and the view models have tests.
@@ -150,7 +150,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: The rules live in `DueDates` on the server; the apps only show what the server computes.
 
 ### [FOUND-009] Save login in the password manager
-**Status**: In progress: Android saves after login and after a password change (`feature/save-password`); filling in the login form, iOS and the web are open
+**Status**: In progress: Android saves after login and after a password change ([#27](https://github.com/ricardofrango/FireBook/pull/27)) and signs in with a saved login ([#28](https://github.com/ricardofrango/FireBook/pull/28)); iOS and the web are open
 **Depends on**: FOUND-003; the stg and prod web domains (for linking the apps to the website)
 **Scope**: After a successful login, offer to save the email and password in the platform's password manager, and let the login screen fill them in from it, on Android, iOS, and the web (REQUIREMENTS section 23.1). Only after the server accepts the login, never after a failed one; the user can refuse; the app keeps only its tokens, never the password. See TECHNICAL.md, Authentication and sessions, Still open, for the approach per platform.
 **Done when**: On each platform, a successful login offers to save, a saved login can be used to fill in the form, a refused or failed login saves nothing, and the save and fill steps have unit tests where the platform allows.
@@ -187,20 +187,28 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ---
 
 ### [CRITICAL-002] Sync Fails When Visit Has Large Photo
-**Status**: Planned
+**Status**: Completed for large photo uploads (2026-12-03, [#29](https://github.com/ricardofrango/FireBook/pull/29)). Not done: the visit-sync parts (see Not covered below)
 **Priority**: 🔴 Critical
 **Description**: When visit contains high-resolution photos (>5MB), sync to backend fails with timeout
 **Impact**: Users cannot submit completed visits with photos, stuck offline
 **Related Components**: PhotoUpload, SyncUseCase, NetworkRepository
 **Acceptance Criteria**:
-- Photos automatically compressed before upload (max 2MB per photo)
-- Sync handles large batches with chunking
-- User receives progress notification
+- Photos automatically compressed before upload (max 2MB per photo): done on Android and iOS; not done on the web
+- Sync handles large batches with chunking: not done
+- User receives progress notification: not done (the extinguisher photo upload already shows progress)
+
+**Done in #29**:
+- `UploadPhotoUseCase` compresses a photo over 2 MB before upload: on Android (decoded already scaled down, made upright from its EXIF rotation, longest side at most 2048 px, JPEG quality 90 to 50 to fit 2 MB) and on iOS (redrawn upright at most 2048 px, same quality steps). A photo still over the server's 10 MB limit is refused.
+- The HTTP client sets a 15 s connect timeout and a 30 s socket timeout. Photo uploads fail only after 120 s without data, with no total time limit.
+
+**Not covered**:
+- The web does not compress: a photo of up to 10 MB is sent as it is.
+- Visits carry no photos: the photos that fail are extinguisher photos, uploaded online only. Chunking, progress, and retries for visit sync have no photo path to apply to yet.
+- The Android and iOS pickers already send phone photos as a JPEG of at most 2048 px at quality 85, so most phone photos are under 2 MB before the compressor sees them.
 
 **Technical Notes**:
-- Implement image compression in PhotoRepository
-- Consider progress callback in SyncUseCase
-- May need retry logic for partial uploads
+- Compression lives in `photos/ImageCompressor` (expect/actual), called by `UploadPhotoUseCase`
+- Retry logic for partial uploads is still open
 
 **Estimated Effort**: Medium
 **Related Issues**: None
@@ -656,14 +664,9 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 
 ## Statistics
 
-- **Total Issues**: 17
-- **Critical**: 2
-- **High**: 3
-- **Medium**: 4
-- **Low**: 3
-- **Tech Debt**: 3
-- **Planned Features**: 3
-- **Completed**: 3
+- **Total Issues**: 45 (not counting the "Completed Features" list)
+- **By status**: Completed 17 (CRITICAL-002 counted for the large-photo part), In Progress 3 (HIGH-002, LOW-001, FOUND-009), On hold 3, Planned 22
+- **By area**: Foundations 10, MVP 10, Features 6, Technical debt 4, Critical 2, High 3, Medium 3, Low 3, Decisions 3, UI 1
 
 ---
 
