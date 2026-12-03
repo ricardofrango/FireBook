@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -176,18 +177,30 @@ private fun LoginForm(
         Column(modifier = Modifier.padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             FireBookTextField(
                 value = email,
-                onValueChange = { email = it; actions.onInputChanged() },
+                onValueChange = { new ->
+                    val inserted = new.length - email.length
+                    email = new
+                    actions.onInputChanged()
+                    // A keyboard suggestion inserts a whole saved value at once; typing adds one character at a time
+                    if (inserted > 1 && password.isNotBlank()) actions.onSignInFromPasswordManager(new, password)
+                },
                 label = stringResource(Res.string.login_email),
                 enabled = !isLoading,
                 isError = emailMissing || error == LoginError.INVALID_EMAIL,
                 errorMessage = emailMessage,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                autofill = ContentType.Username,
                 // Filled by the password manager with a password already in the form: sign in at once
                 onAutofilled = { filled -> if (password.isNotBlank()) actions.onSignInFromPasswordManager(filled, password) },
             )
             FireBookTextField(
                 value = password,
-                onValueChange = { password = it; actions.onInputChanged() },
+                onValueChange = { new ->
+                    val inserted = new.length - password.length
+                    password = new
+                    actions.onInputChanged()
+                    if (inserted > 1 && email.isNotBlank()) actions.onSignInFromPasswordManager(email, new)
+                },
                 label = stringResource(Res.string.login_password),
                 enabled = !isLoading,
                 isError = passwordMissing,
@@ -195,6 +208,7 @@ private fun LoginForm(
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
+                autofill = ContentType.Password,
                 onAutofilled = { filled -> if (email.isNotBlank()) actions.onSignInFromPasswordManager(email, filled) },
                 trailing = {
                     TextButton(

@@ -27,7 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.autofill.ContentDataType
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDataType
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -61,6 +65,8 @@ fun FireBookTextField(
     minLines: Int = 1,
     // Called with the new text when the platform sets the text itself, such as an autofill or password manager choice
     onAutofilled: ((String) -> Unit)? = null,
+    // What the password manager and autofill take this field to hold (for example Username or Password)
+    autofill: ContentType? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
@@ -88,6 +94,10 @@ fun FireBookTextField(
                 .fillMaxWidth()
                 .semantics {
                     if (isError && errorMessage != null) error(errorMessage)
+                    if (autofill != null) {
+                        this.contentType = autofill
+                        this.contentDataType = ContentDataType.Text
+                    }
                     if (onAutofilled != null) {
                         setText { text ->
                             val value = text.toString()
