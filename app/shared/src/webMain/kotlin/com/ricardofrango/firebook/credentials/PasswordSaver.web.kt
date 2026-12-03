@@ -2,14 +2,24 @@ package com.ricardofrango.firebook.credentials
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.CancellationException
 
 /**
- * Not saving on the web yet. The canvas-drawn screens are invisible to the browser's password manager, and saving
- * needs the Credential Management API's PasswordCredential, which only Chromium browsers have (FOUND-009).
+ * Saves through the Credential Management API, in Chromium-based browsers (the browser shows its own "save password?"
+ * prompt). Other browsers, and any refusal or error, save nothing and never block sign-in (FOUND-009).
  */
 @Composable
 actual fun rememberPasswordSaver(): PasswordSaver = remember {
     object : PasswordSaver {
-        override suspend fun save(request: PasswordSaveRequest) = Unit
+        override suspend fun save(request: PasswordSaveRequest) {
+            if (!isSupported()) return
+            try {
+                storePassword(request.email, request.password)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Refused or unavailable: nothing to report to the user
+            }
+        }
     }
 }
