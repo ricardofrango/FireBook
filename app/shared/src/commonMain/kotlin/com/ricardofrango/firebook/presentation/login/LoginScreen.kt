@@ -96,6 +96,7 @@ fun LoginScreen(
         onLogin = viewModel::login,
         onInputChanged = viewModel::onInputChanged,
         onForgotPassword = onForgotPassword,
+        onSignInFromPasswordManager = viewModel::loginFromPasswordManager,
     )
 }
 
@@ -105,8 +106,9 @@ fun LoginContent(
     onLogin: (email: String, password: String) -> Unit,
     onInputChanged: () -> Unit,
     onForgotPassword: () -> Unit,
+    onSignInFromPasswordManager: (email: String, password: String) -> Unit = { _, _ -> },
 ) {
-    val actions = LoginActions(onLogin, onInputChanged, onForgotPassword)
+    val actions = LoginActions(onLogin, onInputChanged, onForgotPassword, onSignInFromPasswordManager)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (maxWidth >= WideLayoutMinWidth) {
             // Web and tablets: brand panel on the left, form centered on the right
@@ -180,6 +182,8 @@ private fun LoginForm(
                 isError = emailMissing || error == LoginError.INVALID_EMAIL,
                 errorMessage = emailMessage,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                // Filled by the password manager with a password already in the form: sign in at once
+                onAutofilled = { filled -> if (password.isNotBlank()) actions.onSignInFromPasswordManager(filled, password) },
             )
             FireBookTextField(
                 value = password,
@@ -191,6 +195,7 @@ private fun LoginForm(
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
+                onAutofilled = { filled -> if (email.isNotBlank()) actions.onSignInFromPasswordManager(email, filled) },
                 trailing = {
                     TextButton(
                         onClick = { passwordVisible = !passwordVisible },
@@ -237,6 +242,7 @@ private class LoginActions(
     val onLogin: (email: String, password: String) -> Unit,
     val onInputChanged: () -> Unit,
     val onForgotPassword: () -> Unit,
+    val onSignInFromPasswordManager: (email: String, password: String) -> Unit,
 )
 
 /** Errors about a field are shown under the field; the others in the block above the button. */
