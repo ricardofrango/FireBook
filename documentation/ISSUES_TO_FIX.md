@@ -18,7 +18,7 @@ This document tracks bugs, improvements, technical debt, and planned features fo
 - **In Review** - PR open, awaiting review
 - **Completed** - Done and merged
 - **On hold** - Not wanted for now, kept in case it is decided later
-- **Closed** - Not done, replaced by another item (named in its status)
+- **Closed** - Not done: replaced by another item, or the code it describes no longer applies (the status says which)
 
 ---
 
@@ -122,21 +122,21 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: Server: migration V8, `GET /installations/{id}/visit-preparation`, `POST /installations/{id}/visits`, `GET /installations/{id}/visit`, `GET /visits/{id}`, `PUT /visits/{id}/extinguishers/{extinguisherId}`, `POST /visits/{id}/extinguishers` (and `/move`), `POST /visits/{id}/submit`. Defaults to confirm with the client: all 13 verifications for every type, the starting list of rejection reasons, and the coordinator's signature optional on site. Until validation exists, submitting updates the registry. Not yet: photos in conditions and rejections, offline work, validation, and the PDF. Deviation from the design: with no connection the app says the changes are not sent (offline work is later), instead of "Guardado no dispositivo". See TECHNICAL.md, Maintenance visits.
 
 ### [MVP-009] Visit validation
-**Status**: In Review
+**Status**: Completed (2026-11-20, [#21](https://github.com/ricardofrango/FireBook/pull/21))
 **Depends on**: MVP-007
 **Scope**: "Validation" of REQUIREMENTS section 20, Phase 1 (sections 3.2, 5.1, 9, and 13). A Coordinator Technician or an Administrator sees the visits awaiting validation, reviews one (what was recorded, the rejections, the signatures), corrects an extinguisher's record with a mandatory reason, and validates it. The registry follows a visit when it is validated, no longer when it is submitted. Apps: the "Manutenções a aguardar validação" card on the dashboard, "Validação de manutenções", "Validar manutenção", and the correction of an extinguisher, on Android, iOS, and the web.
 **Done when**: A coordinator can correct and validate a submitted visit on all three platforms, the registry follows the validated visit, technicians cannot validate, and use cases, repositories, routes, and ViewModels have tests.
 **Notes**: Decision 27 (REQUIREMENTS section 21): the coordinator corrects the visit themselves; sending it back to the technician may come later. Server: migration V9, `GET /visits?status=submitted`, `PUT /visits/{id}/extinguishers/{extinguisherId}/correction`, `POST /visits/{id}/validate`, and `visitsAwaitingValidation` in `GET /planning/summary`. To confirm with the client: a coordinator may validate their own visit; a validated visit cannot be reopened. Not yet: the planning listing's statuses that depend on visits, the report number and the PDF (decision 5), and the screens in the Claude Design canvas (they reuse the existing components). See TECHNICAL.md, Visit validation.
 
 ### [MVP-010] Extinguisher annual history
-**Status**: In Review
+**Status**: Completed (2026-11-25, [#22](https://github.com/ricardofrango/FireBook/pull/22))
 **Depends on**: MVP-003, MVP-009
 **Scope**: The "Histórico" of an extinguisher's details (REQUIREMENTS section 9, Phase 1 "Checklist and annual history"): the validated maintenance visits it took part in, newest first, with its result or outcome, its measures, the rejection note, and the corrections made. Apps: the "Histórico" section on Android, iOS, and the web, from the Claude Design canvas "Extintores".
 **Done when**: Every profile sees the history of an extinguisher on all three platforms; submitted or open visits do not appear; and the server and apps have tests.
 **Notes**: Server: `GET /extinguishers/{id}/history` (`ExtinguisherHistoryUseCase`). Only validated visits count, so the history changes when a visit is validated. Not yet: the PDF of each visit (with the report item, decision 5) and the changes to the extinguisher's registry (the extinguisher's change history is a separate block, designed on the canvas). See TECHNICAL.md, Extinguisher history.
 
 ### [MVP-011] Offline visits on Android
-**Status**: In Review
+**Status**: Completed (2026-12-01, [#23](https://github.com/ricardofrango/FireBook/pull/23))
 **Depends on**: MVP-007
 **Scope**: Offline work of REQUIREMENTS section 20, Phase 1, for maintenance visits on Android: "Preparar para sair" downloads the technician's installations due this month or overdue; with no connection a visit is opened, recorded and submitted on the device; the changes are sent in order when the connection returns, each applied once on the server; the "Sincronização" screens show what waits, conflicts and failures. iOS and the web stay online.
 **Done when**: A technician carries out and submits a whole visit in airplane mode on Android, and it reaches the server exactly once, with the device's date, when the connection returns, also after the app is closed while sending; the server, the store, the repository, the sync engine and the view models have tests.
@@ -150,13 +150,13 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: The rules live in `DueDates` on the server; the apps only show what the server computes.
 
 ### [FOUND-009] Save login in the password manager
-**Status**: In progress: Android saves after login and after a password change (`feature/save-password`); filling in the login form, iOS and the web are open
+**Status**: In progress: Android saves after login and after a password change ([#27](https://github.com/ricardofrango/FireBook/pull/27)) and signs in with a saved login ([#28](https://github.com/ricardofrango/FireBook/pull/28)); iOS and the web are open
 **Depends on**: FOUND-003; the stg and prod web domains (for linking the apps to the website)
 **Scope**: After a successful login, offer to save the email and password in the platform's password manager, and let the login screen fill them in from it, on Android, iOS, and the web (REQUIREMENTS section 23.1). Only after the server accepts the login, never after a failed one; the user can refuse; the app keeps only its tokens, never the password. See TECHNICAL.md, Authentication and sessions, Still open, for the approach per platform.
 **Done when**: On each platform, a successful login offers to save, a saved login can be used to fill in the form, a refused or failed login saves nothing, and the save and fill steps have unit tests where the platform allows.
 
 ### [FOUND-010] Deployment on Railway (stg and prod)
-**Status**: Planned (before the first production release)
+**Status**: In progress: stg is deployed from `develop` (the server and web app on Railway, the Android stg build on Firebase App Distribution, [#24](https://github.com/ricardofrango/FireBook/pull/24), [#25](https://github.com/ricardofrango/FireBook/pull/25)). Production is not set up yet: it needs the production Railway services and a `develop` → `main` release PR
 **Depends on**: FOUND-001, FOUND-002, MVP-005
 **Scope**: Host the stg and prod environments on Railway, each with its own project or environment: the backend service (Ktor), a PostgreSQL database, a bucket for photos and files, and the web app's static files. GitHub Actions pipelines: tests on every pull request; `develop` deploys to stg; `main` deploys to prod after a manual approval. Secrets and settings live in Railway and GitHub, never in the repository.
 **Done when**: A merge to `develop` deploys stg and a merge to `main` deploys prod after approval; each deploy runs the migrations and passes `GET /health`; photos are stored in that environment's bucket; the Android and iOS stg and prod builds and the web app point to their backend.
@@ -187,20 +187,28 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ---
 
 ### [CRITICAL-002] Sync Fails When Visit Has Large Photo
-**Status**: Planned
+**Status**: Completed for large photo uploads (2026-12-03, [#29](https://github.com/ricardofrango/FireBook/pull/29)). Not done: the visit-sync parts (see Not covered below)
 **Priority**: 🔴 Critical
 **Description**: When visit contains high-resolution photos (>5MB), sync to backend fails with timeout
 **Impact**: Users cannot submit completed visits with photos, stuck offline
 **Related Components**: PhotoUpload, SyncUseCase, NetworkRepository
 **Acceptance Criteria**:
-- Photos automatically compressed before upload (max 2MB per photo)
-- Sync handles large batches with chunking
-- User receives progress notification
+- Photos automatically compressed before upload (max 2MB per photo): done on Android and iOS; not done on the web
+- Sync handles large batches with chunking: not done
+- User receives progress notification: not done (the extinguisher photo upload already shows progress)
+
+**Done in #29**:
+- `UploadPhotoUseCase` compresses a photo over 2 MB before upload: on Android (decoded already scaled down, made upright from its EXIF rotation, longest side at most 2048 px, JPEG quality 90 to 50 to fit 2 MB) and on iOS (redrawn upright at most 2048 px, same quality steps). A photo still over the server's 10 MB limit is refused.
+- The HTTP client sets a 15 s connect timeout and a 30 s socket timeout. Photo uploads fail only after 120 s without data, with no total time limit.
+
+**Not covered**:
+- The web does not compress: a photo of up to 10 MB is sent as it is.
+- Visits carry no photos: the photos that fail are extinguisher photos, uploaded online only. Chunking, progress, and retries for visit sync have no photo path to apply to yet.
+- The Android and iOS pickers already send phone photos as a JPEG of at most 2048 px at quality 85, so most phone photos are under 2 MB before the compressor sees them.
 
 **Technical Notes**:
-- Implement image compression in PhotoRepository
-- Consider progress callback in SyncUseCase
-- May need retry logic for partial uploads
+- Compression lives in `photos/ImageCompressor` (expect/actual), called by `UploadPhotoUseCase`
+- Retry logic for partial uploads is still open
 
 **Estimated Effort**: Medium
 **Related Issues**: None
@@ -209,135 +217,84 @@ Build these in order. Each item depends on the ones before it, so do not start a
 
 ## 🟠 High Priority
 
-### [HIGH-001] Equipment Assignment Not Updating on Technician Device
+### [HIGH-001] Office Changes to a Technician's Installations Not Seen Until the Offline Package Is Prepared Again
 **Status**: Planned
 **Priority**: 🟠 High
-**Description**: When admin assigns new equipment to technician, changes don't appear on technician's mobile device until app restart
-**Impact**: Technicians miss newly assigned equipment maintenance
-**Related Components**: EquipmentSyncUseCase, LocalDatabase, SyncService
+**Description**: On Android, the technician's offline package (the installations due this month or overdue, with their extinguishers and last visits) is downloaded when the technician taps "Preparar para sair". If the office changes the installations assigned to the technician later, the device keeps the old list until the technician prepares again. The app does not poll or receive a notification.
+**Impact**: Technicians may miss installations or extinguishers the office assigned to them while they work offline.
+**Related Components**: DownloadOfflinePackageUseCase, PrepareOfflineModule (Android), SyncEngine, SyncScheduler (Android)
 **Acceptance Criteria**:
-- Equipment updates sync within 30 seconds
-- App receives sync notification
-- Equipment list refreshes automatically
+- The device shows the office's changes after a sync when it has a connection, without a new "Preparar para sair" (to decide: is an automatic refresh needed, or is preparing again enough?)
+- A refresh never removes or overwrites changes the technician has not sent yet
 - Offline changes are handled correctly
 
 **Technical Notes**:
-- Check polling interval in SyncService
-- May need push notification trigger from backend
-- Verify local database query after sync
+- Check what the package download fetches and when it runs (`PrepareOfflineModule`, `DownloadOfflinePackageUseCase`)
+- Changes to appear without the technician's action need a server push (FOUND-006) or a periodic refresh
 
-**Estimated Effort**: Small
-**Related Issues**: None
-
+**Estimated Effort**: Medium (depends on the decision above)
+**Related Issues**: MVP-011, FOUND-006
 ---
 
 ### [HIGH-002] Location Change Not Reflected in Validation
-**Status**: In Progress
+**Status**: Closed (2026-12-03): the code this ticket describes does not exist. The app has no location validation: a visit copies the extinguisher's location text (`locationDetail`) and checks nothing against it. Reopen as a new ticket if a similar problem appears in the current app.
 **Priority**: 🟠 High
 **Description**: After technician changes location in app, equipment validation still uses old location. Causes false "not assigned to location" errors
 **Impact**: Technician cannot scan equipment after changing location
-**Related Components**: LocationRepository, EquipmentValidationUseCase, ViewModelState
-**Acceptance Criteria**:
-- Validation uses current location immediately after change
-- Equipment filtered by active location
-- No false validation errors
-- Proper error messages when equipment truly not in location
-
-**Technical Notes**:
-- Review LocationRepository current location getter
-- Check ViewModel state update on location change
-- Verify validation Use Case pulls fresh location
-
-**Estimated Effort**: Small
-**Assigned To**: [Developer Name]
-**Related Issues**: None
-
+**Related Components**: none in the current code
 ---
 
 ### [HIGH-003] Offline Feature Flag Not Working
-**Status**: Planned
+**Status**: Closed (2026-12-03): no offline toggle exists in the app, and the requirements (section 11) ask for none. Offline work is built into Android (MVP-011): visits are recorded and sent when a connection returns. iOS and the web are online only. Reopen if a settings toggle is wanted.
 **Priority**: 🟠 High
 **Description**: Offline mode toggle in settings doesn't properly enable/disable network calls. App attempts network even when offline mode is on
 **Impact**: Cannot properly test offline scenarios, battery drain from unnecessary network attempts
-**Related Components**: OfflineModeRepository, NetworkInterceptor, SettingsUseCase
-**Acceptance Criteria**:
-- Offline mode respected by all network calls
-- Toggle immediately takes effect
-- Settings persisted across app restarts
-- Proper UI indication of offline mode
-
-**Technical Notes**:
-- Check NetworkInterceptor implementation
-- Verify Koin injection of offline flag
-- May need to refresh all ongoing requests
-
-**Estimated Effort**: Medium
-**Related Issues**: None
-
+**Related Components**: none in the current code
 ---
 
 ## 🟡 Medium Priority
 
 ### [MED-001] Improve Error Messages for Network Failures
-**Status**: Planned
+**Status**: Planned (partly done: a lost connection already shows a Portuguese message, `error_no_connection`)
 **Priority**: 🟡 Medium
-**Description**: Network error messages are technical (HTTP 500, socket timeout). Should show user-friendly messages with suggestions
+**Description**: Some failures still reach the user as technical text or as a generic error (for example a server error, a session that expired, or a timeout). Each failure should show a clear Portuguese message with a way to act on it.
 **Impact**: Better user experience, reduced support tickets
-**Related Components**: ErrorHandlingUseCase, ErrorDialog, NetworkExceptions
+**Related Components**: `sendOrNull` and `bodyOrNull` (`network/ApiCalls.kt`), the error mapping in each repository, `composeResources/values/strings.xml`
 **Acceptance Criteria**:
-- Timeout → "Connection lost. Try again later."
-- 401 → "Session expired. Please log in again."
-- 500 → "Server error. Please try again later."
-- No internet → "No internet connection detected."
-- All errors have retry or action buttons
+- Every repository maps no connection, timeout, expired session, and server error to a message in `strings.xml`
+- Every error message offers a retry or another action where one makes sense
+- The wording is agreed with the product owner before it is added
 
 **Technical Notes**:
-- Create ErrorMessageMapper Use Case
-- Implement error translations (currently only English)
-- Add error logging for analytics
+- The app's text is Portuguese only (see LOW-002)
+- Errors are mapped per repository; a shared mapping would need to keep each screen's own actions
 
 **Estimated Effort**: Small
 **Related Issues**: None
-
 ---
 
 ### [MED-002] Add Support for Multiple Photo Formats
-**Status**: Planned
+**Status**: Completed (2026-11-11, [#16](https://github.com/ricardofrango/FireBook/pull/16)): the server accepts JPEG, PNG and WebP, recognised by their content (`ImageType`). Phones send a JPEG, so HEIC photos are converted by the picker. A format choice in settings was not built; the app chooses the format.
 **Priority**: 🟡 Medium
 **Description**: Currently only supports JPEG. Should support PNG, HEIF, and WEBP for better quality/size tradeoffs
 **Impact**: Users can choose best format for their device, reduce storage usage
-**Related Components**: PhotoRepository, ImageCompression, CameraModule
+**Related Components**: `ImageType`, `PhotoPicker`, `ImageCompressor`
 **Acceptance Criteria**:
-- Accept multiple formats on camera capture
-- Auto-convert to consistent format for storage
-- Maintain quality settings per format
-- No performance degradation
-
-**Technical Notes**:
-- Add format selection in camera settings
-- Consider using ImageMagick or similar library
-- Test on various Android/iOS versions
+- Accept multiple formats on camera capture: done for JPEG, PNG, WebP, and HEIC (converted on the phone)
+- Auto-convert to consistent format for storage: done on phones (JPEG, 2048 px, quality 85); the web stores the file as it is
+- Maintain quality settings per format: not needed, since phones send one format
 
 **Estimated Effort**: Medium
-**Related Issues**: None
-
+**Related Issues**: CRITICAL-002
 ---
 
 ### [MED-003] Create Unit Tests for Equipment Validation
-**Status**: Planned
+**Status**: Closed (2026-12-03): `EquipmentValidationUseCase` does not exist. The extinguisher form's rules are tested in `ExtinguisherUseCasesTest` (`SaveExtinguisherUseCase`: required fields, numbers, dates, dates before manufacture). Reopen as a new ticket for the rules that still have no test.
 **Priority**: 🟡 Medium
 **Description**: EquipmentValidationUseCase has no unit tests. Need comprehensive test coverage for edge cases
 **Impact**: Catch regression bugs, ensure reliability of validation logic
-**Related Components**: EquipmentValidationUseCase, ValidationRepository
-**Acceptance Criteria**:
-- Test coverage >90%
-- Cover: valid equipment, invalid codes, wrong location, already visited today
-- All tests green
-- Integration tests with mock repository
-
-**Estimated Effort**: Small
-**Related Issues**: HIGH-002 (related)
-
+**Related Components**: none in the current code
+**Related Issues**: HIGH-002 (closed)
 ---
 
 ## 🟢 Low Priority / Polish
@@ -365,19 +322,11 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ---
 
 ### [LOW-002] Localization: Add Portuguese (PT-PT) Support
-**Status**: Planned
+**Status**: Closed (2026-12-03): the app already shows Portuguese (Portugal) text, from a single file (`composeResources/values/strings.xml`). It has no English or Brazilian Portuguese text and no language setting. Reopen if a second language is asked for.
 **Priority**: 🟢 Low
 **Description**: App is in English and Portuguese (Brazil). Should add Portuguese (Portugal) variant
 **Impact**: Better experience for European users
-**Related Components**: Localization, Strings resources
-**Acceptance Criteria**:
-- All strings translated to PT-PT
-- Settings show both PT-BR and PT-PT options
-- No hardcoded strings remain
-
-**Estimated Effort**: Small
-**Related Issues**: None
-
+**Related Components**: `composeResources/values/strings.xml`
 ---
 
 ### [LOW-003] Add Loading Skeletons to Report Screens
@@ -408,50 +357,31 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Description**: The web app keeps its tokens in browser session storage, which a script injected into the page could read. The server should set the refresh token as an `HttpOnly`, `Secure`, `SameSite=Strict` cookie for web clients and read it on `POST /auth/refresh`, so page scripts never see it. Needs CORS with credentials for the web origin. See TECHNICAL.md, Authentication and sessions.
 
 ### [TECH-001] Refactor MaintenanceViewModel Into Smaller Components
-**Status**: Planned
+**Status**: Closed (2026-12-03): `MaintenanceViewModel` does not exist. The visit flow already has one ViewModel per step (`presentation/visit`: start, record, review, validation, conclude, and the visit itself). Reopen as a new ticket if one of them grows too large.
 **Priority**: 🟡 Medium
-**Description**: MaintenanceViewModel is too large (~500 lines). Should split into:
-- MaintenanceListViewModel
-- MaintenanceDetailViewModel
-- MaintenanceCreateViewModel
+**Description**: MaintenanceViewModel is too large (~500 lines). Should split into a list, a detail, and a create ViewModel
 **Impact**: Better maintainability, easier testing, clearer separation of concerns
-**Related Components**: MaintenanceViewModel, Compose Views
-**Acceptance Criteria**:
-- Each ViewModel <200 lines
-- All existing functionality preserved
-- Tests still passing
-- No performance degradation
-
-**Technical Notes**:
-- Keep shared state in parent ViewModel if needed
-- Use composition over inheritance
-- May reveal missing Use Cases
-
-**Estimated Effort**: Medium
-**Related Issues**: None
-
+**Related Components**: none in the current code
 ---
 
 ### [TECH-002] Add Request Logging for Debugging
-**Status**: Planned
+**Status**: Planned (the server already logs each request, FOUND-004; the app does not log its requests)
 **Priority**: 🟢 Low
-**Description**: Add optional request/response logging for easier debugging (currently hard to trace network issues)
+**Description**: Add optional request/response logging in the app for easier debugging (currently hard to trace network issues on the device)
 **Impact**: Faster debugging of API issues
-**Related Components**: NetworkInterceptor, LoggingRepository
+**Related Components**: `network/HttpClientFactory.kt`, `network/ApiCalls.kt`
 **Acceptance Criteria**:
-- Can enable/disable in settings
+- Can enable/disable in settings (to decide: a build-only switch may be enough)
 - Logs request/response body (masked sensitive data)
 - Configurable log level
 - Performance overhead minimal
 
 **Technical Notes**:
-- Use OkHttp logging interceptor
-- Add Timber integration
-- Exclude tokens from logs for security
+- Use Ktor's Logging plugin on the shared client
+- Exclude tokens and passwords from logs for security
 
 **Estimated Effort**: Small
-**Related Issues**: None
-
+**Related Issues**: FOUND-004
 ---
 
 ### [TECH-003] Update Dependencies (Compose to Latest)
@@ -656,14 +586,9 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 
 ## Statistics
 
-- **Total Issues**: 17
-- **Critical**: 2
-- **High**: 3
-- **Medium**: 4
-- **Low**: 3
-- **Tech Debt**: 3
-- **Planned Features**: 3
-- **Completed**: 3
+- **Total Issues**: 45 (not counting the "Completed Features" list)
+- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 16, Closed 5 (HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002)
+- **By area**: Foundations 10, MVP 10, Features 6, Technical debt 4, Critical 2, High 3, Medium 3, Low 3, Decisions 3, UI 1
 
 ---
 

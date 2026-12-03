@@ -4,8 +4,8 @@ name: Deploy staging
 # - The staging server deploys on its own: its Railway service is connected to this repo and branch in the
 #   Railway dashboard (Settings -> Source, Dockerfile path server/Dockerfile), with auto-deploy on. Simpler and
 #   more reliable than redeploying it from here. This workflow runs the server tests alongside.
-# - The Android app's stg flavor is built and sent to the Firebase App Distribution testers (below).
-#   The web app is in deploy-web.yml.
+# - The Android app's stg flavor is built and sent to the Firebase App Distribution testers (below), only when
+#   the push changes the app's inputs (the `changes` job). The web app is in deploy-web.yml.
 #
 # Secrets: FIREBASE_SERVICE_ACCOUNT_JSON (a service account with the Firebase App Distribution Admin role on the
 # FireBook Firebase project), ANDROID_KEYSTORE_PROPERTIES and ANDROID_KEYSTORE_BASE64 (the release keystore).
@@ -14,21 +14,37 @@ name: Deploy staging
 on:
   push:
     branches: [develop]
-    # Only what the Android app's build depends on. Without this, a server-only or web-only push would rebuild and
-    # redistribute an unchanged APK to every tester. Keep in sync with app/androidApp's dependencies.
-    paths:
-      - "app/androidApp/**"
-      - "app/shared/**"
-      - "core/**"
-      - "server/**"
-      - "gradle/libs.versions.toml"
-      - "gradle/wrapper/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/deploy-staging.yml"
 
 jobs:
+  # Decides whether the Android app's build inputs changed in this push. Docs, server-only, and web-only pushes
+  # must not rebuild and redistribute an unchanged APK to every tester. Keep the list in sync with the Android
+  # app's dependencies (app/androidApp, app/shared, core, the gradle files).
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.check.outputs.android }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The diff needs the commits before this push, not only the latest one
+          fetch-depth: 0
+      - id: check
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          paths=(app/androidApp app/shared core gradle build.gradle.kts settings.gradle.kts gradle.properties .github/workflows/deploy-staging.yml)
+          changed=false
+          if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            # No earlier commit to compare with (a new branch): build, to be safe
+            changed=true
+          elif [ -n "$(git diff --name-only "$BEFORE" "$AFTER" -- "${paths[@]}")" ]; then
+            changed=true
+          fi
+          echo "android=$changed" >> "$GITHUB_OUTPUT"
+          echo "Android app inputs changed: $changed"
+          git diff --name-only "$BEFORE" "$AFTER" -- "${paths[@]}" 2>/dev/null | head -50
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -41,7 +57,9 @@ jobs:
       - run: ./gradlew :server:test --no-daemon
 
   firebase-distribute-android-staging:
-    needs: test
+    needs: [changes, test]
+    # Skipped (not failed) when the push leaves the Android app's inputs unchanged
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     env:
       FIREBOOK_STG_API_BASE_URL: ${{ vars.FIREBOOK_STG_API_BASE_URL }}

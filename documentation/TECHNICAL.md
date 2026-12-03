@@ -738,10 +738,12 @@ Example: 07/10/2026
 Use semantic versioning: `MAJOR.MINOR.PATCH`
 
 ### CI/CD Pipeline
-1. Run tests on every commit
-2. Build for Android, iOS, Desktop
-3. Deploy to staging
-4. Manual approval for production
+Workflows in `.github/workflows/`:
+- `deploy-staging.yml` (push to `develop`): runs the server tests. The Android stg build is sent to the Firebase App Distribution testers only when the push changes the Android app's inputs: `app/androidApp`, `app/shared`, `core`, the gradle files, or the workflow itself. The `changes` job checks this with `git diff` between the commits of the push, so docs-only, server-only, and web-only pushes do not rebuild or redistribute the APK. The staging server deploys on its own (Railway auto-deploy from `develop`).
+- `deploy-web.yml` (push to `develop` when the web app's inputs change; production runs from `deploy-production.yml` or by hand).
+- `deploy-production.yml` (push to `main`): runs the tests, then deploys the production backend and web app.
+
+iOS and desktop builds are not in the pipeline.
 
 ### Hosting (planned, FOUND-010)
 The stg and prod environments run on Railway: the backend service, a PostgreSQL database, a bucket for photos and files (S3-compatible, see File storage and photos), and the web app's static files. GitHub Actions deploys `develop` to stg and `main` to prod after a manual approval. Settings and secrets are Railway variables (see Environments for the list), never committed.
@@ -863,7 +865,7 @@ Errors always use the JSON body `{"code": ..., "message": ...}`. Malformed bodie
 | iOS | `KeychainTokenStorage`: Keychain item, readable only on this device after first unlock |
 | Web | `BrowserTokenStorage`: browser session storage. Survives a reload, removed when the tab closes |
 
-- The HTTP client (`network/HttpClientFactory.kt`, Ktor) sends the access token on every request. On a `401` it refreshes once and retries. If the server rejects the refresh token, the session is cleared and the app returns to login. A network failure during a refresh keeps the session, so being offline does not sign the user out;
+- The HTTP client (`network/HttpClientFactory.kt`, Ktor) sends the access token on every request. On a `401` it refreshes once and retries. If the server rejects the refresh token, the session is cleared and the app returns to login. A network failure during a refresh keeps the session, so being offline does not sign the user out. Timeouts: 15 s to connect and 30 s without data (`HttpTimeout`); a photo upload sets its own 120 s idle timeout;
 - `App()` shows login when there is no session and the home screen otherwise. When the session ends, the screen history is cleared so no data of the old session remains;
 - Logout needs a connection: it calls `POST /auth/logout` and removes the stored session from the device only once the server has ended it (`204`, or a `401` after the server already rejected the refresh). With no connection, or when the server fails, the session stays and the app says that a connection is needed to sign out (`LogoutResult`, `LogoutGuard.error`, `LogoutErrorDialog`). Android also refuses logout while offline changes wait on the device (see Offline visits, Logout and user switch). A later server step will clear the device's own data at logout (push tokens);
 - The signed-in user is stored with the tokens (`SessionTokens.user`, a `StoredUser`: ID, name, role, whether the password must be changed, and the email, which the change password screen needs to update the saved password) and restored when the app starts, so after a restart with no connection the app knows who is signed in (menus, "Iniciar manutenção", the offline owner check). The server's answer (`GET /auth/me`, login, a password change) replaces it; a refresh keeps it with the new tokens; a role this build does not know is not restored;
@@ -1043,6 +1045,7 @@ The bucket stays private: images go through the server, to signed-in users only.
 - The viewer: full screen on phones, a large dialog on wide screens, always dark, with "Substituir" and "Eliminar" (which asks first: "Fica guardada no histórico.");
 - `ExtinguisherDetailsViewModel` keeps a `PhotoSlot` per kind and the open `PhotoViewer`. Images are downloaded with the signed-in client (`GetPhotoUseCase`) and decoded with Compose's `decodeToImageBitmap`, without an image library; an upload shows the bytes it sent instead of downloading them again;
 - `rememberPhotoPicker` (expect/actual): Android uses the system photo picker and the camera app (a FileProvider, `<applicationId>.photos`, in the Android app's manifest); iOS uses `UIImagePickerController` (`NSCameraUsageDescription` in `Info.plist`); the web uses a file input. Android and iOS send a JPEG (quality 85) of at most 2048 pixels with the rotation applied, which also converts HEIC; the web sends the file as it is.
+- `UploadPhotoUseCase` checks the type (`ImageType`) and sends a photo over 2 MB (`PhotoCompression.TARGET_BYTES`) through `ImageCompressor` (expect/actual in `photos/`) first. Android decodes the photo already scaled down (`inSampleSize`), applies its EXIF orientation, and re-encodes it as JPEG at the highest quality from 90 to 50 that fits 2 MB, with the longer side at most 2048 px. iOS redraws it upright at most 2048 px, with the same quality steps. The web does not compress (`NoImageCompression`). A photo still over the server's 10 MB limit (`PhotoRules.MAX_BYTES`) is refused before sending. The upload has an idle timeout of 120 s and no total time limit (`ExtinguishersRepositoryImpl.uploadPhoto`).
 
 **CORS** allows `GET`, `POST`, `PUT`, and `DELETE`. On the web Ktor reports a failed fetch as a `kotlin.Error`, so `sendOrNull` and `bodyOrNull` catch every `Throwable` (except cancellation) and report it as no connection.
 
