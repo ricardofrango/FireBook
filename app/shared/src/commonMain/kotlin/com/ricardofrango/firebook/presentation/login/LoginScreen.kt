@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ricardofrango.firebook.credentials.rememberPasswordSuggester
 import com.ricardofrango.firebook.presentation.components.BrandPanel
 import com.ricardofrango.firebook.presentation.components.ErrorAlert
 import com.ricardofrango.firebook.presentation.components.FireBookLogo
@@ -84,6 +86,11 @@ fun LoginScreen(
     viewModel: LoginViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Offers the saved logins once the screen opens; a chosen one signs in at once, without the login button
+    val suggester = rememberPasswordSuggester()
+    LaunchedEffect(Unit) {
+        suggester.suggest()?.let { viewModel.loginFromPasswordManager(it.email, it.password) }
+    }
     LoginContent(
         uiState = uiState,
         onLogin = viewModel::login,
