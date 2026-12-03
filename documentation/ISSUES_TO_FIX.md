@@ -156,7 +156,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Done when**: On each platform, a successful login offers to save, a saved login can be used to fill in the form, a refused or failed login saves nothing, and the save and fill steps have unit tests where the platform allows.
 
 ### [FOUND-010] Deployment on Railway (stg and prod)
-**Status**: Planned (before the first production release)
+**Status**: In progress: stg is deployed from `develop` (the server and web app on Railway, the Android stg build on Firebase App Distribution, [#24](https://github.com/ricardofrango/FireBook/pull/24), [#25](https://github.com/ricardofrango/FireBook/pull/25)). Production is not set up yet: it needs the production Railway services and a `develop` → `main` release PR
 **Depends on**: FOUND-001, FOUND-002, MVP-005
 **Scope**: Host the stg and prod environments on Railway, each with its own project or environment: the backend service (Ktor), a PostgreSQL database, a bucket for photos and files, and the web app's static files. GitHub Actions pipelines: tests on every pull request; `develop` deploys to stg; `main` deploys to prod after a manual approval. Secrets and settings live in Railway and GitHub, never in the repository.
 **Done when**: A merge to `develop` deploys stg and a merge to `main` deploys prod after approval; each deploy runs the migrations and passes `GET /health`; photos are stored in that environment's bucket; the Android and iOS stg and prod builds and the web app point to their backend.
@@ -587,7 +587,7 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 ## Statistics
 
 - **Total Issues**: 45 (not counting the "Completed Features" list)
-- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 2 (LOW-001, FOUND-009), On hold 3, Planned 17, Closed 5 (HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002)
+- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 16, Closed 5 (HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002)
 - **By area**: Foundations 10, MVP 10, Features 6, Technical debt 4, Critical 2, High 3, Medium 3, Low 3, Decisions 3, UI 1
 
 ---

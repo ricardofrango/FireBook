@@ -738,10 +738,12 @@ Example: 07/10/2026
 Use semantic versioning: `MAJOR.MINOR.PATCH`
 
 ### CI/CD Pipeline
-1. Run tests on every commit
-2. Build for Android, iOS, Desktop
-3. Deploy to staging
-4. Manual approval for production
+Workflows in `.github/workflows/`:
+- `deploy-staging.yml` (push to `develop`): runs the server tests. The Android stg build is sent to the Firebase App Distribution testers only when the push changes the Android app's inputs: `app/androidApp`, `app/shared`, `core`, the gradle files, or the workflow itself. The `changes` job checks this with `git diff` between the commits of the push, so docs-only, server-only, and web-only pushes do not rebuild or redistribute the APK. The staging server deploys on its own (Railway auto-deploy from `develop`).
+- `deploy-web.yml` (push to `develop` when the web app's inputs change; production runs from `deploy-production.yml` or by hand).
+- `deploy-production.yml` (push to `main`): runs the tests, then deploys the production backend and web app.
+
+iOS and desktop builds are not in the pipeline.
 
 ### Hosting (planned, FOUND-010)
 The stg and prod environments run on Railway: the backend service, a PostgreSQL database, a bucket for photos and files (S3-compatible, see File storage and photos), and the web app's static files. GitHub Actions deploys `develop` to stg and `main` to prod after a manual approval. Settings and secrets are Railway variables (see Environments for the list), never committed.
