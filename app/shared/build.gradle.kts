@@ -72,6 +72,8 @@ kotlin {
             // Saving the login in the password manager (credentials/PasswordSaver.android.kt)
             implementation(libs.androidx.credentials)
             implementation(libs.androidx.credentials.playServicesAuth)
+            // Reads the camera's orientation so compressed photos are upright (photos/ImageCompressor.android.kt)
+            implementation(libs.androidx.exifinterface)
             implementation(libs.androidx.core.ktx)
             // The encrypted offline database (offline/EncryptedDatabase.android.kt)
             implementation(libs.sqldelight.androidDriver)

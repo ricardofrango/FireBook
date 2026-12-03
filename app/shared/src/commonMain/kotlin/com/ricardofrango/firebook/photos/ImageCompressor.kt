@@ -24,12 +24,12 @@ object PhotoCompression {
 }
 
 /**
- * The first encoding, tried from the highest quality down, that fits [maxBytes]; null when none does. Kept apart from the
- * platform code so the choice can be tested.
+ * The first encoding, tried from the highest quality down, that fits [maxBytes]; null when none does, or when the
+ * platform cannot encode at some quality. Kept apart from the platform code so the choice can be tested.
  */
-fun fitQuality(maxBytes: Int, qualities: List<Int>, encode: (quality: Int) -> ByteArray): ByteArray? {
+fun fitQuality(maxBytes: Int, qualities: List<Int>, encode: (quality: Int) -> ByteArray?): ByteArray? {
     for (quality in qualities) {
-        val encoded = encode(quality)
+        val encoded = encode(quality) ?: return null
         if (encoded.size <= maxBytes) return encoded
     }
     return null
