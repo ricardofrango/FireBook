@@ -806,7 +806,7 @@ O MVP será aceite quando for possível:
 15. Eventos que geram notificações push;
 16. Canal de recuperação da palavra-passe (email ou SMS), dependendo do ponto 9;
 17. Eventos e indicadores de analytics a medir na aplicação (Firebase Analytics);
-18. Se os utilizadores podem criar a sua própria conta no ecrã de início de sessão (o design mostra um botão "Criar conta") e, nesse caso, se um administrador tem de a aprovar e que perfil recebe; ou se apenas os administradores criam contas (secção 3.1);
+18. Se os utilizadores podem criar a sua própria conta no ecrã de início de sessão (o design mostra um botão "Criar conta"). Decidido: apenas os administradores criam contas (secção 3.1); o ecrã de início de sessão não tem o botão "Criar conta";
 19. Número de cliente. Decidido: é gerado pelo ERP da empresa e introduzido manualmente na aplicação;
 20. O que significa um cliente "bloqueado". Decidido: por exemplo, uma fatura por pagar; a manutenção mantém-se agendada e visível, a aplicação assinala o cliente, e a manutenção não é feita até a fatura ser paga;
 21. Consentimentos e preferências de envio. Decidido: consentimento para utilizar os dados pessoais apenas na aplicação e para receber relatórios por email, assinado pelo cliente no local, separadamente do relatório; e um email de lembrete um mês antes da manutenção agendada;
