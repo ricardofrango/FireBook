@@ -748,6 +748,8 @@ iOS and desktop builds are not in the pipeline.
 ### Hosting (planned, FOUND-010)
 The stg and prod environments run on Railway: the backend service, a PostgreSQL database, a bucket for photos and files (S3-compatible, see File storage and photos), and the web app's static files. GitHub Actions deploys `develop` to stg and `main` to prod after a manual approval. Settings and secrets are Railway variables (see Environments for the list), never committed.
 
+The web app's files are served by nginx (`app/webApp/nginx.conf`). Most keep the same name in every release (`index.html`, `webApp.js`, `originWasmWebApp.js`, `composeResources/...`), so they are sent with `Cache-Control: no-cache`: the browser asks on every load and reuses its copy only when the ETag is unchanged (a 304). Without that header a browser guesses a freshness time from `Last-Modified` and may keep running the previous release for hours. The `.wasm` files are named after their content (a 20-character hash), so they are sent with `public, max-age=31536000, immutable`. After a deploy, a browser that already has the app picks up the new version on its next load.
+
 ## Platform Foundations
 
 Requirements for these items are in REQUIREMENTS_EN.md section 23. The build order is in ISSUES_TO_FIX.md ("Development Order"). Items marked "(proposal)" are technical choices not yet confirmed.
