@@ -50,6 +50,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ricardofrango.firebook.credentials.isSavedLoginInsertion
 import com.ricardofrango.firebook.credentials.rememberPasswordSuggester
 import com.ricardofrango.firebook.presentation.components.BrandPanel
 import com.ricardofrango.firebook.presentation.components.ErrorAlert
@@ -182,7 +183,7 @@ private fun LoginForm(
                     email = new
                     actions.onInputChanged()
                     // A keyboard suggestion inserts a whole saved value at once; typing adds one character at a time
-                    if (inserted > 1 && password.isNotBlank()) actions.onSignInFromPasswordManager(new, password)
+                    if (isSavedLoginInsertion(inserted, otherFieldFilled = password.isNotBlank())) actions.onSignInFromPasswordManager(new, password)
                 },
                 label = stringResource(Res.string.login_email),
                 enabled = !isLoading,
@@ -199,7 +200,7 @@ private fun LoginForm(
                     val inserted = new.length - password.length
                     password = new
                     actions.onInputChanged()
-                    if (inserted > 1 && email.isNotBlank()) actions.onSignInFromPasswordManager(email, new)
+                    if (isSavedLoginInsertion(inserted, otherFieldFilled = email.isNotBlank())) actions.onSignInFromPasswordManager(email, new)
                 },
                 label = stringResource(Res.string.login_password),
                 enabled = !isLoading,
