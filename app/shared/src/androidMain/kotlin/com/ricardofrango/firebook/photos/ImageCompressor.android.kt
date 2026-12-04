@@ -15,7 +15,7 @@ actual fun createImageCompressor(): ImageCompressor = AndroidImageCompressor
  * exists at full size in memory. Nothing is written to storage.
  */
 private object AndroidImageCompressor : ImageCompressor {
-    override fun compress(image: ByteArray, maxBytes: Int): ByteArray? {
+    override suspend fun compress(image: ByteArray, maxBytes: Int): ByteArray? {
         val decoded = decodeScaledDown(image) ?: return null
         val oriented = decoded.withExifOrientation(image)
         val scaled = oriented.scaledToLongEdge(PhotoCompression.MAX_EDGE_PX)

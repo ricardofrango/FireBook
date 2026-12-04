@@ -609,6 +609,17 @@ class MaintenanceViewModelTest {
 }
 ```
 
+### Web code in a real browser
+
+Code that uses browser APIs (the photo compressor, the Credential Management calls) cannot run in the JVM tests. Tests in `app/shared/src/webTest` run in headless Chrome through Karma, for both web targets, with `CHROME_BIN` set to a Chrome install (on macOS `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`):
+
+```
+./gradlew :app:shared:wasmJsBrowserTest -x checkComposeUiTestConfigurationForWasmJs
+./gradlew :app:shared:jsBrowserTest -x checkComposeUiTestConfigurationForJs
+```
+
+`-x` skips a Compose check that wants an executable web binary, which this library module does not have (only `app/webApp` does); no Compose UI test runs here. `app/shared/karma.config.d/mocha-timeout.js` raises the test timeout to 60 s, because encoding photos takes longer than mocha's default 2 s. The common tests run in the browser too, so a run takes a few minutes. These tests are not part of the CI pipeline yet.
+
 ### UI Layer (Compose Preview Tests)
 
 ```kotlin
@@ -1047,7 +1058,7 @@ The bucket stays private: images go through the server, to signed-in users only.
 - The viewer: full screen on phones, a large dialog on wide screens, always dark, with "Substituir" and "Eliminar" (which asks first: "Fica guardada no histórico.");
 - `ExtinguisherDetailsViewModel` keeps a `PhotoSlot` per kind and the open `PhotoViewer`. Images are downloaded with the signed-in client (`GetPhotoUseCase`) and decoded with Compose's `decodeToImageBitmap`, without an image library; an upload shows the bytes it sent instead of downloading them again;
 - `rememberPhotoPicker` (expect/actual): Android uses the system photo picker and the camera app (a FileProvider, `<applicationId>.photos`, in the Android app's manifest); iOS uses `UIImagePickerController` (`NSCameraUsageDescription` in `Info.plist`); the web uses a file input. Android and iOS send a JPEG (quality 85) of at most 2048 pixels with the rotation applied, which also converts HEIC; the web sends the file as it is.
-- `UploadPhotoUseCase` checks the type (`ImageType`) and sends a photo over 2 MB (`PhotoCompression.TARGET_BYTES`) through `ImageCompressor` (expect/actual in `photos/`) first. Android decodes the photo already scaled down (`inSampleSize`), applies its EXIF orientation, and re-encodes it as JPEG at the highest quality from 90 to 50 that fits 2 MB, with the longer side at most 2048 px. iOS redraws it upright at most 2048 px, with the same quality steps. The web does not compress (`NoImageCompression`). A photo still over the server's 10 MB limit (`PhotoRules.MAX_BYTES`) is refused before sending. The upload has an idle timeout of 120 s and no total time limit (`ExtinguishersRepositoryImpl.uploadPhoto`).
+- `UploadPhotoUseCase` checks the type (`ImageType`) and sends a photo over 2 MB (`PhotoCompression.TARGET_BYTES`) through `ImageCompressor` (expect/actual in `photos/`) first. Android decodes the photo already scaled down (`inSampleSize`), applies its EXIF orientation, and re-encodes it as JPEG at the highest quality from 90 to 50 that fits 2 MB, with the longer side at most 2048 px. iOS redraws it upright at most 2048 px, with the same quality steps. The web does the same in the browser (`photos/ImageCompressor.web.kt`): `createImageBitmap` decodes it upright from its EXIF orientation, it is drawn at most 2048 px on its longer side over a white background (so a transparent PNG or WebP does not turn black) on an `OffscreenCanvas`, and `convertToBlob` encodes JPEG with the same quality steps. If the browser cannot (no `OffscreenCanvas`, an unreadable image, nothing fits) the photo is sent as it is. `ImageCompressor.compress` and `fitQuality` are `suspend` for this, because encoding in a browser is asynchronous. A photo still over the server's 10 MB limit (`PhotoRules.MAX_BYTES`) is refused before sending. The upload has an idle timeout of 120 s and no total time limit (`ExtinguishersRepositoryImpl.uploadPhoto`).
 
 **CORS** allows `GET`, `POST`, `PUT`, and `DELETE`. On the web Ktor reports a failed fetch as a `kotlin.Error`, so `sendOrNull` and `bodyOrNull` catch every `Throwable` (except cancellation) and report it as no connection.
 
