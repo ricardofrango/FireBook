@@ -187,7 +187,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ---
 
 ### [CRITICAL-002] Sync Fails When Visit Has Large Photo
-**Status**: Completed for large photo uploads on Android and iOS (2026-12-03, [#29](https://github.com/ricardofrango/FireBook/pull/29)) and on the web (2026-12-04, PR_LINK). Not done: the visit-sync parts (see Not covered below)
+**Status**: Completed for large photo uploads on Android and iOS (2026-12-03, [#29](https://github.com/ricardofrango/FireBook/pull/29)) and on the web (2026-12-04, [#36](https://github.com/ricardofrango/FireBook/pull/36)). Not done: the visit-sync parts (see Not covered below)
 **Priority**: 🔴 Critical
 **Description**: When visit contains high-resolution photos (>5MB), sync to backend fails with timeout
 **Impact**: Users cannot submit completed visits with photos, stuck offline
@@ -201,7 +201,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 - `UploadPhotoUseCase` compresses a photo over 2 MB before upload: on Android (decoded already scaled down, made upright from its EXIF rotation, longest side at most 2048 px, JPEG quality 90 to 50 to fit 2 MB) and on iOS (redrawn upright at most 2048 px, same quality steps). A photo still over the server's 10 MB limit is refused.
 - The HTTP client sets a 15 s connect timeout and a 30 s socket timeout. Photo uploads fail only after 120 s without data, with no total time limit.
 
-**Done on the web (PR_LINK)**: the browser decodes the photo upright (`createImageBitmap`), draws it at most 2048 px over a white background on an `OffscreenCanvas`, and encodes JPEG at quality 90 to 50 to fit 2 MB. A browser that cannot (no `OffscreenCanvas`) or an image it cannot read sends the photo as it is, as before. Tested in headless Chrome (`WebImageCompressorTest`).
+**Done on the web ([#36](https://github.com/ricardofrango/FireBook/pull/36))**: the browser decodes the photo upright (`createImageBitmap`), draws it at most 2048 px over a white background on an `OffscreenCanvas`, and encodes JPEG at quality 90 to 50 to fit 2 MB. A browser that cannot (no `OffscreenCanvas`) or an image it cannot read sends the photo as it is, as before. Tested in headless Chrome (`WebImageCompressorTest`).
 
 **Not covered**:
 - Visits carry no photos: the photos that fail are extinguisher photos, uploaded online only. Chunking, progress, and retries for visit sync have no photo path to apply to yet.
