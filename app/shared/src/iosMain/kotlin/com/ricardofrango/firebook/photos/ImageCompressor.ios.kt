@@ -26,7 +26,7 @@ actual fun createImageCompressor(): ImageCompressor = IosImageCompressor
  * would otherwise drop.
  */
 private object IosImageCompressor : ImageCompressor {
-    override fun compress(image: ByteArray, maxBytes: Int): ByteArray? {
+    override suspend fun compress(image: ByteArray, maxBytes: Int): ByteArray? {
         val original = UIImage.imageWithData(image.toNSData()) ?: return null
         val upright = original.redrawnToLongEdge(PhotoCompression.MAX_EDGE_PX) ?: return null
         return fitQuality(maxBytes, PhotoCompression.QUALITIES) { quality ->

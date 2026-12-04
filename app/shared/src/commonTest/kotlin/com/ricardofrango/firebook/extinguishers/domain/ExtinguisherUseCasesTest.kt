@@ -162,7 +162,7 @@ class ExtinguisherUseCasesTest {
 private class FakeImageCompressor(private val result: ByteArray?) : ImageCompressor {
     val requests = mutableListOf<Pair<Int, Int>>()
 
-    override fun compress(image: ByteArray, maxBytes: Int): ByteArray? {
+    override suspend fun compress(image: ByteArray, maxBytes: Int): ByteArray? {
         requests += image.size to maxBytes
         return result
     }
