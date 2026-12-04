@@ -74,10 +74,10 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Done when**: Events appear in each environment's Firebase project.
 
 ### [FOUND-008] Create account
-**Status**: Planned
-**Depends on**: FOUND-003, decision 18 in REQUIREMENTS section 21 (self sign-up or administrator-created accounts)
-**Scope**: Let a new user get an account. Requirements section 3.1 gives user management to administrators, so self sign-up is not confirmed yet. The "Criar conta" button on the login screen already exists, as in the design, and opens a temporary "not available yet" screen (`CreateAccountRoute` in `App.kt`); replace it with the real screen or remove the button, depending on decision 18.
-**Done when**: Decision 18 is made, the agreed flow works in stg, and new accounts get the right profile.
+**Status**: Closed (2026-12-04, [#35](https://github.com/ricardofrango/FireBook/pull/35)): replaced by administrator-created accounts (MVP-001, decision 18 in REQUIREMENTS section 21). Users do not sign themselves up; an administrator creates each account from "Utilizadores", with a temporary password the user changes at the first login (FOUND-003). The "Criar conta" button was removed from the login screen ([#26](https://github.com/ricardofrango/FireBook/pull/26), 2026-12-02), and the first administrator comes from `BOOTSTRAP_ADMIN_EMAIL`/`_PASSWORD` (see Environments in TECHNICAL.md). Reopen as a new ticket if self sign-up is ever wanted.
+**Depends on**: FOUND-003, MVP-001
+**Scope**: Let a new user get an account. Decided: only administrators create accounts (requirements section 3.1), so there is no self sign-up screen. Left in the code: the unused `login_create_account` string and a "Criar conta" preview in `ComingSoonScreen.kt`, to remove in a later cleanup.
+**Done when**: Nothing more to do here: administrators create accounts (MVP-001) and the login screen has no "Criar conta" button.
 
 ### [MVP-001] Users and permissions
 **Status**: Completed (2026-11-09, server [#9](https://github.com/ricardofrango/FireBook/pull/9), apps [#10](https://github.com/ricardofrango/FireBook/pull/10))
@@ -587,7 +587,7 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 ## Statistics
 
 - **Total Issues**: 45 (not counting the "Completed Features" list)
-- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 16, Closed 5 (HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002)
+- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 15, Closed 6 (FOUND-008, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002)
 - **By area**: Foundations 10, MVP 10, Features 6, Technical debt 4, Critical 2, High 3, Medium 3, Low 3, Decisions 3, UI 1
 
 ---
