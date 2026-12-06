@@ -19,10 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ricardofrango.firebook.presentation.components.SecondaryButton
-import com.ricardofrango.firebook.presentation.theme.FireBookTheme
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_back
 import firebook.app.shared.generated.resources.coming_soon_message
@@ -67,10 +65,4 @@ fun ComingSoonScreen(title: String, onBack: () -> Unit) {
             )
         }
     }
-}
-
-@Preview
-@Composable
-private fun ComingSoonPreview() {
-    FireBookTheme { ComingSoonScreen(title = "Criar conta", onBack = {}) }
 }

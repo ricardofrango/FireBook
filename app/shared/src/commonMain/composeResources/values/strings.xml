@@ -20,7 +20,6 @@
     <string name="login_error_server_not_configured">Esta versão da aplicação ainda não tem servidor configurado.</string>
     <string name="login_forgot_password">Esqueceu-se da palavra-passe?</string>
     <string name="login_or">ou</string>
-    <string name="login_create_account">Criar conta</string>
 
     <string name="home_greeting">Olá, %1$s</string>
     <string name="home_logout">Terminar sessão</string>
