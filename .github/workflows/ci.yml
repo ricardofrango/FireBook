@@ -1,0 +1,73 @@
+name: CI
+
+# The app's tests, on every pull request into develop and on every push to develop:
+# - Android host tests (JVM, the offline visits, the view models, the shared logic);
+# - browser tests (headless Chrome through Karma) for both web targets: the photo compressor and the Credential
+#   Management calls can only run in a browser.
+# The server's tests run in deploy-staging.yml. Each job runs on its own runner, so none waits for another.
+
+on:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+# A newer push to the same branch replaces a run still going
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-host-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      # The Android modules need the SDK to configure, even for host tests
+      - uses: android-actions/setup-android@v4
+      - name: Android host tests
+        run: ./gradlew :app:shared:testAndroidHostTest --no-daemon
+      - name: Keep the test reports when a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-host-test-reports
+          path: app/shared/build/test-results/testAndroidHostTest
+          retention-days: 7
+
+  web-browser-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Chrome is preinstalled on the GitHub Ubuntu runners; Karma launches it headless
+      CHROME_BIN: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: android-actions/setup-android@v4
+      # The runner has 7 GB of memory; each browser test task compiles the web code on its own, as the web deploy does
+      - name: Add swap
+        run: |
+          sudo fallocate -l 4G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build
+          sudo swapon /swapfile-build
+          free -h
+      - name: Wasm browser tests
+        run: >-
+          ./gradlew :app:shared:wasmJsBrowserTest -x checkComposeUiTestConfigurationForWasmJs --no-daemon --max-workers=1
+          -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+      - name: JS browser tests
+        run: >-
+          ./gradlew :app:shared:jsBrowserTest -x checkComposeUiTestConfigurationForJs --no-daemon --max-workers=1
+          -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
