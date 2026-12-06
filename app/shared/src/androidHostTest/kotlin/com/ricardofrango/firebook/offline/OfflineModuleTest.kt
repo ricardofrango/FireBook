@@ -38,6 +38,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 
 /**
@@ -113,6 +114,11 @@ class OfflineModuleTest {
         keep(koin.get<VisitViewModel> { parametersOf("visit-1") })
         keep(koin.get<VisitRecordViewModel> { parametersOf("visit-1", "extinguisher-1", false) })
         keep(koin.get<VisitConcludeViewModel> { parametersOf("visit-1") })
+    }
+
+    @Test
+    fun offlinePackageRefresher_resolves() {
+        assertNotNull(koin.get<OfflinePackageRefresher>())
     }
 
     @Test

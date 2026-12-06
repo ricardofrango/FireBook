@@ -40,7 +40,7 @@ fun offlineModule(context: Context): Module {
                 onError = { Log.e(LOG_TAG, "The offline database cannot be opened; offline visits are off for this run", it) },
             )
         }
-        single { SyncScheduler(appContext, get()) }
+        single { SyncScheduler(appContext, get<SyncEngine>(), get<OfflinePackageRefresher>()) }
         includes(offlineCoreModule())
     }
 }
@@ -69,6 +69,15 @@ internal fun offlineCoreModule(): Module = module {
         SyncEngine(get(), get(), ApiJson) {
             session.user.value?.id ?: (auth.currentUser() as? CurrentUserResult.Success)?.user?.id
         }
+    }
+    single {
+        OfflinePackageRefresher(
+            store = get<OfflineVisitStore>(),
+            download = get<DownloadOfflinePackageUseCase>(),
+            engine = get<SyncEngine>(),
+            clock = Clock.System,
+            maxAge = OfflineConfig.packageMaxAge,
+        )
     }
     // Logout is refused while changes wait to be sent; with no offline database there are none
     single<PendingOfflineChanges> {

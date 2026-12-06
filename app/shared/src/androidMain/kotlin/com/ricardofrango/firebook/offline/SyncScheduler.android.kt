@@ -21,8 +21,16 @@ import java.util.concurrent.TimeUnit
  * Triggers [SyncEngine.syncOnce] on Android:
  * - when a network becomes available (also right after [start] when the device is already online);
  * - every 15 minutes through WorkManager ([SyncWorker], needs a connection), kept only while changes are pending.
+ *
+ * It also refreshes the offline package ([OfflinePackageRefresher]), which downloads it again when it is older than
+ * [OfflineConfig.packageMaxAge]: at start, after the pending changes are sent when a network becomes available, and
+ * through WorkManager every [OfflineConfig.packageMaxAge] ([PackageRefreshWorker], needs a connection).
  */
-class SyncScheduler(context: Context, private val engine: SyncEngine) {
+class SyncScheduler(
+    context: Context,
+    private val engine: SyncEngine,
+    private val refresher: OfflinePackageRefresher,
+) {
 
     private val context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -33,14 +41,28 @@ class SyncScheduler(context: Context, private val engine: SyncEngine) {
         if (started) return
         started = true
         SyncWorker.engine = engine
+        PackageRefreshWorker.refresher = refresher
 
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         connectivity.registerDefaultNetworkCallback(
             object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    scope.launch { engine.syncOnce() }
+                    // Pending changes go first, so the refresh never waits behind them
+                    scope.launch {
+                        engine.syncOnce()
+                        refresher.refreshIfDue()
+                    }
                 }
             },
+        )
+
+        scope.launch { refresher.refreshIfDue() }
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            PACKAGE_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<PackageRefreshWorker>(OfflineConfig.packageMaxAge.inWholeMinutes, TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build(),
         )
 
         scope.launch {
@@ -64,5 +86,6 @@ class SyncScheduler(context: Context, private val engine: SyncEngine) {
     private companion object {
         const val WORK_NAME = "offline-visits-sync"
         const val PERIOD_MINUTES = 15L
+        const val PACKAGE_WORK_NAME = "offline-package-refresh"
     }
 }
