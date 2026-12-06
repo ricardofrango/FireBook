@@ -569,6 +569,7 @@ In addition to the Individualized Extinguisher Maintenance Report, the applicati
 - Cadastral conflicts must be flagged for resolution, never silently overwritten;
 - A final report can only be numbered and closed after complete server synchronization;
 - Clear indicator of pending synchronization data must exist.
+- The offline package refreshes by itself when the device has a connection, at most about every 6 hours, and never overwrites changes not yet sent.
 
 ## 12. Search and dashboards
 

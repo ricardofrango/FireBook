@@ -569,6 +569,7 @@ Além do Relatório Individualizado de Manutenção de Extintores, a aplicação
 - Conflitos cadastrais devem ser sinalizados para resolução, nunca sobrescritos silenciosamente;
 - Um relatório final só pode ser numerado e fechado após sincronização completa com o servidor;
 - Deve existir indicador claro de dados pendentes de sincronização.
+- O pacote offline atualiza-se sozinho quando o dispositivo tem ligação, no máximo cerca de cada 6 horas, e nunca sobrescreve alterações ainda não enviadas.
 
 ## 12. Pesquisa e painéis
 

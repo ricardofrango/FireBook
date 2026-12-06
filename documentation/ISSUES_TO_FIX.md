@@ -219,7 +219,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ## 🟠 High Priority
 
 ### [HIGH-001] Office Changes to a Technician's Installations Not Seen Until the Offline Package Is Prepared Again
-**Status**: Planned
+**Status**: Closed (2026-12-06, PR #37): the Android offline package refreshes by itself every 6 hours (`OfflineConfig.packageMaxAge`) when a connection is available, and at app start, after pending changes are sent. The manual emulator check is still open (not run yet).
 **Priority**: 🟠 High
 **Description**: On Android, the technician's offline package (the installations due this month or overdue, with their extinguishers and last visits) is downloaded when the technician taps "Preparar para sair". If the office changes the installations assigned to the technician later, the device keeps the old list until the technician prepares again. The app does not poll or receive a notification.
 **Impact**: Technicians may miss installations or extinguishers the office assigned to them while they work offline.
@@ -588,7 +588,7 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 ## Statistics
 
 - **Total Issues**: 45 (not counting the "Completed Features" list)
-- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 15, Closed 6 (FOUND-008, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002)
+- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 14, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002)
 - **By area**: Foundations 10, MVP 10, Features 6, Technical debt 4, Critical 2, High 3, Medium 3, Low 3, Decisions 3, UI 1
 
 ---
