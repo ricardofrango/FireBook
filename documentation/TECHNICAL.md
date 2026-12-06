@@ -618,7 +618,7 @@ Code that uses browser APIs (the photo compressor, the Credential Management cal
 ./gradlew :app:shared:jsBrowserTest -x checkComposeUiTestConfigurationForJs
 ```
 
-`-x` skips a Compose check that wants an executable web binary, which this library module does not have (only `app/webApp` does); no Compose UI test runs here. `app/shared/karma.config.d/mocha-timeout.js` raises the test timeout to 60 s, because encoding photos takes longer than mocha's default 2 s. The common tests run in the browser too, so a run takes a few minutes. These tests are not part of the CI pipeline yet.
+`-x` skips a Compose check that wants an executable web binary, which this library module does not have (only `app/webApp` does); no Compose UI test runs here. `app/shared/karma.config.d/mocha-timeout.js` raises the test timeout to 60 s, because encoding photos takes longer than mocha's default 2 s. The common tests run in the browser too, so a run takes a few minutes. They run in CI too (`ci.yml`, below).
 
 ### UI Layer (Compose Preview Tests)
 
@@ -752,6 +752,7 @@ Use semantic versioning: `MAJOR.MINOR.PATCH`
 
 ### CI/CD Pipeline
 Workflows in `.github/workflows/`:
+- `ci.yml` (every pull request into `develop`, and every push to `develop`): the Android host tests (`:app:shared:testAndroidHostTest`) and the browser tests for both web targets (`wasmJsBrowserTest` and `jsBrowserTest`, headless Chrome preinstalled on the runner, `CHROME_BIN=/usr/bin/google-chrome`). Each job runs on its own runner.
 - `deploy-staging.yml` (push to `develop`): runs the server tests. The Android stg build is sent to the Firebase App Distribution testers only when the push changes the Android app's inputs: `app/androidApp`, `app/shared`, `core`, the gradle files, or the workflow itself. The `changes` job checks this with `git diff` between the commits of the push, so docs-only, server-only, and web-only pushes do not rebuild or redistribute the APK. The staging server deploys on its own (Railway auto-deploy from `develop`).
 - `deploy-web.yml` (push to `develop` when the web app's inputs change; production runs from `deploy-production.yml` or by hand).
 - `deploy-production.yml` (push to `main`): runs the tests, then deploys the production backend and web app.

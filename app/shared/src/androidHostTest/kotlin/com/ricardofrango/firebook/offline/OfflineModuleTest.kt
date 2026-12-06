@@ -96,7 +96,9 @@ class OfflineModuleTest {
     fun tearDown() {
         models.clear()
         koin.close()
-        Dispatchers.resetMain()
+        // Not reset: a view model's Default work still running here resumes on Main after this test, and with Main
+        // reset that throws in the background and fails whichever test runs next. Left set, the resumption just queues.
+        // Each test class sets its own Main dispatcher in its setUp.
     }
 
     @Test
