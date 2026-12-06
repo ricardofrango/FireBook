@@ -1,0 +1,22 @@
+package com.ricardofrango.firebook.offline
+
+import kotlin.time.Clock
+import kotlin.time.Duration
+
+/**
+ * Downloads the offline package again when it is due (see [isPackageDue]). Runs inside [SyncEngine.whenNotSyncing],
+ * so a download never overlaps a sync pass. A failed download keeps the package on the device.
+ */
+class OfflinePackageRefresher(
+    private val store: OfflineVisitStore,
+    private val download: DownloadOfflinePackageUseCase,
+    private val engine: SyncEngine,
+    private val clock: Clock,
+    private val maxAge: Duration,
+) {
+    /** Null when nothing was due (including a technician who never prepared), otherwise the download's result. */
+    suspend fun refreshIfDue(): DownloadResult? = engine.whenNotSyncing {
+        val downloadedAt = store.packageInfo()?.downloadedAt
+        if (isPackageDue(downloadedAt, clock.now(), maxAge)) download() else null
+    }
+}
