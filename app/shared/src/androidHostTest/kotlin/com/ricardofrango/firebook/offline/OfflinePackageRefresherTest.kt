@@ -3,11 +3,14 @@ package com.ricardofrango.firebook.offline
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.ricardofrango.firebook.network.ApiJson
 import com.ricardofrango.firebook.offline.db.FireBookDatabase
+import com.ricardofrango.firebook.customers.api.UserRefDto
+import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.WorkshopKind
 import com.ricardofrango.firebook.visits.api.OfflineInstallationDto
 import com.ricardofrango.firebook.visits.api.OfflinePackageResponse
 import com.ricardofrango.firebook.visits.api.RejectionReasonDto
 import com.ricardofrango.firebook.visits.api.VisitInstallationDto
+import com.ricardofrango.firebook.visits.api.VisitResponse
 import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
 import com.ricardofrango.firebook.visits.api.WorkshopDto
 import io.ktor.client.HttpClient
@@ -174,6 +177,35 @@ class OfflinePackageRefresherTest {
         pass.await()
         assertEquals(DownloadResult.Done(1), refresh.await())
         assertTrue(requests == 1)
+    }
+
+    @Test
+    fun refresh_keepsUnsentVisitChanges() = runTest {
+        storePackage(downloadedAt, "i1", "i-v1")
+        // A visit opened on the device, with one change not yet sent
+        val localVisit = VisitResponse(
+            id = "v1",
+            installation = VisitInstallationDto("i-v1", "Inst v1", "c1", "Cliente", "100"),
+            status = VisitStatus.IN_PROGRESS,
+            workshop = workshop,
+            technician = UserRefDto("tech-1", "Tecnico"),
+            openedAt = "2026-12-04T10:00:00Z",
+            visitDate = "2026-12-04",
+            extinguishers = emptyList(),
+            blockers = emptyList(),
+            rejectionReasons = emptyList(),
+        )
+        val change = OutboxChange(ChangeKind.OPEN, "v1", "POST", "installations/i-v1/visits", """{"open":"v1"}""", ifMatch = null)
+        store.saveAndEnqueue(localVisit, change, owner = "tech-1")
+        // The office's new package no longer contains installation i-v1
+        clock.now = downloadedAt + 7.hours
+        reply = { pkg(clock.now(), "i1") }
+
+        assertEquals(DownloadResult.Done(1), refresher().refreshIfDue())
+
+        assertEquals(setOf("i1"), store.packageInfo()?.installationIds)
+        assertEquals("v1", store.visit("v1")?.id, "the local visit must stay")
+        assertEquals(listOf("v1"), store.pending().map { it.change.visitId }, "the unsent change must stay queued")
     }
 
     @Test
