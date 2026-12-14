@@ -30,7 +30,7 @@ class OfflineHomeRepositoryTest {
     private val clock = FakeClock(downloadedAt)
     private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { FireBookDatabase.Schema.create(it) }
     private val store = OfflineVisitStore(FireBookDatabase(driver), ApiJson, clock)
-    private val repository = OfflineHomeRepository(store)
+    private val repository = OfflineHomeRepository(store, clock)
 
     private val workshop = WorkshopDto(id = "w1", kind = WorkshopKind.FIXED, name = "Oficina")
 
@@ -48,14 +48,18 @@ class OfflineHomeRepositoryTest {
         extinguishers = emptyList(),
     )
 
-    private fun openVisit(installationId: String) = VisitResponse(
+    private fun openVisit(
+        installationId: String,
+        status: VisitStatus = VisitStatus.IN_PROGRESS,
+        visitDate: String = "2026-12-14",
+    ) = VisitResponse(
         id = "v-$installationId",
         installation = VisitInstallationDto(installationId, "Instalação", "c1", "Cliente", "1"),
-        status = VisitStatus.IN_PROGRESS,
+        status = status,
         workshop = workshop,
         technician = UserRefDto("tech-1", "Técnico"),
         openedAt = "2026-12-14T09:00:00Z",
-        visitDate = "2026-12-14",
+        visitDate = visitDate,
         extinguishers = emptyList(),
         blockers = emptyList(),
         rejectionReasons = listOf(RejectionReasonDto("R1", "Corroido")),
@@ -67,7 +71,7 @@ class OfflineHomeRepositoryTest {
     }
 
     @Test
-    fun listsTheInstallations_byCustomerThenName_andFlagsTheOpenVisits() = runTest {
+    fun listsTheInstallations_byCustomerThenName_andFlagsTheVisitState() = runTest {
         store.replacePackage(
             OfflinePackageResponse(
                 downloadedAt = downloadedAt.toString(),
@@ -83,7 +87,56 @@ class OfflineHomeRepositoryTest {
         assertEquals(downloadedAt, home.downloadedAt)
         assertEquals(listOf("i2", "i1"), home.installations.map { it.id })
         assertEquals(listOf("Alfa", "Bravo"), home.installations.map { it.customerName })
-        assertEquals(listOf(true, false), home.installations.map { it.visitInProgress })
+        assertEquals(listOf(OfflineVisitState.IN_PROGRESS, OfflineVisitState.NOT_STARTED), home.installations.map { it.visitState })
         assertEquals("Edifício", home.installations.first().installationName)
+    }
+
+    @Test
+    fun aVisitConcludedThisMonth_withItsSubmitQueued_isSubmitWaiting() = runTest {
+        store.replacePackage(
+            OfflinePackageResponse(
+                downloadedAt = downloadedAt.toString(),
+                installations = listOf(installation("i1", "Alfa", "Edifício")),
+                workshops = listOf(workshop),
+                rejectionReasons = listOf(RejectionReasonDto("R1", "Corroido")),
+            ),
+        )
+        store.saveAndEnqueue(
+            openVisit("i1", status = VisitStatus.SUBMITTED),
+            OutboxChange(ChangeKind.SUBMIT, "v-i1", "POST", "visits/v-i1/submit", "{}", ifMatch = null),
+            owner = "tech-1",
+        )
+
+        assertEquals(OfflineVisitState.SUBMIT_WAITING, repository.load()!!.installations.single().visitState)
+    }
+
+    @Test
+    fun aVisitConcludedThisMonth_whoseSubmitWasSent_isSent() = runTest {
+        store.replacePackage(
+            OfflinePackageResponse(
+                downloadedAt = downloadedAt.toString(),
+                installations = listOf(installation("i1", "Alfa", "Edifício")),
+                workshops = listOf(workshop),
+                rejectionReasons = listOf(RejectionReasonDto("R1", "Corroido")),
+            ),
+        )
+        store.saveVisit(openVisit("i1", status = VisitStatus.SUBMITTED))
+
+        assertEquals(OfflineVisitState.SENT, repository.load()!!.installations.single().visitState)
+    }
+
+    @Test
+    fun aVisitFromAnotherMonth_doesNotCountForThisOne() = runTest {
+        store.replacePackage(
+            OfflinePackageResponse(
+                downloadedAt = downloadedAt.toString(),
+                installations = listOf(installation("i1", "Alfa", "Edifício")),
+                workshops = listOf(workshop),
+                rejectionReasons = listOf(RejectionReasonDto("R1", "Corroido")),
+            ),
+        )
+        store.saveVisit(openVisit("i1", status = VisitStatus.SUBMITTED, visitDate = "2026-11-20"))
+
+        assertEquals(OfflineVisitState.NOT_STARTED, repository.load()!!.installations.single().visitState)
     }
 }

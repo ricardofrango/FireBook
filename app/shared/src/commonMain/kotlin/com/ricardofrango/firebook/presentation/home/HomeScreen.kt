@@ -60,10 +60,13 @@ import com.ricardofrango.firebook.presentation.components.PrimaryButton
 import com.ricardofrango.firebook.common.timeInPortugal
 import com.ricardofrango.firebook.presentation.common.formatDate
 import com.ricardofrango.firebook.offline.OfflineHome
+import com.ricardofrango.firebook.offline.OfflineVisitState
 import com.ricardofrango.firebook.presentation.offline.OfflineSyncChipSlot
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.home_offline_continue
+import firebook.app.shared.generated.resources.home_offline_sending
+import firebook.app.shared.generated.resources.home_offline_sent
 import firebook.app.shared.generated.resources.home_offline_empty
 import firebook.app.shared.generated.resources.home_offline_status
 import firebook.app.shared.generated.resources.visit_start
@@ -176,11 +179,23 @@ private fun OfflineDashboard(home: OfflineHome, actions: HomeActions) {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(item.installationName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Text(item.customerName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            PrimaryButton(
-                text = stringResource(if (item.visitInProgress) Res.string.home_offline_continue else Res.string.visit_start),
-                onClick = { actions.onStartOfflineVisit(item.id) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            when (item.visitState) {
+                OfflineVisitState.SUBMIT_WAITING -> Text(
+                    stringResource(Res.string.home_offline_sending),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OfflineVisitState.SENT -> Text(
+                    stringResource(Res.string.home_offline_sent),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OfflineVisitState.IN_PROGRESS, OfflineVisitState.NOT_STARTED -> PrimaryButton(
+                    text = stringResource(if (item.visitState == OfflineVisitState.IN_PROGRESS) Res.string.home_offline_continue else Res.string.visit_start),
+                    onClick = { actions.onStartOfflineVisit(item.id) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

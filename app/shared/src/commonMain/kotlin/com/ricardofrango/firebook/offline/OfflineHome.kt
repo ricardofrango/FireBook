@@ -13,9 +13,23 @@ data class OfflineHomeInstallation(
     val id: String,
     val installationName: String,
     val customerName: String,
-    /** A visit of this installation is open on the device: the action continues it. */
-    val visitInProgress: Boolean,
+    /** What the device holds for this month's visit of the installation. */
+    val visitState: OfflineVisitState,
 )
+
+enum class OfflineVisitState {
+    /** No visit this month on the device: the action starts one. */
+    NOT_STARTED,
+
+    /** A visit is open on the device: the action continues it. */
+    IN_PROGRESS,
+
+    /** Concluded this month, and its submit is still waiting to be sent: nothing to start. */
+    SUBMIT_WAITING,
+
+    /** Concluded this month and sent to the server: nothing to start. */
+    SENT,
+}
 
 /** Where the offline home comes from. Null when this platform keeps no offline data, or none was downloaded. */
 interface OfflineHomeSource {

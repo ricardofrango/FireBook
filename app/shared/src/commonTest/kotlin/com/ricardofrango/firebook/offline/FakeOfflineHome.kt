@@ -11,9 +11,9 @@ fun testOfflineHome(vararg installations: OfflineHomeInstallation = arrayOf(test
     installations = installations.toList(),
 )
 
-fun testOfflineInstallation(id: String, visitInProgress: Boolean = false) = OfflineHomeInstallation(
+fun testOfflineInstallation(id: String, visitState: OfflineVisitState = OfflineVisitState.NOT_STARTED) = OfflineHomeInstallation(
     id = id,
     installationName = "Instalação $id",
     customerName = "Cliente",
-    visitInProgress = visitInProgress,
+    visitState = visitState,
 )
