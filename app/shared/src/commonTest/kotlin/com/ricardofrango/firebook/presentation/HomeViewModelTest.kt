@@ -13,7 +13,11 @@ import com.ricardofrango.firebook.planning.FakePlanningRepository
 import com.ricardofrango.firebook.planning.domain.GetPlanningSummaryUseCase
 import com.ricardofrango.firebook.planning.domain.TechnicianChoice
 import com.ricardofrango.firebook.planning.testSummary
+import com.ricardofrango.firebook.offline.FakeOfflineHomeSource
+import com.ricardofrango.firebook.offline.NoOfflineHome
 import com.ricardofrango.firebook.offline.FakePendingOfflineChanges
+import com.ricardofrango.firebook.offline.OfflineHomeSource
+import com.ricardofrango.firebook.offline.testOfflineHome
 import com.ricardofrango.firebook.presentation.account.AccountViewModel
 import com.ricardofrango.firebook.presentation.account.LogoutBlocked
 import com.ricardofrango.firebook.presentation.account.LogoutError
@@ -35,7 +39,8 @@ class HomeViewModelTest : ViewModelTest() {
     private val repository = FakeAuthRepository()
     private val planning = FakePlanningRepository()
 
-    private fun viewModel() = HomeViewModel(GetCurrentUserUseCase(repository), GetPlanningSummaryUseCase(planning))
+    private fun viewModel(offline: OfflineHomeSource = NoOfflineHome) =
+        HomeViewModel(GetCurrentUserUseCase(repository), GetPlanningSummaryUseCase(planning), offline)
 
     @BeforeTest
     fun before() = setUp()
@@ -97,6 +102,32 @@ class HomeViewModelTest : ViewModelTest() {
         repository.isSignedIn.value = true
         repository.signedInUser.value = testUser
         return AccountViewModel(ObserveSignedInUserUseCase(repository), LogoutUseCase(repository), pending)
+    }
+
+    @Test
+    fun noConnection_showsTheOfflineHome_whenTheDeviceHasOne() = runTest(dispatcher) {
+        planning.summaryResult = LoadResult.NoConnection
+        val home = testOfflineHome()
+        val viewModel = viewModel(FakeOfflineHomeSource(home))
+        testScheduler.advanceUntilIdle()
+        assertEquals(HomeUiState.Offline(home), viewModel.uiState.value)
+    }
+
+    @Test
+    fun noConnection_withoutAPackage_showsTheError() = runTest(dispatcher) {
+        planning.summaryResult = LoadResult.NoConnection
+        val viewModel = viewModel(FakeOfflineHomeSource(null))
+        testScheduler.advanceUntilIdle()
+        assertEquals(HomeUiState.Error(HomeError.NO_CONNECTION), viewModel.uiState.value)
+    }
+
+    @Test
+    fun userUnknownWithoutConnection_stillShowsTheOfflineHome() = runTest(dispatcher) {
+        repository.currentUserResult = CurrentUserResult.NoConnection
+        val home = testOfflineHome()
+        val viewModel = viewModel(FakeOfflineHomeSource(home))
+        testScheduler.advanceUntilIdle()
+        assertEquals(HomeUiState.Offline(home), viewModel.uiState.value)
     }
 
     @Test

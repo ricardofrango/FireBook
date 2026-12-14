@@ -381,6 +381,7 @@ private fun SignedInNavigation(
                                 onOpenInstallation = { navController.navigate(InstallationRoute(it)) },
                                 onChangePassword = onChangePassword,
                                 onLogout = accountViewModel::logout,
+                                onStartOfflineVisit = { navController.navigate(VisitStartRoute(it)) },
                             ),
                         )
                     }

@@ -56,9 +56,17 @@ import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import com.ricardofrango.firebook.presentation.components.SegmentedControl
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
 import com.ricardofrango.firebook.presentation.offline.OfflinePrepareSlot
+import com.ricardofrango.firebook.presentation.components.PrimaryButton
+import com.ricardofrango.firebook.common.timeInPortugal
+import com.ricardofrango.firebook.presentation.common.formatDate
+import com.ricardofrango.firebook.offline.OfflineHome
 import com.ricardofrango.firebook.presentation.offline.OfflineSyncChipSlot
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
+import firebook.app.shared.generated.resources.home_offline_continue
+import firebook.app.shared.generated.resources.home_offline_empty
+import firebook.app.shared.generated.resources.home_offline_status
+import firebook.app.shared.generated.resources.visit_start
 import firebook.app.shared.generated.resources.action_retry
 import firebook.app.shared.generated.resources.dashboard_alerts
 import firebook.app.shared.generated.resources.dashboard_alerts_order
@@ -95,6 +103,8 @@ class HomeActions(
     val onOpenInstallation: (installationId: String) -> Unit,
     val onChangePassword: () -> Unit,
     val onLogout: () -> Unit,
+    /** Starts a visit of an installation of the offline package, from the device (no connection needed). */
+    val onStartOfflineVisit: (installationId: String) -> Unit = {},
 )
 
 /**
@@ -144,7 +154,33 @@ fun HomeContent(uiState: HomeUiState, account: AuthUser?, actions: HomeActions, 
                     modifier = Modifier.padding(top = if (wide) 0.dp else 32.dp),
                 )
                 is HomeUiState.Content -> Dashboard(uiState, wide, actions, onMineChanged)
+                is HomeUiState.Offline -> OfflineDashboard(uiState.home, actions)
             }
+        }
+    }
+}
+
+/** Without a connection: the installations of the downloaded package, to start from the device. */
+@Composable
+private fun OfflineDashboard(home: OfflineHome, actions: HomeActions) {
+    Text(
+        stringResource(Res.string.home_offline_status, formatDate(home.downloadedAt), timeInPortugal(home.downloadedAt)),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OfflinePrepareSlot()
+    if (home.installations.isEmpty()) {
+        Text(stringResource(Res.string.home_offline_empty), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    home.installations.forEach { item ->
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(item.installationName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(item.customerName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            PrimaryButton(
+                text = stringResource(if (item.visitInProgress) Res.string.home_offline_continue else Res.string.visit_start),
+                onClick = { actions.onStartOfflineVisit(item.id) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

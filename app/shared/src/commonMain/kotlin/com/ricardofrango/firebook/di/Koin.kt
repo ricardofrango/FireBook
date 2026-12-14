@@ -53,6 +53,8 @@ import com.ricardofrango.firebook.presentation.planning.PlanningViewModel
 import com.ricardofrango.firebook.network.createHttpClient
 import com.ricardofrango.firebook.presentation.app.AppViewModel
 import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordViewModel
+import com.ricardofrango.firebook.offline.NoOfflineHome
+import com.ricardofrango.firebook.offline.OfflineHomeSource
 import com.ricardofrango.firebook.presentation.home.HomeViewModel
 import com.ricardofrango.firebook.presentation.login.LoginViewModel
 import com.ricardofrango.firebook.presentation.userform.UserFormViewModel
@@ -148,7 +150,7 @@ private val useCaseModule = module {
 private val viewModelModule = module {
     viewModel { AppViewModel(get(), get()) }
     viewModel { LoginViewModel(get(), get()) }
-    viewModel { HomeViewModel(get(), get()) }
+    viewModel { HomeViewModel(get(), get(), getOrNull<OfflineHomeSource>() ?: NoOfflineHome) }
     viewModel { AccountViewModel(get(), get(), get()) }
     viewModel { params -> PlanningViewModel(params.get(), get(), get()) }
     // The signed-in user, or null before it is loaded
