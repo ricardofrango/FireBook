@@ -33,7 +33,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.io.IOException
@@ -75,7 +74,9 @@ class SyncViewModelTest {
 
     @AfterTest fun tearDown() {
         models.clear()
-        Dispatchers.resetMain()
+        // Not reset: work still running on Default (the engine's sync, a view model's flows) resumes on Main after this
+        // test, and with Main reset that throws in the background and fails whichever test runs next. Left set, the
+        // resumption just queues. Each test class sets its own Main dispatcher in its setUp.
     }
 
     // Fixtures
