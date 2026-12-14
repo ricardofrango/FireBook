@@ -2,6 +2,7 @@ package com.ricardofrango.firebook.presentation.home
 
 import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.domain.AuthUser
+import com.ricardofrango.firebook.offline.OfflineHome
 import com.ricardofrango.firebook.planning.domain.PlanningSummary
 
 /** States of the home dashboard. */
@@ -25,6 +26,9 @@ sealed interface HomeUiState {
     }
 
     data class Error(val error: HomeError) : HomeUiState
+
+    /** No connection, but the device holds the offline package: its installations, to work from without one. */
+    data class Offline(val home: OfflineHome) : HomeUiState
 }
 
 enum class HomeError {

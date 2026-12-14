@@ -80,6 +80,11 @@ internal fun offlineCoreModule(): Module = module {
         )
     }
     // Logout is refused while changes wait to be sent; with no offline database there are none
+    // The offline home (the package's installations) when this run has its database; the home screen falls back otherwise
+    single<OfflineHomeSource> {
+        if (get<OfflineStorage>() !is OfflineStorage.Ready) return@single NoOfflineHome
+        OfflineHomeRepository(get())
+    }
     single<PendingOfflineChanges> {
         if (get<OfflineStorage>() !is OfflineStorage.Ready) return@single PendingOfflineChanges.None
         val engine = get<SyncEngine>()

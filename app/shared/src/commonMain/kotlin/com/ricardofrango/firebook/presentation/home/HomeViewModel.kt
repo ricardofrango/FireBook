@@ -7,6 +7,8 @@ import com.ricardofrango.firebook.auth.domain.AuthUser
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.GetCurrentUserUseCase
 import com.ricardofrango.firebook.common.LoadResult
+import com.ricardofrango.firebook.offline.NoOfflineHome
+import com.ricardofrango.firebook.offline.OfflineHomeSource
 import com.ricardofrango.firebook.planning.domain.GetPlanningSummaryUseCase
 import com.ricardofrango.firebook.planning.domain.TechnicianChoice
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +24,8 @@ import kotlinx.coroutines.launch
 class HomeViewModel(
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val getPlanningSummaryUseCase: GetPlanningSummaryUseCase,
+    /** Shown in place of the error when the server cannot be reached and the device holds the package. */
+    private val offlineHome: OfflineHomeSource = NoOfflineHome,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
@@ -41,7 +45,7 @@ class HomeViewModel(
         viewModelScope.launch {
             val signedIn = user ?: when (val result = getCurrentUserUseCase()) {
                 is CurrentUserResult.Success -> result.user.also { user = it }
-                CurrentUserResult.NoConnection -> return@launch fail(HomeError.NO_CONNECTION)
+                CurrentUserResult.NoConnection -> return@launch showOfflineOr(HomeError.NO_CONNECTION)
                 CurrentUserResult.UnexpectedError -> return@launch fail(HomeError.UNEXPECTED)
                 // The app is already returning to login
                 CurrentUserResult.SignedOut -> return@launch
@@ -49,10 +53,10 @@ class HomeViewModel(
             val technician = signedIn.role in TECHNICIAN_ROLES
             val onlyMine = mine ?: technician
             val choice = if (onlyMine) TechnicianChoice.Is(signedIn.id) else TechnicianChoice.Any
-            _uiState.value = when (val result = getPlanningSummaryUseCase(choice)) {
-                is LoadResult.Loaded -> HomeUiState.Content(signedIn, result.value, onlyMine, technician)
-                LoadResult.NoConnection -> HomeUiState.Error(HomeError.NO_CONNECTION)
-                LoadResult.NotFound, LoadResult.UnexpectedError -> HomeUiState.Error(HomeError.UNEXPECTED)
+            when (val result = getPlanningSummaryUseCase(choice)) {
+                is LoadResult.Loaded -> _uiState.value = HomeUiState.Content(signedIn, result.value, onlyMine, technician)
+                LoadResult.NoConnection -> showOfflineOr(HomeError.NO_CONNECTION)
+                LoadResult.NotFound, LoadResult.UnexpectedError -> _uiState.value = HomeUiState.Error(HomeError.UNEXPECTED)
             }
         }
     }
@@ -66,6 +70,11 @@ class HomeViewModel(
 
     private fun fail(error: HomeError) {
         _uiState.value = HomeUiState.Error(error)
+    }
+
+    /** Without a connection: the offline home when the device has the package, otherwise the error. */
+    private suspend fun showOfflineOr(error: HomeError) {
+        _uiState.value = offlineHome.load()?.let { HomeUiState.Offline(it) } ?: HomeUiState.Error(error)
     }
 
     private companion object {

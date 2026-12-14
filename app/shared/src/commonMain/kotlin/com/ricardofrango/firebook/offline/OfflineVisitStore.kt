@@ -100,6 +100,10 @@ class OfflineVisitStore(
     fun visit(id: String): VisitResponse? =
         queries.selectVisit(id).executeAsOneOrNull()?.let { decodeVisit(it.payload) }
 
+    /** Every visit the device holds for [installationId], whatever its status. */
+    fun visitsForInstallation(installationId: String): List<VisitResponse> =
+        queries.selectVisitsForInstallation(installationId).executeAsList().map { decodeVisit(it.payload) }
+
     /** The visit of [installationId] still open, if any. */
     fun visitInProgress(installationId: String): VisitResponse? =
         queries.selectVisitsForInstallation(installationId).executeAsList()

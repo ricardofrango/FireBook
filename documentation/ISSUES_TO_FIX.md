@@ -253,6 +253,20 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Related Components**: none in the current code
 ---
 
+### [HIGH-004] Offline Mode Unreachable When the App Starts Without a Connection
+**Status**: Done (2026-12-14, [#39](https://github.com/ricardofrango/FireBook/pull/39)): without a connection the home lists the installations of the downloaded package (see TECHNICAL.md, Offline & Sync). The manual check on a phone is still open.
+**Priority**: 🟠 High
+**Description**: On Android the home screen loaded the planning summary from the server. Without a connection it showed only "Sem ligação ao servidor", and the "Preparar para sair" card sat inside the normal dashboard. After a restart with airplane mode on, nothing offline could be reached: no installation could be opened, even one that had been prepared.
+**Impact**: The offline work (MVP-011) could not be used in the field after a restart without a connection.
+**Related Components**: `HomeViewModel`, `HomeScreen`, `OfflineHomeRepository`, `OfflineModule.android.kt`
+**Acceptance Criteria**:
+- Without a connection, the home lists the installations of the downloaded package, each with a start action ("Iniciar manutenção", or "Continuar visita" when a visit is open on the device)
+- The date of the last download is shown, and "Preparar para sair" stays (it needs a connection)
+- Without a downloaded package, the error stays as before
+**Related Issues**: MVP-011, HIGH-001
+
+---
+
 ## 🟡 Medium Priority
 
 ### [MED-001] Improve Error Messages for Network Failures
@@ -587,9 +601,9 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 
 ## Statistics
 
-- **Total Issues**: 45 (not counting the "Completed Features" list)
-- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 14, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002)
-- **By area**: Foundations 10, MVP 10, Features 6, Technical debt 4, Critical 2, High 3, Medium 3, Low 3, Decisions 3, UI 1
+- **Total Issues**: 46 (not counting the "Completed Features" list)
+- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 14, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004)
+- **By area**: Foundations 10, MVP 10, Features 6, Technical debt 4, Critical 2, High 4, Medium 3, Low 3, Decisions 3, UI 1
 
 ---
 

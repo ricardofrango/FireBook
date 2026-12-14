@@ -897,4 +897,9 @@
     <!-- Offline data cannot be opened on this run (kept, not deleted): copy not on the canvas, for the design team to confirm -->
     <string name="offline_unavailable_chip">Trabalho sem ligação indisponível</string>
     <string name="offline_unavailable_message">Não foi possível abrir os dados guardados neste dispositivo. Pode continuar a trabalhar com ligação. As alterações já guardadas no dispositivo não foram apagadas e serão enviadas quando os dados voltarem a abrir. Reinicie a aplicação e, se o problema continuar, contacte o escritório.</string>
+    <string name="home_offline_status">Sem ligação ao servidor. Instalações preparadas em %1$s às %2$s.</string>
+    <string name="home_offline_empty">Não há instalações preparadas. Com ligação, use "Preparar para sair" antes de ir para o terreno.</string>
+    <string name="home_offline_continue">Continuar visita</string>
+    <string name="home_offline_sending">A enviar: visita concluída neste dispositivo</string>
+    <string name="home_offline_sent">Enviada: visita concluída este mês</string>
 </resources>
