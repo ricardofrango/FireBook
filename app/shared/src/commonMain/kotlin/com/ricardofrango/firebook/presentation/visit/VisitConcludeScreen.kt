@@ -3,6 +3,7 @@ package com.ricardofrango.firebook.presentation.visit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -21,18 +22,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ricardofrango.firebook.presentation.common.IconChip
 import com.ricardofrango.firebook.presentation.common.RefreshOnReturn
@@ -57,6 +65,7 @@ import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
 import com.ricardofrango.firebook.visits.domain.Visit
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_back
+import firebook.app.shared.generated.resources.action_done
 import firebook.app.shared.generated.resources.action_retry
 import firebook.app.shared.generated.resources.error_no_connection
 import firebook.app.shared.generated.resources.error_unexpected
@@ -90,6 +99,7 @@ import firebook.app.shared.generated.resources.visit_signature_customer
 import firebook.app.shared.generated.resources.visit_signature_empty
 import firebook.app.shared.generated.resources.visit_signature_name
 import firebook.app.shared.generated.resources.visit_signature_name_hint
+import firebook.app.shared.generated.resources.visit_signature_open
 import firebook.app.shared.generated.resources.visit_signature_signed
 import firebook.app.shared.generated.resources.visit_signature_technician
 import firebook.app.shared.generated.resources.visit_signatures
@@ -341,9 +351,10 @@ private fun ColumnScope.Signatures(state: VisitConcludeUiState.Content, viewMode
     state.error?.let { ErrorAlert(stringResource(it.message()), icon = it.icon()) }
 }
 
-/** Who signs (fixed, or typed when [onNameChange] is set), the pad, and "Limpar". */
+/** Who signs (fixed, or typed when [onNameChange] is set), the signature as a small image, and "Limpar". */
 @Composable
 private fun SignatureBlock(title: String, name: String, onNameChange: ((String) -> Unit)?, path: String, onPathChange: (String) -> Unit, enabled: Boolean) {
+    var signing by remember { mutableStateOf(false) }
     VisitCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
@@ -358,13 +369,14 @@ private fun SignatureBlock(title: String, name: String, onNameChange: ((String) 
                     enabled = enabled,
                 )
             }
-            SignaturePad(
+            SignatureThumbnail(
                 path = path,
-                onChange = onPathChange,
                 description = stringResource(Res.string.visit_signature_area, title),
                 state = stringResource(if (path.isBlank()) Res.string.visit_signature_empty else Res.string.visit_signature_signed),
                 enabled = enabled,
+                onOpen = { signing = true },
             )
+            if (signing) SignatureDialog(title, path, onPathChange, onDone = { signing = false })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(if (path.isBlank()) Res.string.visit_signature_empty else Res.string.visit_signature_signed),
@@ -374,6 +386,52 @@ private fun SignatureBlock(title: String, name: String, onNameChange: ((String) 
                 )
                 TextButton(onClick = { onPathChange("") }, enabled = enabled && path.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(Res.string.visit_signature_clear), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+/** The signature as a small image, the size of its box at most 240 dp wide; tapping it opens [SignatureDialog]. */
+@Composable
+private fun SignatureThumbnail(path: String, description: String, state: String, enabled: Boolean, onOpen: () -> Unit) {
+    Box(
+        modifier = Modifier.widthIn(max = 240.dp).clickable(enabled = enabled, role = Role.Button, onClick = onOpen),
+        contentAlignment = Alignment.Center,
+    ) {
+        SignaturePad(path = path, onChange = {}, description = description, state = state, enabled = false)
+        if (path.isBlank()) {
+            Text(stringResource(Res.string.visit_signature_open), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * The pad on the whole screen, to sign with room. It keeps the signature box's 3:1 shape, so the saved signature
+ * looks the same in the thumbnail and on the review: it is as wide as the screen allows.
+ */
+@Composable
+private fun SignatureDialog(title: String, path: String, onPathChange: (String) -> Unit, onDone: () -> Unit) {
+    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).semantics { heading() })
+                    TextButton(onClick = { onPathChange("") }, enabled = path.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(Res.string.visit_signature_clear), style = MaterialTheme.typography.labelLarge)
+                    }
+                    TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(Res.string.action_done), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SignaturePad(
+                        path = path,
+                        onChange = onPathChange,
+                        description = stringResource(Res.string.visit_signature_area, title),
+                        state = stringResource(if (path.isBlank()) Res.string.visit_signature_empty else Res.string.visit_signature_signed),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
