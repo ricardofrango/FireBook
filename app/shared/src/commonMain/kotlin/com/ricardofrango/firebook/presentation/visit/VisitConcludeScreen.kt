@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -63,6 +66,7 @@ import com.ricardofrango.firebook.visits.ConditionCode
 import com.ricardofrango.firebook.visits.VisitBlockerKind
 import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
 import com.ricardofrango.firebook.visits.domain.Visit
+import com.ricardofrango.firebook.visits.domain.VisitSignatures
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_back
 import firebook.app.shared.generated.resources.action_done
@@ -354,7 +358,8 @@ private fun ColumnScope.Signatures(state: VisitConcludeUiState.Content, viewMode
 /** Who signs (fixed, or typed when [onNameChange] is set), the signature as a small image, and "Limpar". */
 @Composable
 private fun SignatureBlock(title: String, name: String, onNameChange: ((String) -> Unit)?, path: String, onPathChange: (String) -> Unit, enabled: Boolean) {
-    var signing by remember { mutableStateOf(false) }
+    // Saved, so a rotation that recreates the activity to lock landscape reopens the pad instead of closing it
+    var signing by rememberSaveable { mutableStateOf(false) }
     VisitCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
@@ -413,6 +418,7 @@ private fun SignatureThumbnail(path: String, description: String, state: String,
 @Composable
 private fun SignatureDialog(title: String, path: String, onPathChange: (String) -> Unit, onDone: () -> Unit) {
     Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        LockLandscape()
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -424,13 +430,16 @@ private fun SignatureDialog(title: String, path: String, onPathChange: (String) 
                         Text(stringResource(Res.string.action_done), style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                // The weight gives the pad the height left under the header, so it is never cut off at the bottom
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    // The widest 3:1 pad that fits both ways: the full width in portrait, the height left in landscape
+                    val padWidth = minOf(maxWidth, maxHeight * (VisitSignatures.SIGNATURE_WIDTH / VisitSignatures.SIGNATURE_HEIGHT))
                     SignaturePad(
                         path = path,
                         onChange = onPathChange,
                         description = stringResource(Res.string.visit_signature_area, title),
                         state = stringResource(if (path.isBlank()) Res.string.visit_signature_empty else Res.string.visit_signature_signed),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.width(padWidth),
                     )
                 }
             }
