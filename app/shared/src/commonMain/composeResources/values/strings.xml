@@ -786,6 +786,7 @@
     <string name="visit_signature_signed">Assinado</string>
     <string name="visit_signature_empty">Por assinar</string>
     <string name="visit_signature_clear">Limpar</string>
+    <string name="visit_signature_open">Toque para assinar</string>
     <string name="visit_submit">Submeter para validação</string>
     <string name="visit_submit_missing">Para submeter: assinatura do técnico de manutenção, nome e assinatura do cliente.</string>
     <string name="visit_state_title">Estado da manutenção</string>

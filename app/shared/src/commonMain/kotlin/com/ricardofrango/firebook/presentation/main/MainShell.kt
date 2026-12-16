@@ -70,8 +70,9 @@ fun MainShell(
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val wide = maxWidth >= WideLayoutMinWidth
         CompositionLocalProvider(LocalWideLayout provides wide) {
-            if (wide) {
-                Row(modifier = Modifier.fillMaxSize()) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                // One tree for both layouts: a rotation that makes the window wide must not rebuild the content and lose its state
+                if (wide) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surface,
                         header = { FireBookMark(size = 40.dp, cornerRadius = 12.dp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)) },
@@ -96,11 +97,9 @@ fun MainShell(
                         Box(modifier = Modifier.padding(bottom = 16.dp)) { account() }
                     }
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    // Clipped, so screens sliding in and out do not draw over the rail
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds()) { content() }
                 }
-            } else {
-                Box(modifier = Modifier.fillMaxSize().clipToBounds()) { content() }
+                // Clipped, so screens sliding in and out do not draw over the rail
+                Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds()) { content() }
             }
         }
     }
