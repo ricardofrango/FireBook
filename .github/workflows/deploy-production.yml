@@ -14,7 +14,11 @@ on:
     branches: [main]
 
 jobs:
+  # Off for now (2026-12-17): the repo is public and CI/CD runs are kept to the deploys. Tests run locally before
+  # each PR. To turn them back on, remove `if: false`
+  # and add `needs: test` back to both deploy jobs.
   test:
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +31,6 @@ jobs:
       - run: ./gradlew :server:test --no-daemon
 
   deploy-railway-production:
-    needs: test
     runs-on: ubuntu-latest
     container: ghcr.io/railwayapp/cli:latest
     env:
@@ -50,7 +53,6 @@ jobs:
         run: railway up --service "$RAILWAY_SERVER_SERVICE" --ci
 
   deploy-web-production:
-    needs: test
     uses: ./.github/workflows/deploy-web.yml
     with:
       environment: production
