@@ -4,13 +4,15 @@ name: CI
 # - Android host tests (JVM, the offline visits, the view models, the shared logic);
 # - browser tests (headless Chrome through Karma) for both web targets: the photo compressor and the Credential
 #   Management calls can only run in a browser.
-# The server's tests run in deploy-staging.yml. Each job runs on its own runner, so none waits for another.
+# The server's tests are in deploy-staging.yml. Each job runs on its own runner, so none waits for another.
+#
+# Off for now (2026-12-17): the repo is public and CI/CD runs are kept to the deploys. Tests run locally before
+# each PR. To turn this back on, restore the triggers below:
+#   pull_request: branches [develop]
+#   push: branches [develop]
+# Until then it runs only when started by hand (Actions -> CI -> Run workflow).
 
 on:
-  pull_request:
-    branches: [develop]
-  push:
-    branches: [develop]
   workflow_dispatch:
 
 # A newer push to the same branch replaces a run still going

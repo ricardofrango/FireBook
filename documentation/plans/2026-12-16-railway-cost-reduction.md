@@ -115,6 +115,7 @@ This is a bug in offline sync, and it would also cancel most of step 2's saving.
 4. **The user can still retry.**
    - "Enviar agora" and "Tentar novamente" call `syncOnce(retryRefused = true)`, which clears the `refused` mark of the user's visits and sends them again.
    - The user's own actions ("Descartar", "Remover este extintor") work as today, then send the rest.
+   - Parked changes are also tried again by themselves when the app opens and after each package refresh (every 6 hours), in case the cause was fixed meanwhile. Both moments reach the server anyway, so the server can still sleep. Added in #43 after review.
 5. **Home row (HIGH-004).**
    - A refused or conflicting submit no longer shows "A enviar". It shows a new state, `SUBMIT_REFUSED`, with the text "Por resolver: ver Sincronização".
    - Without this, step 3.2 would leave that row saying it is sending something it never will.

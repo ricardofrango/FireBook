@@ -29,8 +29,34 @@ class OfflineDatabaseMigrationTest {
     }
 
     @Test
-    fun schemaVersion_isTwo() {
-        assertEquals(2L, FireBookDatabase.Schema.version)
+    fun schemaVersion_isThree() {
+        assertEquals(3L, FireBookDatabase.Schema.version)
+    }
+
+    @Test
+    fun version2Database_upgradesInPlace_andItsQueuedChangesAreNotRefused() {
+        JdbcSqliteDriver(url).use { old ->
+            SCHEMA_2.forEach { old.execute(null, it, 0) }
+            old.execute(null, "INSERT INTO local_visit(id, installation_id, payload, opened_by) VALUES ('v1', 'i1', '{}', 'tech-a')", 0)
+            old.execute(
+                null,
+                "INSERT INTO outbox(visit_id, kind, method, path, body, if_match, attempts, last_error, created_at) " +
+                    "VALUES ('v1', 'SUBMIT', 'POST', '/visits/v1/submit', '{}', NULL, 4, 'invalid_request', '2026-12-10T10:00:00Z')",
+                0,
+            )
+            old.execute(null, "PRAGMA user_version = 2", 0)
+        }
+
+        JdbcSqliteDriver(url, Properties(), FireBookDatabase.Schema).use { driver ->
+            assertEquals(3L, driver.userVersion())
+            val entry = OfflineVisitStore(FireBookDatabase(driver), ApiJson).pending().single()
+            assertEquals("/visits/v1/submit", entry.change.path)
+            assertEquals(4, entry.attempts)
+            assertEquals("invalid_request", entry.lastError)
+            // A change that failed under an earlier build is tried once more before it can be parked
+            assertEquals(false, entry.refused)
+            assertEquals(null, entry.refusedMessage)
+        }
     }
 
     @Test
@@ -48,7 +74,7 @@ class OfflineDatabaseMigrationTest {
         }
 
         JdbcSqliteDriver(url, Properties(), FireBookDatabase.Schema).use { driver ->
-            assertEquals(2L, driver.userVersion())
+            assertEquals(3L, driver.userVersion())
             val queries = FireBookDatabase(driver).offlineQueries
 
             val visit = queries.selectVisit("v1").executeAsOne()
@@ -127,5 +153,8 @@ class OfflineDatabaseMigrationTest {
             )
             """,
         )
+
+        /** Version 2: version 1 with local_visit.opened_by (1.sqm). */
+        val SCHEMA_2 = SCHEMA_1 + "ALTER TABLE local_visit ADD COLUMN opened_by TEXT NOT NULL DEFAULT ''"
     }
 }

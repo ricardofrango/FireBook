@@ -159,6 +159,27 @@ class SyncViewModelTest {
     }
 
     @Test
+    fun retry_sendsARefusedChangeAgain_thoughBackgroundPassesSkipIt() = runTest {
+        enqueue(save("v1", 0, 5.0))
+        server = { errorReply(HttpStatusCode.BadRequest, ErrorCodes.INVALID_VISIT_RECORD) }
+        engine.syncOnce()
+        assertEquals(SyncState.Failed("v1", "refused: ${ErrorCodes.INVALID_VISIT_RECORD}"), engine.state.value)
+        sent.clear()
+        server = { visitReply(visit("v1", version = 1, pressure = 5.0)) }
+
+        // A background pass leaves the refusal alone
+        engine.syncOnce()
+        assertEquals(emptyList(), sent)
+
+        // "Tentar novamente" is the user's choice to send it again
+        val model = viewModel()
+        model.retry().join()
+
+        assertEquals(listOf("PUT visits/v1/extinguishers/e1"), sent)
+        assertEquals(SyncState.Idle, model.state.first { it.sync == SyncState.Idle }.sync)
+    }
+
+    @Test
     fun conflict_offersBothChoices_andKeepMineCallsTheEngine() = runTest {
         conflictOn("v1")
         val model = viewModel()

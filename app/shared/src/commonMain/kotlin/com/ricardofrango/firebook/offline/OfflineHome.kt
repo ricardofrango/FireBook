@@ -27,6 +27,12 @@ enum class OfflineVisitState {
     /** Concluded this month, and its submit is still waiting to be sent: nothing to start. */
     SUBMIT_WAITING,
 
+    /**
+     * Concluded this month, but the server refused its changes or they are in conflict: it is not sent until the user
+     * resolves it on the "Sincronização" screen.
+     */
+    SUBMIT_REFUSED,
+
     /** Concluded this month and sent to the server: nothing to start. */
     SENT,
 }

@@ -30,12 +30,15 @@ class OfflineHomeRepository(
     private fun visitState(installationId: String, thisMonth: String): OfflineVisitState {
         val visits = store.visitsForInstallation(installationId)
         val concluded = visits.firstOrNull { it.status != VisitStatus.IN_PROGRESS && it.visitDate.startsWith(thisMonth) }
+        if (visits.any { it.status == VisitStatus.IN_PROGRESS }) return OfflineVisitState.IN_PROGRESS
+        if (concluded == null) return OfflineVisitState.NOT_STARTED
+        // Queued changes for the visit: its submit has not reached the server yet
+        val queued = store.pendingFor(concluded.id)
         return when {
-            visits.any { it.status == VisitStatus.IN_PROGRESS } -> OfflineVisitState.IN_PROGRESS
-            concluded == null -> OfflineVisitState.NOT_STARTED
-            // Queued changes for the visit: its submit has not reached the server yet
-            store.pendingFor(concluded.id).isNotEmpty() -> OfflineVisitState.SUBMIT_WAITING
-            else -> OfflineVisitState.SENT
+            queued.isEmpty() -> OfflineVisitState.SENT
+            // Refused or in conflict: it waits on the user, not on the connection
+            queued.any { it.refused || it.conflict } -> OfflineVisitState.SUBMIT_REFUSED
+            else -> OfflineVisitState.SUBMIT_WAITING
         }
     }
 }

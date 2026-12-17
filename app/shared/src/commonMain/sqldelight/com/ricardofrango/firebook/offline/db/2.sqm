@@ -1,0 +1,5 @@
+-- Schema 2 -> 3: outbox gains refused and refused_message (HIGH-005).
+-- A change the server refused for good is parked: background passes no longer send it again, only a retry by the user
+-- does. Rows from an earlier build start as not refused, so each is tried once more and parked if refused again.
+ALTER TABLE outbox ADD COLUMN refused INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE outbox ADD COLUMN refused_message TEXT;

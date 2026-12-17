@@ -14,9 +14,17 @@ class OfflinePackageRefresher(
     private val clock: Clock,
     private val maxAge: Duration,
 ) {
-    /** Null when nothing was due (including a technician who never prepared), otherwise the download's result. */
-    suspend fun refreshIfDue(): DownloadResult? = engine.whenNotSyncing {
-        val downloadedAt = store.packageInfo()?.downloadedAt
-        if (isPackageDue(downloadedAt, clock.now(), maxAge)) download() else null
+    /**
+     * Null when nothing was due (including a technician who never prepared), otherwise the download's result. After a
+     * download, the server was just reached: the refused changes are tried again ([SyncEngine.retryRefused]), after the
+     * engine's lock is released.
+     */
+    suspend fun refreshIfDue(): DownloadResult? {
+        val result = engine.whenNotSyncing {
+            val downloadedAt = store.packageInfo()?.downloadedAt
+            if (isPackageDue(downloadedAt, clock.now(), maxAge)) download() else null
+        }
+        if (result is DownloadResult.Done) engine.retryRefused()
+        return result
     }
 }

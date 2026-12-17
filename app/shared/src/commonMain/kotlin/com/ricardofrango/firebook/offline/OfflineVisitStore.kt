@@ -39,6 +39,10 @@ data class OutboxEntry(
     val attempts: Int,
     val lastError: String?,
     val conflict: Boolean,
+    /** Refused by the server for good: background passes skip its visit until the user retries. */
+    val refused: Boolean = false,
+    /** The server's message for that refusal, shown on the "Sincronização" screen. */
+    val refusedMessage: String? = null,
 )
 
 /** When the offline package was downloaded and the installations it holds. */
@@ -146,6 +150,23 @@ class OfflineVisitStore(
 
     fun remove(seq: Long) {
         queries.deleteOutboxEntry(seq)
+    }
+
+    /**
+     * How many changes a pass can send: those of visits with no change in conflict or refused. The Android scheduler
+     * keeps its periodic job only while this is above zero.
+     */
+    fun sendableCount(): Flow<Int> =
+        queries.sendableOutboxCount().asFlow().mapToOne(Dispatchers.Default).map { it.toInt() }
+
+    /** Parks the change: the server refused it for good with [error] (its code) and [message]. */
+    fun markRefused(seq: Long, error: String, message: String) {
+        queries.markOutboxRefused(error, message, seq)
+    }
+
+    /** Lets [visitId]'s refused change be sent again, when the user retries. */
+    fun clearRefused(visitId: String) {
+        queries.clearOutboxRefused(visitId)
     }
 
     /** Records a failed attempt, or marks the change as in conflict with the server. */
@@ -292,6 +313,8 @@ class OfflineVisitStore(
         attempts = attempts.toInt(),
         lastError = last_error,
         conflict = conflict != 0L,
+        refused = refused != 0L,
+        refusedMessage = refused_message,
     )
 
     private companion object {

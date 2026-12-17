@@ -902,5 +902,6 @@
     <string name="home_offline_empty">Não há instalações preparadas. Com ligação, use "Preparar para sair" antes de ir para o terreno.</string>
     <string name="home_offline_continue">Continuar visita</string>
     <string name="home_offline_sending">A enviar: visita concluída neste dispositivo</string>
+    <string name="home_offline_refused">Por resolver: veja "Sincronização"</string>
     <string name="home_offline_sent">Enviada: visita concluída este mês</string>
 </resources>

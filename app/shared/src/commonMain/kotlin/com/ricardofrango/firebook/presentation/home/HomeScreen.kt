@@ -65,6 +65,7 @@ import com.ricardofrango.firebook.presentation.offline.OfflineSyncChipSlot
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.home_offline_continue
+import firebook.app.shared.generated.resources.home_offline_refused
 import firebook.app.shared.generated.resources.home_offline_sending
 import firebook.app.shared.generated.resources.home_offline_sent
 import firebook.app.shared.generated.resources.home_offline_empty
@@ -184,6 +185,11 @@ private fun OfflineDashboard(home: OfflineHome, actions: HomeActions) {
                     stringResource(Res.string.home_offline_sending),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OfflineVisitState.SUBMIT_REFUSED -> Text(
+                    stringResource(Res.string.home_offline_refused),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
                 )
                 OfflineVisitState.SENT -> Text(
                     stringResource(Res.string.home_offline_sent),

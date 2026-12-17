@@ -91,8 +91,11 @@ class SyncViewModel(
     private fun SyncState.isDuplicateOf(extinguisherId: String) = this is SyncState.Failed && this.extinguisherId == extinguisherId &&
         (reason == FailureReason.DUPLICATE_NUMBER || reason == FailureReason.DUPLICATE_SERIAL)
 
-    /** "Enviar agora": a sync pass. The returned job ends when the pass does. */
-    fun sendNow(): Job = viewModelScope.launch { engine.syncOnce() }
+    /**
+     * "Enviar agora" (and "Tentar novamente"): a sync pass that also sends again the changes the server refused, which
+     * background passes leave for the user. The returned job ends when the pass does.
+     */
+    fun sendNow(): Job = viewModelScope.launch { engine.syncOnce(retryRefused = true) }
 
     /** "Manter a minha versão": resends the visit's changes on top of the server's. */
     fun keepMine(visitId: String): Job = viewModelScope.launch { engine.keepMine(visitId) }

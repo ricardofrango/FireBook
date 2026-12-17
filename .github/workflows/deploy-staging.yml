@@ -3,7 +3,7 @@ name: Deploy staging
 # Runs on every push to develop. Two parts:
 # - The staging server deploys on its own: its Railway service is connected to this repo and branch in the
 #   Railway dashboard (Settings -> Source, Dockerfile path server/Dockerfile), with auto-deploy on. Simpler and
-#   more reliable than redeploying it from here. This workflow runs the server tests alongside.
+#   more reliable than redeploying it from here. This workflow has the server tests alongside, off for now.
 # - The Android app's stg flavor is built and sent to the Firebase App Distribution testers (below), only when
 #   the push changes the app's inputs (the `changes` job). The web app is in deploy-web.yml.
 #
@@ -45,7 +45,11 @@ jobs:
           echo "Android app inputs changed: $changed"
           git diff --name-only "$BEFORE" "$AFTER" -- "${paths[@]}" 2>/dev/null | head -50
 
+  # Off for now (2026-12-17): the repo is public and CI/CD runs are kept to the deploys. Tests run locally before
+  # each PR. To turn them back on, remove `if: false`
+  # and add `test` back to the `needs` of firebase-distribute-android-staging.
   test:
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,7 +61,7 @@ jobs:
       - run: ./gradlew :server:test --no-daemon
 
   firebase-distribute-android-staging:
-    needs: [changes, test]
+    needs: [changes]
     # Skipped (not failed) when the push leaves the Android app's inputs unchanged
     if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
