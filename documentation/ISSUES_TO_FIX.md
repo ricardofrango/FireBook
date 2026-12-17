@@ -265,6 +265,20 @@ Build these in order. Each item depends on the ones before it, so do not start a
 - Without a downloaded package, the error stays as before
 **Related Issues**: MVP-011, HIGH-001
 
+### [HIGH-005] Refused Offline Changes Are Retried in the Background Forever
+**Status**: Planned (2026-12-16, step 3 of `documentation/plans/2026-12-16-railway-cost-reduction.md`)
+**Priority**: 🟠 High
+**Description**: On Android the 15-minute sync job runs while any change waits in the outbox, including conflicts and changes the server refused, which only the user can resolve on the Sincronização screen. With the app closed, each run first asks the server for the signed-in user (`GET auth/me`), even when it then sends nothing. A refusal that is not a conflict (a 4xx such as a duplicate number) is also sent again on every run and refused the same way. The home row of such a submit keeps saying "A enviar".
+**Impact**: One stuck change makes the phone call the server every 15 minutes until the user resolves it. This wastes battery and mobile data and keeps the stg server from sleeping (TECH-005).
+**Related Components**: `SyncEngine`, `SyncScheduler.android.kt`, `OfflineVisitStore`, `Offline.sq`, `OfflineHomeRepository`
+**Acceptance Criteria**:
+- A 4xx refusal that is not a conflict, `401`, `408` or `429` is parked with the server's message and is not sent again in the background; `5xx` and network failures are still retried
+- A background run with nothing that can be sent makes no request, `auth/me` included
+- The periodic job runs only while a change can be sent; conflicts and refusals still show on the Sincronização screen and still block logout
+- "Enviar agora" and "Tentar novamente" send parked changes again
+- The home row of a refused or conflicting submit shows "Por resolver: ver Sincronização"
+**Related Issues**: MVP-011, HIGH-004, TECH-005
+
 ---
 
 ## 🟡 Medium Priority
@@ -370,6 +384,18 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Status**: Planned
 **Priority**: 🟠 High (before the web app goes to prod)
 **Description**: The web app keeps its tokens in browser session storage, which a script injected into the page could read. The server should set the refresh token as an `HttpOnly`, `Secure`, `SameSite=Strict` cookie for web clients and read it on `POST /auth/refresh`, so page scripts never see it. Needs CORS with credentials for the web origin. See TECHNICAL.md, Authentication and sessions.
+
+### [TECH-005] Reduce the Railway costs of stg
+**Status**: Planned (2026-12-16, plan in `documentation/plans/2026-12-16-railway-cost-reduction.md`)
+**Priority**: 🟡 Medium
+**Description**: Run stg for as little as possible, ideally inside the Hobby plan's included usage, without changing how prod will run. The plan covers:
+- measuring current usage;
+- Railway settings: usage limits, PR environments off, JVM memory flags, per-service memory caps, a smaller database pool, and the web app on serverless;
+- server pool settings that let the stg server sleep, and a `GET` retry in the apps for the first request after a sleep;
+- HIGH-005;
+- a Postgres serverless experiment.
+Photos served from the bucket directly is left for before prod.
+**Related Issues**: FOUND-010, HIGH-005
 
 ### [TECH-001] Refactor MaintenanceViewModel Into Smaller Components
 **Status**: Closed (2026-12-03): `MaintenanceViewModel` does not exist. The visit flow already has one ViewModel per step (`presentation/visit`: start, record, review, validation, conclude, and the visit itself). Reopen as a new ticket if one of them grows too large.
@@ -601,9 +627,9 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 
 ## Statistics
 
-- **Total Issues**: 46 (not counting the "Completed Features" list)
-- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 14, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004)
-- **By area**: Foundations 10, MVP 10, Features 6, Technical debt 4, Critical 2, High 4, Medium 3, Low 3, Decisions 3, UI 1
+- **Total Issues**: 48 (not counting the "Completed Features" list)
+- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 16, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004)
+- **By area**: Foundations 10, MVP 10, Features 6, Technical debt 5, Critical 2, High 5, Medium 3, Low 3, Decisions 3, UI 1
 
 ---
 
