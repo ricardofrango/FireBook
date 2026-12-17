@@ -78,6 +78,48 @@ class ServerConfigTest {
     }
 
     @Test
+    fun pool_keepsEveryConnectionOpen_byDefault() {
+        val database = ServerConfig.from(configWith("firebook.database.maxPoolSize" to "4")).database
+
+        // As before these settings existed: HikariCP's defaults, the pool always full
+        assertEquals(4, database.minIdle)
+        assertEquals(600_000L, database.idleTimeoutMs)
+    }
+
+    @Test
+    fun pool_canCloseEveryIdleConnection_soTheServerCanSleep() {
+        val database = ServerConfig.from(
+            configWith(
+                "firebook.database.minIdle" to "0",
+                "firebook.database.idleTimeoutMs" to "10000",
+            )
+        ).database
+
+        assertEquals(0, database.minIdle)
+        assertEquals(10_000L, database.idleTimeoutMs)
+    }
+
+    @Test
+    fun pool_rejectsMinIdleOutsideZeroToThePoolSize() {
+        listOf("-1", "11", "none").forEach { value ->
+            val error = assertFailsWith<IllegalStateException>(value) {
+                ServerConfig.from(configWith("firebook.database.minIdle" to value))
+            }
+            assertContains(error.message.orEmpty(), "DATABASE_MIN_IDLE")
+        }
+    }
+
+    @Test
+    fun pool_rejectsAnIdleTimeoutBelowHikariCpsMinimum() {
+        listOf("9999", "soon").forEach { value ->
+            val error = assertFailsWith<IllegalStateException>(value) {
+                ServerConfig.from(configWith("firebook.database.idleTimeoutMs" to value))
+            }
+            assertContains(error.message.orEmpty(), "DATABASE_IDLE_TIMEOUT_MS")
+        }
+    }
+
+    @Test
     fun toString_hidesSecrets() {
         val config = ServerConfig.from(
             configWith(

@@ -8,16 +8,23 @@ import org.jetbrains.exposed.v1.jdbc.Database
 import javax.sql.DataSource
 
 /** Opens a connection pool to the PostgreSQL database described by [config]. */
-fun createDataSource(config: DatabaseConfig): HikariDataSource =
-    HikariDataSource(
-        HikariConfig().apply {
-            jdbcUrl = config.url
-            username = config.user
-            password = config.password
-            maximumPoolSize = config.maxPoolSize
-            poolName = "firebook"
-        }
-    )
+fun createDataSource(config: DatabaseConfig): HikariDataSource = HikariDataSource(hikariConfig(config))
+
+/**
+ * The pool settings for [config]. With `minIdle` 0 every idle connection closes after `idleTimeoutMs`, and keepalive
+ * pings stop with them (HikariCP sends them only on idle connections): the server then sends nothing to the database
+ * until the next request, which opens a connection again.
+ */
+fun hikariConfig(config: DatabaseConfig): HikariConfig =
+    HikariConfig().apply {
+        jdbcUrl = config.url
+        username = config.user
+        password = config.password
+        maximumPoolSize = config.maxPoolSize
+        minimumIdle = config.minIdle
+        idleTimeout = config.idleTimeoutMs
+        poolName = "firebook"
+    }
 
 /**
  * Connects Exposed to [dataSource]. Repositories run their queries through it, so values are always

@@ -13,6 +13,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.auth.Auth
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
+import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -20,6 +21,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
@@ -38,13 +40,20 @@ val ApiJson = Json { ignoreUnknownKeys = true }
  *
  * Every request, the refresh included, also carries the [appSession] ID in `X-Session-Id`.
  *
+ * A read (`GET`) answered `502` or `503` is tried again up to [COLD_START_RETRIES] times, after
+ * [coldStartRetryDelayMs], then twice and four times as long: a sleeping stg server (Railway serverless) answers so
+ * while it wakes, and a deploy can too. Writes are never tried again, so a change is not applied twice (the offline
+ * outbox retries those itself). A request with no connection fails at once, so offline data shows without waiting.
+ *
  * @param engine Engine to use; null picks the platform default. Tests pass a mock engine.
+ * @param coldStartRetryDelayMs The first wait before a read is tried again; tests pass a short one.
  */
 fun createHttpClient(
     config: AppConfig,
     sessionStore: SessionStore,
     appSession: AppSession,
     engine: HttpClientEngine? = null,
+    coldStartRetryDelayMs: Long = COLD_START_RETRY_DELAY_MS,
 ): HttpClient {
     val setup: HttpClientConfig<*>.() -> Unit = {
         // Status codes are mapped to results by the repositories
@@ -54,6 +63,16 @@ fun createHttpClient(
         install(HttpTimeout) {
             connectTimeoutMillis = CONNECT_TIMEOUT_MS
             socketTimeoutMillis = SOCKET_TIMEOUT_MS
+        }
+        install(HttpRequestRetry) {
+            maxRetries = COLD_START_RETRIES
+            retryIf { request, response ->
+                request.method == HttpMethod.Get && response.status in ColdStartStatuses
+            }
+            // No retry on an exception: with no connection the app falls back to its offline data at once
+            retryOnExceptionIf { _, _ -> false }
+            // 1 s, 2 s, 4 s with the default
+            delayMillis(respectRetryAfterHeader = false) { retry -> coldStartRetryDelayMs shl (retry - 1) }
         }
         defaultRequest {
             url("${config.apiBaseUrl}/")
@@ -96,3 +115,10 @@ private fun SessionTokens.toBearer() = BearerTokens(accessToken, refreshToken)
 
 private const val CONNECT_TIMEOUT_MS = 15_000L
 private const val SOCKET_TIMEOUT_MS = 30_000L
+
+/** How many more times a read answered [ColdStartStatuses] is sent. */
+private const val COLD_START_RETRIES = 3
+private const val COLD_START_RETRY_DELAY_MS = 1_000L
+
+/** What a server answers while it starts: Railway's proxy, before the service is up. */
+private val ColdStartStatuses = setOf(HttpStatusCode.BadGateway, HttpStatusCode.ServiceUnavailable)

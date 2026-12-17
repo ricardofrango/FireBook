@@ -386,7 +386,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Description**: The web app keeps its tokens in browser session storage, which a script injected into the page could read. The server should set the refresh token as an `HttpOnly`, `Secure`, `SameSite=Strict` cookie for web clients and read it on `POST /auth/refresh`, so page scripts never see it. Needs CORS with credentials for the web origin. See TECHNICAL.md, Authentication and sessions.
 
 ### [TECH-005] Reduce the Railway costs of stg
-**Status**: Planned (2026-12-16, plan in `documentation/plans/2026-12-16-railway-cost-reduction.md`)
+**Status**: In Progress (2026-12-17, plan in `documentation/plans/2026-12-16-railway-cost-reduction.md`). Step 3 done ([#43](https://github.com/ricardofrango/FireBook/pull/43), HIGH-005). Step 2 (pool idle settings, `GET` retry on a cold start) in [#44](https://github.com/ricardofrango/FireBook/pull/44). Steps 0 and 1 (measure, Railway settings) and the serverless toggles are done in the Railway dashboard.
 **Priority**: 🟡 Medium
 **Description**: Run stg for as little as possible, ideally inside the Hobby plan's included usage, without changing how prod will run. The plan covers:
 - measuring current usage;
@@ -628,7 +628,7 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 ## Statistics
 
 - **Total Issues**: 48 (not counting the "Completed Features" list)
-- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 15, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004), Done in PR #43 1 (HIGH-005)
+- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 4 (LOW-001, FOUND-009, FOUND-010, TECH-005), On hold 3, Planned 14, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004), Done in PR #43 1 (HIGH-005)
 - **By area**: Foundations 10, MVP 10, Features 6, Technical debt 5, Critical 2, High 5, Medium 3, Low 3, Decisions 3, UI 1
 
 ---

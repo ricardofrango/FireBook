@@ -766,6 +766,8 @@ The stg and prod environments run on Railway: the backend service, a PostgreSQL 
 
 The web app's files are served by nginx (`app/webApp/nginx.conf`). Most keep the same name in every release (`index.html`, `webApp.js`, `originWasmWebApp.js`, `composeResources/...`), so they are sent with `Cache-Control: no-cache`: the browser asks on every load and reuses its copy only when the ETag is unchanged (a 304). Without that header a browser guesses a freshness time from `Last-Modified` and may keep running the previous release for hours. The `.wasm` files are named after their content (a 20-character hash), so they are sent with `public, max-age=31536000, immutable`. After a deploy, a browser that already has the app picks up the new version on its next load.
 
+**Stg can sleep (TECH-005).** The server has no timers or background jobs; only its connection pool talks to the database between requests. On stg, `DATABASE_MIN_IDLE=0` and `DATABASE_IDLE_TIMEOUT_MS=10000` close every connection about 10 to 40 seconds after the last request, and HikariCP's keepalive pings stop with them (it sends them only on idle connections). The server then sends nothing, so Railway's serverless mode can put it to sleep after its quiet period. The next request wakes it and may get a `502` or `503` from Railway's proxy while it starts: the apps try a read (`GET`) again up to 3 times, after 1, 2 and 4 seconds (`HttpRequestRetry` in `network/HttpClientFactory.kt`). Writes are not tried again, so a change is never applied twice; the offline outbox retries those itself. A request with no connection is not retried, so the offline fallback shows at once. Prod keeps the defaults: a full pool and no sleep.
+
 ## Platform Foundations
 
 Requirements for these items are in REQUIREMENTS_EN.md section 23. The build order is in ISSUES_TO_FIX.md ("Development Order"). Items marked "(proposal)" are technical choices not yet confirmed.
@@ -789,6 +791,8 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 | `DATABASE_USER` | Database user | None. Required |
 | `DATABASE_PASSWORD` | Database password (secret) | Empty |
 | `DATABASE_MAX_POOL_SIZE` | Maximum pooled connections | `10` |
+| `DATABASE_MIN_IDLE` | Connections kept open while idle, `0` to `DATABASE_MAX_POOL_SIZE`. `0` lets every idle connection close, so an unused server sends nothing to the database and can sleep (stg serverless) | The pool size: the pool stays full |
+| `DATABASE_IDLE_TIMEOUT_MS` | How long a connection above `DATABASE_MIN_IDLE` stays idle before it closes, at least `10000` | `600000` |
 | `JWT_SECRET` | Secret that signs access tokens (secret), at least 32 characters, different per environment | None. Required |
 | `ACCESS_TOKEN_MINUTES` | Access token lifetime | `60` |
 | `REFRESH_TOKEN_HOURS` | Session lifetime without a refresh | `24` |
