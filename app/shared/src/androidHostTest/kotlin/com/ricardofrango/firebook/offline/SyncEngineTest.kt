@@ -53,6 +53,12 @@ class SyncEngineTest {
 
     /** The user signed in on the device; the fixtures' visits are opened by "u1". */
     private var signedIn: String? = "u1"
+
+    /** The user the app already has in memory, without asking the server; null as in a background pass. */
+    private var known: String? = null
+
+    /** How many times the engine asked who is signed in: in the app, that can be a request (`GET auth/me`). */
+    private var lookups = 0
     private var server: MockRequestHandleScope.(Sent) -> HttpResponseData = { error("no server reply set for $it") }
 
     private fun engine(): SyncEngine {
@@ -61,7 +67,7 @@ class SyncEngineTest {
             expectSuccess = false
             defaultRequest { url("https://api.test/") }
         }
-        return SyncEngine(store, client, ApiJson) { signedIn }
+        return SyncEngine(store, client, ApiJson, knownUserId = { known }) { lookups++; signedIn }
     }
 
     private fun MutableList<Sent>.toSent(request: HttpRequestData): Sent {
@@ -670,6 +676,162 @@ class SyncEngineTest {
 
         assertEquals(RemoveAddedResult.REMOVED, engine.removeAddedExtinguisher("v1", "x1"))
         assertEquals(listOf("visits/v1/extinguishers/e1"), pendingFor("v1").map { it.change.path })
+    }
+
+    // HIGH-005: a change the server refused for good waits on the user, not on the next background pass
+
+    @Test
+    fun refusal_isParked_andTheNextPassAsksNothingOfTheServer() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0), save("v1", "e1", 1, 6.0))
+        server = { errorReply(HttpStatusCode.BadRequest, ErrorCodes.INVALID_VISIT_RECORD) }
+        val engine = engine()
+        engine.syncOnce()
+
+        assertEquals(listOf(true, false), pendingFor("v1").map { it.refused })
+        assertEquals("refused: ${ErrorCodes.INVALID_VISIT_RECORD}", pendingFor("v1").first().refusedMessage)
+
+        sent.clear()
+        lookups = 0
+        engine.syncOnce()
+
+        assertEquals(emptyList(), sent)
+        assertEquals(0, lookups, "not even the signed-in user is asked of the server")
+        assertEquals(SyncState.Failed("v1", "refused: ${ErrorCodes.INVALID_VISIT_RECORD}"), engine.state.value)
+    }
+
+    @Test
+    fun parkedRefusal_isReportedAfterARestart_withoutTheServer() = runTest {
+        enqueue(submit("v1"))
+        server = { errorReply(HttpStatusCode.UnprocessableEntity, ErrorCodes.INVALID_REQUEST) }
+        engine().syncOnce()
+
+        sent.clear()
+        val restarted = engine()
+        restarted.syncOnce()
+
+        assertEquals(emptyList(), sent)
+        assertEquals(SyncState.Failed("v1", "refused: ${ErrorCodes.INVALID_REQUEST}"), restarted.state.value)
+    }
+
+    @Test
+    fun parkedDuplicate_afterARestart_canStillBeRemoved_andTheRestIsSent() = runTest {
+        store.saveVisit(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1"), extinguisher("x1")))
+        enqueue(add("v1", "x1"), save("v1", "e1", 0, 6.0))
+        server = { errorReply(HttpStatusCode.Conflict, ErrorCodes.EXTINGUISHER_NUMBER_IN_USE) }
+        engine().syncOnce()
+
+        val restarted = engine()
+        restarted.syncOnce()
+        val failed = assertIs<SyncState.Failed>(restarted.state.value)
+        assertEquals(FailureReason.DUPLICATE_NUMBER, failed.reason)
+        assertEquals("x1", failed.extinguisherId)
+
+        assertEquals(RemoveAddedResult.REMOVED, restarted.removeAddedExtinguisher("v1", "x1"))
+        server = { visitReply(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 1))) }
+        sent.clear()
+        restarted.syncOnce()
+
+        assertEquals(listOf("visits/v1/extinguishers/e1"), sent.map { it.path })
+        assertEquals(emptyList(), store.pending())
+    }
+
+    @Test
+    fun retryRefused_sendsTheParkedVisitAgain() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0), submit("v1"))
+        server = { errorReply(HttpStatusCode.BadRequest, ErrorCodes.INVALID_VISIT_RECORD) }
+        val engine = engine()
+        engine.syncOnce()
+
+        server = { visitReply(visit("v1", VisitStatus.SUBMITTED)) }
+        sent.clear()
+        engine.syncOnce(retryRefused = true)
+
+        assertEquals(listOf("visits/v1/extinguishers/e1", "visits/v1/submit"), sent.map { it.path })
+        assertEquals(emptyList(), store.pending())
+        assertEquals(SyncState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun temporaryFailures_areNotParked_andAreSentAgainOnTheNextPass() = runTest {
+        enqueue(open("v1"))
+        val engine = engine()
+        listOf(
+            HttpStatusCode.Unauthorized, HttpStatusCode.RequestTimeout, HttpStatusCode.TooManyRequests,
+            HttpStatusCode.InternalServerError, HttpStatusCode.ServiceUnavailable,
+        ).forEach { status ->
+            server = { errorReply(status, "temporary") }
+            sent.clear()
+            engine.syncOnce()
+
+            assertEquals(1, sent.size, "$status: sent again")
+            assertEquals(false, pendingFor("v1").single().refused, "$status: not parked")
+        }
+    }
+
+    @Test
+    fun nothingQueued_asksNothingOfTheServer() = runTest {
+        val engine = engine()
+        engine.syncOnce()
+
+        assertEquals(emptyList(), sent)
+        assertEquals(0, lookups)
+        assertEquals(SyncState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun visitInConflict_onTheNextPass_asksNothingOfTheServer() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0))
+        server = { errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED) }
+        val engine = engine()
+        engine.syncOnce()
+
+        sent.clear()
+        lookups = 0
+        engine.syncOnce()
+
+        assertEquals(emptyList(), sent)
+        assertEquals(0, lookups)
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+    }
+
+    @Test
+    fun parkedVisitOfAnotherTechnician_isHeld_forTheUserTheAppKnows() = runTest {
+        store.saveAndEnqueue(visit("v2"), open("v2"), owner = "u2")
+        signedIn = "u2"
+        server = { errorReply(HttpStatusCode.BadRequest, ErrorCodes.INVALID_REQUEST) }
+        val engine = engine()
+        engine.syncOnce()
+        assertEquals(SyncState.Failed("v2", "refused: ${ErrorCodes.INVALID_REQUEST}"), engine.state.value)
+
+        // u1 signs in on the device: u2's refusal is not theirs to see or resolve
+        signedIn = "u1"
+        known = "u1"
+        sent.clear()
+        lookups = 0
+        engine.syncOnce()
+
+        assertEquals(emptyList(), sent)
+        assertEquals(0, lookups)
+        assertEquals(SyncState.HeldForTechnician(1), engine.state.value)
+    }
+
+    @Test
+    fun afterAConflictIsSettled_aParkedRefusalIsReported() = runTest {
+        enqueue(save("v1", "e1", 0, 5.0), open("v2"))
+        server = { request ->
+            when {
+                request.method == "GET" -> visitReply(visit("v1"))
+                request.path.startsWith("visits/v1") -> errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED)
+                else -> errorReply(HttpStatusCode.BadRequest, ErrorCodes.INVALID_REQUEST)
+            }
+        }
+        val engine = engine()
+        engine.syncOnce()
+        assertEquals(SyncState.Conflict("v1"), engine.state.value)
+
+        engine.useServer("v1")
+
+        assertEquals(SyncState.Failed("v2", "refused: ${ErrorCodes.INVALID_REQUEST}"), engine.state.value)
     }
 
     // N-7: the outbox split by whose changes they are

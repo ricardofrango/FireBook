@@ -138,6 +138,8 @@ class SyncEngine(
     private val store: OfflineVisitStore,
     private val client: HttpClient,
     private val json: Json,
+    /** The signed-in user's ID when the app already holds it, without asking the server; null otherwise. */
+    private val knownUserId: () -> String? = { null },
     /** The ID of the user signed in on the device, or null when none is or it cannot be told now. */
     private val signedInUserId: suspend () -> String?,
 ) {
@@ -146,8 +148,14 @@ class SyncEngine(
 
     private val running = Mutex()
 
-    /** How many changes wait in the outbox; the Android scheduler keeps its periodic job while this is above zero. */
+    /** How many changes wait in the outbox, sendable or not; logout is refused while this is above zero. */
     fun pendingCount(): Flow<Int> = store.pendingCount()
+
+    /**
+     * How many changes a pass can send: not those of a visit in conflict or refused, which wait on the user. The Android
+     * scheduler keeps its periodic job only while this is above zero.
+     */
+    fun sendableCount(): Flow<Int> = store.sendableCount()
 
     /**
      * Runs [block] once no pass, [keepMine] or [useServer] is running. The Android scheduler uses it so that cancelling
@@ -155,23 +163,37 @@ class SyncEngine(
      */
     suspend fun <T> whenNotSyncing(block: suspend () -> T): T = running.withLock { block() }
 
-    /** Sends every visit of the signed-in user whose changes are not waiting on a conflict. */
-    suspend fun syncOnce() = running.withLock {
-        // Problems met in this pass come first, conflicts left from earlier passes after them
+    /**
+     * Sends every visit of the signed-in user whose changes are not waiting on the user (a conflict or a refusal).
+     *
+     * With nothing it may send, the pass asks nothing of the server, not even who is signed in: it reports the
+     * conflicts and refusals from the outbox alone. [retryRefused] (the user's "Enviar agora" or "Tentar novamente")
+     * sends the user's refused visits again.
+     */
+    suspend fun syncOnce(retryRefused: Boolean = false) = running.withLock {
+        if (!retryRefused) {
+            val byVisit = db { store.pending() }.groupBy { it.change.visitId }
+            if (byVisit.values.all { it.waitsOnUser() }) return@withLock reportFromOutbox(byVisit)
+        }
+        // Problems met in this pass come first, conflicts and refusals left from earlier passes after them
         val problems = mutableListOf<SyncState>()
-        val earlierConflicts = mutableListOf<SyncState>()
+        val earlierProblems = mutableListOf<SyncState>()
         var progress = Progress(total = 0)
         var completed = false
         var held = 0
         // With no known user nothing is sent: the changes wait, as when the server cannot be reached
         val user = signedInUserId() ?: return@withLock waiting()
         try {
+            if (retryRefused) {
+                val mine = queue(user).mine.keys
+                db { mine.forEach { store.clearRefused(it) } }
+            }
             val queue = queue(user)
             held = queue.held
-            val conflicts = queue.mine.filterValues { rows -> rows.any { it.conflict } }
-            val toSend = queue.mine.filterKeys { it !in conflicts }
+            val waitingOnUser = queue.mine.filterValues { it.waitsOnUser() }
+            val toSend = queue.mine.filterKeys { it !in waitingOnUser }
             progress = Progress(total = toSend.values.sumOf { it.size })
-            earlierConflicts += conflicts.map { (visitId, rows) -> conflictOf(visitId, rows) }
+            earlierProblems += waitingOnUser.map { (visitId, rows) -> problemOf(visitId, rows) }
 
             for ((visitId, rows) in toSend) {
                 when (val outcome = send(visitId, rows, progress)) {
@@ -185,7 +207,7 @@ class SyncEngine(
             // Also when the pass is cancelled: the state never stays at Sending. A cancelled pass that left changes
             // behind reports them as waiting for the next try.
             withContext(NonCancellable) {
-                _state.value = finalState(problems + earlierConflicts, offline = progress.offline || !completed, held = held)
+                _state.value = finalState(problems + earlierProblems, offline = progress.offline || !completed, held = held)
             }
         }
     }
@@ -356,9 +378,17 @@ class SyncEngine(
             val error = readError(response)
             val conflictKind = if (response.status == HttpStatusCode.Conflict) ConflictKind.fromCode(error.code) else null
             val conflict = conflictKind != null
+            // Refused for good: sending it again would be refused the same way, so it waits for the user
+            val refused = !conflict && response.status.isPermanentRefusal()
+            val code = error.code ?: "http_${response.status.value}"
             db {
-                store.markFailed(row.seq, error.code ?: "http_${response.status.value}", conflict)
-                store.log(visitId, row.change.kind, if (conflict) OUTCOME_CONFLICT else OUTCOME_FAILED, error.code ?: error.message)
+                if (refused) store.markRefused(row.seq, code, error.message) else store.markFailed(row.seq, code, conflict)
+                val outcome = when {
+                    conflict -> OUTCOME_CONFLICT
+                    refused -> OUTCOME_REFUSED
+                    else -> OUTCOME_FAILED
+                }
+                store.log(visitId, row.change.kind, outcome, error.code ?: error.message)
             }
             val duplicate = if (response.status == HttpStatusCode.Conflict) duplicateReason(error.code) else null
             val added = row.change.addedExtinguisherId()
@@ -466,16 +496,57 @@ class SyncEngine(
         return db { store.visitOwner(visitId) } == user
     }
 
+    /** True when a visit's changes wait on the user: one of them is in conflict or was refused. */
+    private fun List<OutboxEntry>.waitsOnUser(): Boolean = any { it.conflict || it.refused }
+
+    /** The conflict or refusal that [visitId]'s changes ([rows]) wait on. */
+    private fun problemOf(visitId: String, rows: List<OutboxEntry>): SyncState =
+        if (rows.any { it.conflict }) conflictOf(visitId, rows) else refusalOf(visitId, rows)
+
     /** The conflict of [visitId], of the kind its first marked change recorded. */
     private fun conflictOf(visitId: String, rows: List<OutboxEntry>): SyncState.Conflict =
         SyncState.Conflict(visitId, ConflictKind.fromCode(rows.firstOrNull { it.conflict }?.lastError) ?: ConflictKind.VISIT_CHANGED)
 
-    /** After a user choice: a conflict of the signed-in user still left, changes held for another, or [SyncState.Idle]. */
+    /** The refusal of [visitId], as the server gave it when its change was parked. */
+    private fun refusalOf(visitId: String, rows: List<OutboxEntry>): SyncState.Failed {
+        val row = rows.first { it.refused }
+        val message = row.refusedMessage ?: row.lastError.orEmpty()
+        val duplicate = duplicateReason(row.lastError)
+        val added = row.change.addedExtinguisherId()
+        return if (duplicate != null && added != null) SyncState.Failed(visitId, message, duplicate, added) else SyncState.Failed(visitId, message)
+    }
+
+    /**
+     * A pass with nothing to send: the state from the outbox alone. With the user the app holds, another user's
+     * visits are held for them; without one (a background pass), every conflict and refusal is reported.
+     */
+    private suspend fun reportFromOutbox(byVisit: Map<String, List<OutboxEntry>>) {
+        val user = knownUserId()
+        val (mine, others) = if (user == null) {
+            byVisit to emptyMap()
+        } else {
+            db { byVisit.entries.partition { store.visitOwner(it.key) == user } }
+                .let { (m, o) -> m.associate { it.key to it.value } to o.associate { it.key to it.value } }
+        }
+        _state.value = finalState(mine.map { (visitId, rows) -> problemOf(visitId, rows) }, offline = false, held = others.values.sumOf { it.size })
+    }
+
+    /**
+     * After a user choice: a conflict or refusal of the signed-in user still left, changes held for another, or
+     * [SyncState.Idle].
+     */
     private suspend fun settledState(): SyncState {
         val queue = queue(signedInUserId())
-        val conflicts = queue.mine.filterValues { rows -> rows.any { it.conflict } }.map { (visitId, rows) -> conflictOf(visitId, rows) }
-        return finalState(conflicts, offline = false, held = queue.held)
+        val problems = queue.mine.filterValues { it.waitsOnUser() }.map { (visitId, rows) -> problemOf(visitId, rows) }
+        return finalState(problems, offline = false, held = queue.held)
     }
+
+    /**
+     * A 4xx the same request would get again: not `401` (the session, renewed by the client), `408` or `429` (the
+     * server's load).
+     */
+    private fun HttpStatusCode.isPermanentRefusal(): Boolean =
+        value in 400..499 && this != HttpStatusCode.Unauthorized && this != HttpStatusCode.RequestTimeout && this != HttpStatusCode.TooManyRequests
 
     private suspend fun settle() {
         _state.value = settledState()
@@ -494,6 +565,7 @@ class SyncEngine(
         const val OUTCOME_SENT = "sent"
         const val OUTCOME_CONFLICT = "conflict"
         const val OUTCOME_FAILED = "failed"
+        const val OUTCOME_REFUSED = "refused"
 
         /** useServer on a visit the server does not have: the device keeps it and its changes. */
         const val MISSING_ON_SERVER = "A visita já não existe no servidor; as alterações ficam guardadas no dispositivo"

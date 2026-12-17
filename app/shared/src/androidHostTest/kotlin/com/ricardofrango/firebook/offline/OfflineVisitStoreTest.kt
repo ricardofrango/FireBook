@@ -129,6 +129,46 @@ class OfflineVisitStoreTest {
     }
 
     @Test
+    fun refused_keepsTheServersMessage_untilItsVisitIsCleared() {
+        store.saveAndEnqueue(visit("v1", "i1"), change("v1", ChangeKind.OPEN))
+        store.saveAndEnqueue(visit("v1", "i1"), change("v1"))
+        store.saveAndEnqueue(visit("v2", "i1"), change("v2"))
+        val first = store.pending().first()
+
+        store.markRefused(first.seq, "invalid_visit_record", "O registo não é válido")
+
+        val v1 = store.pendingFor("v1")
+        assertEquals(listOf(true, false), v1.map { it.refused })
+        assertEquals("O registo não é válido", v1[0].refusedMessage)
+        assertEquals("invalid_visit_record", v1[0].lastError)
+        assertEquals(1, v1[0].attempts)
+        assertEquals(false, store.pendingFor("v2").single().refused)
+
+        store.clearRefused("v1")
+
+        assertEquals(listOf(false, false), store.pendingFor("v1").map { it.refused })
+        assertEquals(null, store.pendingFor("v1")[0].refusedMessage)
+    }
+
+    @Test
+    fun sendableCount_leavesOutTheVisitsInConflictOrRefused() = runTest {
+        listOf("v1", "v2", "v3").forEach { id ->
+            store.saveAndEnqueue(visit(id, "i1"), change(id, ChangeKind.OPEN))
+            store.saveAndEnqueue(visit(id, "i1"), change(id))
+        }
+        val firsts = store.pending().groupBy { it.change.visitId }.mapValues { it.value.first().seq }
+        store.markFailed(firsts.getValue("v1"), "visit_changed", conflict = true)
+        store.markRefused(firsts.getValue("v2"), "invalid_request", "Pedido inválido")
+
+        // Only v3 can be sent: the later changes of v1 and v2 wait on their first one
+        assertEquals(2, store.sendableCount().first())
+        assertEquals(6, store.pendingCount().first())
+
+        store.clearRefused("v2")
+        assertEquals(4, store.sendableCount().first())
+    }
+
+    @Test
     fun owner_isWhoQueuedTheFirstChange_andStaysWhileChangesAreQueued() {
         store.saveAndEnqueue(visit("v1", "i1"), change("v1", ChangeKind.OPEN), owner = "a")
         // Another user's change does not take over a visit with queued changes

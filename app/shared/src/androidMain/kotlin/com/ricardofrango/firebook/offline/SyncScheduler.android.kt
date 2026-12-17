@@ -20,7 +20,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Triggers [SyncEngine.syncOnce] on Android:
  * - when a network becomes available (also right after [start] when the device is already online);
- * - every 15 minutes through WorkManager ([SyncWorker], needs a connection), kept only while changes are pending.
+ * - every 15 minutes through WorkManager ([SyncWorker], needs a connection), kept only while changes can be sent: not
+ *   for changes in conflict or refused by the server, which wait on the user (HIGH-005);
  *
  * It also refreshes the offline package ([OfflinePackageRefresher]), which downloads it again when it is older than
  * [OfflineConfig.packageMaxAge]: at start, after the pending changes are sent when a network becomes available, and
@@ -66,7 +67,7 @@ class SyncScheduler(
         )
 
         scope.launch {
-            engine.pendingCount().map { it > 0 }.distinctUntilChanged().collect { pending ->
+            engine.sendableCount().map { it > 0 }.distinctUntilChanged().collect { pending ->
                 val workManager = WorkManager.getInstance(context)
                 if (pending) {
                     val request = PeriodicWorkRequestBuilder<SyncWorker>(PERIOD_MINUTES, TimeUnit.MINUTES)
@@ -76,7 +77,7 @@ class SyncScheduler(
                 } else {
                     // Never while a pass runs: cancelling the job would cancel the worker's pass midway
                     engine.whenNotSyncing {
-                        if (engine.pendingCount().first() == 0) workManager.cancelUniqueWork(WORK_NAME)
+                        if (engine.sendableCount().first() == 0) workManager.cancelUniqueWork(WORK_NAME)
                     }
                 }
             }

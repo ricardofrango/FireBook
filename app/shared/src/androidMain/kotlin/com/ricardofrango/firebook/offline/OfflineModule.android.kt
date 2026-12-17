@@ -65,8 +65,9 @@ internal fun offlineCoreModule(): Module = module {
     single {
         val session = get<SessionStore>()
         val auth = get<AuthRepository>()
-        // The signed-in user, loaded from the server when the app has not loaded it yet (a background pass)
-        SyncEngine(get(), get(), ApiJson) {
+        // The signed-in user, loaded from the server when the app has not loaded it yet (a background pass). A pass
+        // with nothing to send uses only the user the app holds, so it makes no request
+        SyncEngine(get(), get(), ApiJson, knownUserId = { session.user.value?.id }) {
             session.user.value?.id ?: (auth.currentUser() as? CurrentUserResult.Success)?.user?.id
         }
     }
@@ -94,7 +95,8 @@ internal fun offlineCoreModule(): Module = module {
             override val changes: Flow<PendingChanges> =
                 combine(engine.pendingCount(), session.user) { _, user -> engine.pendingChanges(user?.id) }
             override val online: Flow<Boolean> = engine.state.map { it !is SyncState.Waiting }
-            override suspend fun sendNow() = engine.syncOnce()
+            // The user asked to send before logging out: refused changes are tried again too
+            override suspend fun sendNow() = engine.syncOnce(retryRefused = true)
         }
     }
     // Replaces the online binding of the shared data module. With no offline database, the online one as on iOS

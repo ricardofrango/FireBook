@@ -111,6 +111,32 @@ class OfflineHomeRepositoryTest {
     }
 
     @Test
+    fun aVisitConcludedThisMonth_whoseChangesWereRefusedOrInConflict_isSubmitRefused() = runTest {
+        store.replacePackage(
+            OfflinePackageResponse(
+                downloadedAt = downloadedAt.toString(),
+                installations = listOf(installation("i1", "Alfa", "Edifício"), installation("i2", "Beta", "Edifício")),
+                workshops = listOf(workshop),
+                rejectionReasons = listOf(RejectionReasonDto("R1", "Corroido")),
+            ),
+        )
+        listOf("i1", "i2").forEach { id ->
+            store.saveAndEnqueue(
+                openVisit(id, status = VisitStatus.SUBMITTED),
+                OutboxChange(ChangeKind.SUBMIT, "v-$id", "POST", "visits/v-$id/submit", "{}", ifMatch = null),
+                owner = "tech-1",
+            )
+        }
+        val (refused, conflict) = store.pending()
+        store.markRefused(refused.seq, "invalid_request", "Pedido inválido")
+        store.markFailed(conflict.seq, "visit_changed", conflict = true)
+
+        // Sending it again on its own would not help: the user must look at it on the "Sincronização" screen
+        val states = repository.load()!!.installations.map { it.visitState }
+        assertEquals(listOf(OfflineVisitState.SUBMIT_REFUSED, OfflineVisitState.SUBMIT_REFUSED), states)
+    }
+
+    @Test
     fun aVisitConcludedThisMonth_whoseSubmitWasSent_isSent() = runTest {
         store.replacePackage(
             OfflinePackageResponse(
