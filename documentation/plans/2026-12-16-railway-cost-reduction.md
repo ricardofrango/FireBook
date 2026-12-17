@@ -4,7 +4,7 @@
 
 **Scope**: stg only. Serverless (sleeping when idle) is for stg; prod keeps always-on services. Prod does not exist yet, so every prod setting below is a default to keep, not a change to make.
 
-**Status**: approved and in progress (2026-12-17). Tracked as TECH-005, and step 3 as HIGH-005, in ISSUES_TO_FIX.md. Step 3 is done ([#43](https://github.com/ricardofrango/FireBook/pull/43)); step 2 is in [#44](https://github.com/ricardofrango/FireBook/pull/44).
+**Status**: approved and in progress (2026-12-17). Tracked as TECH-005, and step 3 as HIGH-005, in ISSUES_TO_FIX.md. Step 3 is done ([#43](https://github.com/ricardofrango/FireBook/pull/43)) and step 2 is done ([#44](https://github.com/ricardofrango/FireBook/pull/44)). Since 2026-12-17 the stg server runs serverless (step 2.3), with the pool settings from steps 1 and 2. Still open: step 0's figures, the usage limits, and step 4.
 
 ## What stg runs today
 
