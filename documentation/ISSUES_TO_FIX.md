@@ -266,7 +266,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Related Issues**: MVP-011, HIGH-001
 
 ### [HIGH-005] Refused Offline Changes Are Retried in the Background Forever
-**Status**: Planned (2026-12-16, step 3 of `documentation/plans/2026-12-16-railway-cost-reduction.md`)
+**Status**: Done (2026-12-17, [#43](https://github.com/ricardofrango/FireBook/pull/43)): refusals are parked, a pass with nothing to send makes no request, and the periodic job runs only while a change can be sent (see TECHNICAL.md, Offline & Sync). Parked changes are also tried again by themselves when the app opens and after each package refresh. Step 3 of `documentation/plans/2026-12-16-railway-cost-reduction.md`. The manual check on a phone is still open.
 **Priority**: 🟠 High
 **Description**: On Android the 15-minute sync job runs while any change waits in the outbox, including conflicts and changes the server refused, which only the user can resolve on the Sincronização screen. With the app closed, each run first asks the server for the signed-in user (`GET auth/me`), even when it then sends nothing. A refusal that is not a conflict (a 4xx such as a duplicate number) is also sent again on every run and refused the same way. The home row of such a submit keeps saying "A enviar".
 **Impact**: One stuck change makes the phone call the server every 15 minutes until the user resolves it. This wastes battery and mobile data and keeps the stg server from sleeping (TECH-005).
@@ -275,8 +275,8 @@ Build these in order. Each item depends on the ones before it, so do not start a
 - A 4xx refusal that is not a conflict, `401`, `408` or `429` is parked with the server's message and is not sent again in the background; `5xx` and network failures are still retried
 - A background run with nothing that can be sent makes no request, `auth/me` included
 - The periodic job runs only while a change can be sent; conflicts and refusals still show on the Sincronização screen and still block logout
-- "Enviar agora" and "Tentar novamente" send parked changes again
-- The home row of a refused or conflicting submit shows "Por resolver: ver Sincronização"
+- "Enviar agora" and "Tentar novamente" send parked changes again; so do the app opening and each package refresh, in case the cause was fixed meanwhile
+- The home row of a refused or conflicting submit shows «Por resolver: veja "Sincronização"»
 **Related Issues**: MVP-011, HIGH-004, TECH-005
 
 ---
@@ -628,7 +628,7 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 ## Statistics
 
 - **Total Issues**: 48 (not counting the "Completed Features" list)
-- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 16, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004)
+- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 3 (LOW-001, FOUND-009, FOUND-010), On hold 3, Planned 15, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004), Done in PR #43 1 (HIGH-005)
 - **By area**: Foundations 10, MVP 10, Features 6, Technical debt 5, Critical 2, High 5, Medium 3, Low 3, Decisions 3, UI 1
 
 ---

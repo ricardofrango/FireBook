@@ -752,6 +752,65 @@ class SyncEngineTest {
     }
 
     @Test
+    fun retryRefused_sendsTheRefusedChangesOfTheUserTheAppKnows() = runTest {
+        enqueue(submit("v1"))
+        server = { errorReply(HttpStatusCode.BadRequest, ErrorCodes.INVALID_REQUEST) }
+        val engine = engine()
+        engine.syncOnce()
+
+        // The office fixed the cause meanwhile; the app opens (or the package was refreshed)
+        known = "u1"
+        server = { visitReply(visit("v1", VisitStatus.SUBMITTED)) }
+        sent.clear()
+        engine.retryRefused()
+
+        assertEquals(listOf("visits/v1/submit"), sent.map { it.path })
+        assertEquals(emptyList(), store.pending())
+        assertEquals(SyncState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun retryRefused_withNothingRefused_asksNothingOfTheServer() = runTest {
+        known = "u1"
+        val engine = engine()
+        engine.retryRefused()
+
+        enqueue(save("v1", "e1", 0, 5.0))
+        server = { errorReply(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED) }
+        engine.syncOnce()
+        sent.clear()
+        lookups = 0
+        // A conflict waits on the user's choice, not on a retry
+        engine.retryRefused()
+
+        assertEquals(emptyList(), sent)
+        assertEquals(0, lookups)
+    }
+
+    @Test
+    fun retryRefused_leavesAnotherTechniciansRefusal_andAnUnknownUsers() = runTest {
+        store.saveAndEnqueue(visit("v2"), open("v2"), owner = "u2")
+        signedIn = "u2"
+        server = { errorReply(HttpStatusCode.BadRequest, ErrorCodes.INVALID_REQUEST) }
+        val engine = engine()
+        engine.syncOnce()
+        sent.clear()
+        lookups = 0
+
+        // No user known: nothing is asked of the server to find out
+        known = null
+        engine.retryRefused()
+        // u1 is signed in: u2's refusal is not theirs to send
+        known = "u1"
+        signedIn = "u1"
+        engine.retryRefused()
+
+        assertEquals(emptyList(), sent)
+        assertEquals(0, lookups)
+        assertEquals(true, pendingFor("v2").single().refused)
+    }
+
+    @Test
     fun temporaryFailures_areNotParked_andAreSentAgainOnTheNextPass() = runTest {
         enqueue(open("v1"))
         val engine = engine()

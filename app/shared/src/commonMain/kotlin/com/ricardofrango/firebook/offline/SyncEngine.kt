@@ -148,6 +148,19 @@ class SyncEngine(
 
     private val running = Mutex()
 
+    /**
+     * Sends again the refused changes of the user the app holds, in case the cause was fixed meanwhile (the office
+     * corrected the registry): run when the app opens and after each package refresh, moments that reach the server
+     * anyway. With no such user, or no refused change of theirs, it asks nothing of the server.
+     */
+    suspend fun retryRefused() {
+        val user = knownUserId() ?: return
+        val anyOfMine = db {
+            store.pending().filter { it.refused }.map { it.change.visitId }.distinct().any { store.visitOwner(it) == user }
+        }
+        if (anyOfMine) syncOnce(retryRefused = true)
+    }
+
     /** How many changes wait in the outbox, sendable or not; logout is refused while this is above zero. */
     fun pendingCount(): Flow<Int> = store.pendingCount()
 

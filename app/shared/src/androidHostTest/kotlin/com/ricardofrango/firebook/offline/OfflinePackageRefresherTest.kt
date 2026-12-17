@@ -51,6 +51,9 @@ class OfflinePackageRefresherTest {
     private var reply: () -> Any = { error("no reply set") }
     private var requests = 0
 
+    /** The path of each request other than the package download: the visit changes sent. */
+    private val changesSent = mutableListOf<String>()
+
     private val workshop = WorkshopDto(id = "w1", kind = WorkshopKind.FIXED, name = "Oficina")
 
     private fun installation(id: String) = OfflineInstallationDto(
@@ -75,7 +78,16 @@ class OfflinePackageRefresherTest {
     )
 
     private val client = HttpClient(
-        MockEngine {
+        MockEngine { request ->
+            val path = request.url.encodedPath.removePrefix("/")
+            if (path != "technician/offline-package") {
+                changesSent += path
+                // The server now takes the change and answers with the visit, so the engine drops it from the outbox
+                return@MockEngine respond(
+                    ApiJson.encodeToString(VisitResponse.serializer(), refusedVisit), HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
             requests++
             when (val r = reply()) {
                 is OfflinePackageResponse -> respond(
@@ -92,7 +104,60 @@ class OfflinePackageRefresherTest {
         defaultRequest { url("https://api.test/") }
     }
 
-    private val engine = SyncEngine(store, client, ApiJson) { "tech-1" }
+    private val engine = SyncEngine(store, client, ApiJson, knownUserId = { "tech-1" }) { "tech-1" }
+
+    private val refusedVisit = VisitResponse(
+        id = "v9",
+        installation = VisitInstallationDto("i1", "Inst i1", "c1", "Cliente", "100"),
+        status = VisitStatus.SUBMITTED,
+        workshop = workshop,
+        technician = UserRefDto("tech-1", "Tecnico"),
+        openedAt = "2026-12-04T10:00:00Z",
+        visitDate = "2026-12-04",
+        extinguishers = emptyList(),
+        blockers = emptyList(),
+        rejectionReasons = emptyList(),
+    )
+
+    /** A submit of tech-1 the server refused for good, parked in the outbox. */
+    private fun parkRefusedSubmit() {
+        store.saveAndEnqueue(
+            refusedVisit,
+            OutboxChange(ChangeKind.SUBMIT, "v9", "POST", "visits/v9/submit", "{}", ifMatch = null),
+            owner = "tech-1",
+        )
+        store.markRefused(store.pending().single().seq, "invalid_request", "Pedido inválido")
+    }
+
+    @Test
+    fun aRefresh_sendsTheRefusedChangesAgain() = runTest {
+        storePackage(downloadedAt, "i1")
+        parkRefusedSubmit()
+        clock.now = downloadedAt + 7.hours
+        reply = { pkg(clock.now(), "i1") }
+
+        assertEquals(DownloadResult.Done(1), refresher().refreshIfDue())
+
+        assertEquals(listOf("visits/v9/submit"), changesSent)
+        assertEquals(emptyList(), store.pending())
+    }
+
+    @Test
+    fun noRefresh_orAFailedOne_leavesTheRefusedChangesParked() = runTest {
+        storePackage(downloadedAt, "i1")
+        parkRefusedSubmit()
+
+        clock.now = downloadedAt + 1.hours
+        assertNull(refresher().refreshIfDue())
+        clock.now = downloadedAt + 7.hours
+        reply = { error("no connection") }
+        assertEquals(DownloadResult.NoConnection, refresher().refreshIfDue())
+        reply = { HttpStatusCode.InternalServerError }
+        assertEquals(DownloadResult.Failed, refresher().refreshIfDue())
+
+        assertEquals(emptyList(), changesSent)
+        assertEquals(true, store.pending().single().refused)
+    }
 
     private fun refresher() = OfflinePackageRefresher(
         store = store,
