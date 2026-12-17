@@ -148,17 +148,30 @@ sealed interface StorageConfig {
  * Connection settings for the environment's PostgreSQL database.
  *
  * @property url JDBC URL, for example `jdbc:postgresql://localhost:5432/firebook_dev`.
+ * @property minIdle Connections the pool keeps open while idle (`DATABASE_MIN_IDLE`), 0 to [maxPoolSize]. By default
+ *   [maxPoolSize]: the pool stays full. 0 lets every idle connection close, so an unused server sends nothing to the
+ *   database and can sleep (Railway serverless on stg).
+ * @property idleTimeoutMs How long a connection above [minIdle] stays idle before it is closed
+ *   (`DATABASE_IDLE_TIMEOUT_MS`), at least HikariCP's minimum of 10000 ms. Default 600000.
  */
 data class DatabaseConfig(
     val url: String,
     val user: String,
     val password: String,
     val maxPoolSize: Int,
+    val minIdle: Int = maxPoolSize,
+    val idleTimeoutMs: Long = DEFAULT_IDLE_TIMEOUT_MS,
 ) {
     // Keeps the password out of logs and error messages
-    override fun toString(): String = "DatabaseConfig(url=$url, user=$user, maxPoolSize=$maxPoolSize)"
+    override fun toString(): String =
+        "DatabaseConfig(url=$url, user=$user, maxPoolSize=$maxPoolSize, minIdle=$minIdle, idleTimeoutMs=$idleTimeoutMs)"
 
     companion object {
+        const val DEFAULT_IDLE_TIMEOUT_MS = 600_000L
+
+        /** HikariCP's smallest idle timeout; a lower one is raised to it with only a warning. */
+        const val MIN_IDLE_TIMEOUT_MS = 10_000L
+
         fun from(config: ApplicationConfig): DatabaseConfig {
             val url = config.propertyOrNull("firebook.database.url")?.getString()
                 ?: error("DATABASE_URL is not set")
@@ -169,12 +182,23 @@ data class DatabaseConfig(
                 ?: error("DATABASE_USER is not set")
             val password = config.propertyOrNull("firebook.database.password")?.getString().orEmpty()
             val maxPoolSize = config.propertyOrNull("firebook.database.maxPoolSize")?.getString() ?: "10"
+            val poolSize = maxPoolSize.toIntOrNull()?.takeIf { it > 0 }
+                ?: error("DATABASE_MAX_POOL_SIZE must be a positive number")
+            val minIdle = config.propertyOrNull("firebook.database.minIdle")?.getString()?.let { value ->
+                value.toIntOrNull()?.takeIf { it in 0..poolSize }
+                    ?: error("DATABASE_MIN_IDLE must be a number from 0 to DATABASE_MAX_POOL_SIZE ($poolSize)")
+            } ?: poolSize
+            val idleTimeoutMs = config.propertyOrNull("firebook.database.idleTimeoutMs")?.getString()?.let { value ->
+                value.toLongOrNull()?.takeIf { it >= MIN_IDLE_TIMEOUT_MS }
+                    ?: error("DATABASE_IDLE_TIMEOUT_MS must be a number of ms, at least $MIN_IDLE_TIMEOUT_MS")
+            } ?: DEFAULT_IDLE_TIMEOUT_MS
             return DatabaseConfig(
                 url = url,
                 user = user,
                 password = password,
-                maxPoolSize = maxPoolSize.toIntOrNull()?.takeIf { it > 0 }
-                    ?: error("DATABASE_MAX_POOL_SIZE must be a positive number"),
+                maxPoolSize = poolSize,
+                minIdle = minIdle,
+                idleTimeoutMs = idleTimeoutMs,
             )
         }
     }

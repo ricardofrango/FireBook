@@ -4,7 +4,7 @@
 
 **Scope**: stg only. Serverless (sleeping when idle) is for stg; prod keeps always-on services. Prod does not exist yet, so every prod setting below is a default to keep, not a change to make.
 
-**Status**: proposal, waiting for review (2026-12-16). Tracked as TECH-005, and step 3 as HIGH-005, in ISSUES_TO_FIX.md.
+**Status**: approved and in progress (2026-12-17). Tracked as TECH-005, and step 3 as HIGH-005, in ISSUES_TO_FIX.md. Step 3 is done ([#43](https://github.com/ricardofrango/FireBook/pull/43)); step 2 is in PR `feature/server-can-sleep`.
 
 ## What stg runs today
 
@@ -72,7 +72,8 @@ So the server sends traffic to Postgres forever and never sleeps. Changes:
    - Tests: `ServerConfigTest` reads both values and their defaults. Docs: two rows in the TECHNICAL.md Environments table.
 2. **Retry the apps' requests on a cold start**:
    - A request to a sleeping server can get a `502` while it wakes. The JVM starts in about 3.5 s locally, plus the time to reach Postgres.
-   - Install Ktor's `HttpRequestRetry` in `network/HttpClientFactory.kt`: retry `502`, `503` and connection failures, for `GET` only, about 3 times with growing delays (1 s, 2 s, 4 s).
+   - Install Ktor's `HttpRequestRetry` in `network/HttpClientFactory.kt`: retry `502` and `503`, for `GET` only, 3 times with growing delays (1 s, 2 s, 4 s).
+   - Connection failures are not retried (changed while implementing): Railway's proxy answers a cold start with a `502`, so the connection itself succeeds. With no network, retrying would make every read wait about 7 s before the app falls back to its offline data.
    - Writes are not retried, to avoid doing a change twice. The offline outbox already retries those on its own.
    - This also helps prod during deploys.
    - Tests: a `MockEngine` test that a `GET` answered `502` then `200` succeeds, and a `POST` answered `502` is not repeated.
