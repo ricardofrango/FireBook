@@ -52,6 +52,7 @@ import com.ricardofrango.firebook.extinguishers.routes.ExtinguisherUseCases
 import com.ricardofrango.firebook.extinguishers.routes.extinguishersRoutes
 import com.ricardofrango.firebook.logging.RequestLogging
 import com.ricardofrango.firebook.planning.data.PostgresPlanningRepository
+import com.ricardofrango.firebook.reports.data.PostgresReportRepository
 import com.ricardofrango.firebook.planning.domain.ListDueExtinguishersUseCase
 import com.ricardofrango.firebook.planning.domain.ListPlanningUseCase
 import com.ricardofrango.firebook.planning.domain.MaintenanceSchedule
@@ -114,6 +115,9 @@ fun Application.module() {
             log.info("Created bootstrap administrator ${admin.email}")
         }
     }
+
+    // Numbering series the reports refer to; a series already stored is left as it is
+    PostgresReportRepository(database).seed(serverConfig.reportSeries)
 
     install(RequestLogging)
     install(ContentNegotiation) { json() }

@@ -12,6 +12,7 @@ class ServerConfigTest {
         "firebook.database.user" to "firebook",
         "firebook.database.password" to "secret",
         "firebook.auth.jwtSecret" to "jwt-secret-with-at-least-32-characters",
+        "firebook.report.series.official" to "true",
         "firebook.storage.type" to "s3",
         "firebook.storage.s3.endpoint" to "https://storage.example.com",
         "firebook.storage.s3.bucket" to "firebook-prod",
@@ -236,5 +237,38 @@ class ServerConfigTest {
 
         assertFailsWith<IllegalStateException> { ServerConfig.from(configWith(*local)) }
         assertEquals(StorageConfig.Local("/tmp/files"), ServerConfig.from(configWith(*local, "firebook.environment" to "dev")).storage)
+    }
+
+    @Test
+    fun reportSeries_defaultsToProvisional() {
+        val config = ServerConfig.from(configWith("firebook.environment" to "stg", without = "firebook.report.series.official"))
+
+        assertEquals(ReportSeriesConfig(code = "PROV", prefix = "PROV", yearly = true, official = false), config.reportSeries)
+        assertEquals(TechnicalLeadConfig(name = null, nif = null), config.technicalLead)
+    }
+
+    @Test
+    fun reportSeries_readsEnvironment() {
+        val config = ServerConfig.from(
+            configWith(
+                "firebook.report.series.code" to "AL24",
+                "firebook.report.series.prefix" to "AL",
+                "firebook.report.series.yearly" to "false",
+                "firebook.report.technicalLead.name" to "Maria Silva",
+                "firebook.report.technicalLead.nif" to "123456789",
+            ),
+        )
+
+        assertEquals(ReportSeriesConfig(code = "AL24", prefix = "AL", yearly = false, official = true), config.reportSeries)
+        assertEquals(TechnicalLeadConfig(name = "Maria Silva", nif = "123456789"), config.technicalLead)
+    }
+
+    @Test
+    fun prod_refusesANonOfficialSeries() {
+        val error = assertFailsWith<IllegalStateException> {
+            ServerConfig.from(configWith(without = "firebook.report.series.official"))
+        }
+
+        assertContains(error.message.orEmpty(), "REPORT_SERIES_OFFICIAL")
     }
 }
