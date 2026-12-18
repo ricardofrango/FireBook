@@ -150,8 +150,8 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: The rules live in `DueDates` on the server; the apps only show what the server computes.
 
 ### [MVP-012] Maintenance report PDF: generate, store and send
-**Status**: Planned (blocked on decisions 5 and 9, see below)
-**Depends on**: MVP-009, MVP-010, FEAT-004 (signatures on the report)
+**Status**: Planned. Design approved (2026-12-18, `documentation/specs/2026-12-18-report-pdf-design.md`): PDFBox on the server, provisional numbering on stg until decision 5; sending waits for decision 9
+**Depends on**: MVP-009, MVP-010 (the report's signatures are already collected when a visit is concluded; the consent form, FEAT-004, is a separate document)
 **Scope**: "Validation and PDF according to template" of REQUIREMENTS section 20, Phase 1, following the client's template `Relatório Extintores tipo AL24` (REQUIREMENTS section 8):
 - **Generate** the Individualized Extinguisher Maintenance Report when a visit is validated:
   - landscape A4, ORIGINAL and COPY;
