@@ -149,6 +149,25 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Done when**: Each extinguisher's next charge and hydraulic test follow the rule for its agent and type on the server, the apps show them, and the rules have tests.
 **Notes**: The rules live in `DueDates` on the server; the apps only show what the server computes.
 
+### [MVP-012] Maintenance report PDF: generate, store and send
+**Status**: Planned (blocked on decisions 5 and 9, see below)
+**Depends on**: MVP-009, MVP-010, FEAT-004 (signatures on the report)
+**Scope**: "Validation and PDF according to template" of REQUIREMENTS section 20, Phase 1, following the client's template `Relatório Extintores tipo AL24` (REQUIREMENTS section 8):
+- **Generate** the Individualized Extinguisher Maintenance Report when a visit is validated:
+  - landscape A4, ORIGINAL and COPY;
+  - the statement of responsibility (8.4.1);
+  - the header (8.2);
+  - the equipment grid with up to 12 extinguishers per page and the header repeated on the next pages (8.3);
+  - the footer with the code legend, the signatures and the workshop (8.4).
+- **Number** it at validation: unique and sequential per series, never reused (8.5).
+- **Store** the PDF in the bucket, named `RIME_<number>_<customer>_<date>.pdf`, together with the data used to build it. A correction creates a new version linked to the original, with the reason, the user and the date (8.5). Any profile can open a visit's report; the extinguisher's "Histórico" links to it (MVP-010).
+- **Send** it by email to the customer's contacts when the customer consented to receive reports by email (decision 21). The office issues and sends validated reports (REQUIREMENTS section 3.4).
+**Done when**: Validating a visit produces a numbered PDF that matches the template, it is stored in the bucket and can be opened on Android, iOS and the web, a correction creates a new version without changing the old one, customers with consent receive it by email, and the generation, numbering, storage and sending have tests.
+**Notes**: Today nothing is generated, stored or sent: the bucket holds only extinguisher photos, and the server has no PDF library and no email provider. Blockers:
+- Decision 5 (REQUIREMENTS section 21): the official rules for report numbering and ATCUD, from the client. The number goes in the header, so the PDF cannot be final without it.
+- Decision 9: the email provider. Only sending waits on it; generating and storing can go ahead.
+Compare the PDF with the original `.doc` template page by page before marking it done. Automatic sending without the office is Phase 2 ("Automatic document sending").
+
 ### [FOUND-009] Save login in the password manager
 **Status**: In progress: Android saves after login and after a password change ([#27](https://github.com/ricardofrango/FireBook/pull/27)) and signs in with a saved login ([#28](https://github.com/ricardofrango/FireBook/pull/28)); the web saves and signs in with a saved login in Chromium-based browsers (2026-12-03, [#31](https://github.com/ricardofrango/FireBook/pull/31); a pasted or autofilled login is offered for saving too, 2026-12-04, [#33](https://github.com/ricardofrango/FireBook/pull/33)); iOS is open and not a priority yet
 **Depends on**: FOUND-003; the stg and prod web domains (for linking the apps to the website)
@@ -627,9 +646,9 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 
 ## Statistics
 
-- **Total Issues**: 48 (not counting the "Completed Features" list)
-- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 4 (LOW-001, FOUND-009, FOUND-010, TECH-005), On hold 3, Planned 14, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004), Done in PR #43 1 (HIGH-005)
-- **By area**: Foundations 10, MVP 10, Features 6, Technical debt 5, Critical 2, High 5, Medium 3, Low 3, Decisions 3, UI 1
+- **Total Issues**: 49 (not counting the "Completed Features" list)
+- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 4 (LOW-001, FOUND-009, FOUND-010, TECH-005), On hold 3, Planned 15, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004), Done in PR #43 1 (HIGH-005)
+- **By area**: Foundations 10, MVP 11, Features 6, Technical debt 5, Critical 2, High 5, Medium 3, Low 3, Decisions 3, UI 1
 
 ---
 
