@@ -386,7 +386,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Description**: The web app keeps its tokens in browser session storage, which a script injected into the page could read. The server should set the refresh token as an `HttpOnly`, `Secure`, `SameSite=Strict` cookie for web clients and read it on `POST /auth/refresh`, so page scripts never see it. Needs CORS with credentials for the web origin. See TECHNICAL.md, Authentication and sessions.
 
 ### [TECH-005] Reduce the Railway costs of stg
-**Status**: In Progress (2026-12-17, plan in `documentation/plans/2026-12-16-railway-cost-reduction.md`). Step 3 done ([#43](https://github.com/ricardofrango/FireBook/pull/43), HIGH-005). Step 2 (pool idle settings, `GET` retry on a cold start) in [#44](https://github.com/ricardofrango/FireBook/pull/44). Steps 0 and 1 (measure, Railway settings) and the serverless toggles are done in the Railway dashboard.
+**Status**: In Progress (2026-12-17, plan in `documentation/plans/2026-12-16-railway-cost-reduction.md`). Step 3 done ([#43](https://github.com/ricardofrango/FireBook/pull/43), HIGH-005). Step 2 done ([#44](https://github.com/ricardofrango/FireBook/pull/44), pool idle settings and a `GET` retry on a cold start). Since 2026-12-17 the stg server runs serverless, with `DATABASE_MAX_POOL_SIZE=3`, `DATABASE_MIN_IDLE=0` and `DATABASE_IDLE_TIMEOUT_MS=10000`. Still open: step 0 (usage figures before and after), the usage limits, and the Postgres serverless experiment (step 4).
 **Priority**: 🟡 Medium
 **Description**: Run stg for as little as possible, ideally inside the Hobby plan's included usage, without changing how prod will run. The plan covers:
 - measuring current usage;
