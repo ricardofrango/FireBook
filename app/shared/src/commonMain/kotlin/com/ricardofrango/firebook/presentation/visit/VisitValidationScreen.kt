@@ -40,6 +40,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.common.timeInPortugal
 import com.ricardofrango.firebook.presentation.common.IconChip
+import com.ricardofrango.firebook.presentation.components.ReportCard
+import com.ricardofrango.firebook.presentation.components.ReportOpenState
+import com.ricardofrango.firebook.presentation.components.rememberReportOpening
 import com.ricardofrango.firebook.presentation.common.RefreshOnReturn
 import com.ricardofrango.firebook.presentation.components.BackLink
 import com.ricardofrango.firebook.presentation.components.DetailsTopBar
@@ -226,6 +229,8 @@ fun VisitReviewScreen(viewModel: VisitReviewViewModel, onBack: () -> Unit, onOpe
     RefreshOnReturn { viewModel.load(quietly = true) }
     val wide = LocalWideLayout.current
     val content = uiState as? VisitReviewUiState.Content
+    val reportState by viewModel.reportOpening.state.collectAsStateWithLifecycle()
+    val openReport = rememberReportOpening(viewModel.reportOpening)
     var confirm by remember { mutableStateOf(false) }
     val title = stringResource(if (content?.visit?.status == VisitStatus.VALIDATED) Res.string.review_title_validated else Res.string.review_title)
 
@@ -257,7 +262,7 @@ fun VisitReviewScreen(viewModel: VisitReviewViewModel, onBack: () -> Unit, onOpe
                         retryText = if (state.error == LoadError.NOT_FOUND) null else stringResource(Res.string.action_retry),
                         onRetry = { viewModel.load() },
                     )
-                    is VisitReviewUiState.Content -> Review(state, onOpenExtinguisher)
+                    is VisitReviewUiState.Content -> Review(state, reportState, openReport, onOpenExtinguisher)
                 }
             }
         }
@@ -287,7 +292,12 @@ fun VisitReviewScreen(viewModel: VisitReviewViewModel, onBack: () -> Unit, onOpe
 }
 
 @Composable
-private fun ColumnScope.Review(state: VisitReviewUiState.Content, onOpenExtinguisher: (String) -> Unit) {
+private fun ColumnScope.Review(
+    state: VisitReviewUiState.Content,
+    reportState: ReportOpenState,
+    openReport: (visitId: String, fileName: String) -> Unit,
+    onOpenExtinguisher: (String) -> Unit,
+) {
     val visit = state.visit
     val validated = visit.status == VisitStatus.VALIDATED
     if (state.justValidated) {
@@ -337,6 +347,8 @@ private fun ColumnScope.Review(state: VisitReviewUiState.Content, onOpenExtingui
 
     SectionTitle(stringResource(Res.string.review_section_summary))
     VisitOutcomeSummary(visit)
+
+    visit.report?.let { report -> ReportCard(report, reportState, onOpen = { openReport(report.visitId, report.fileName) }) }
 
     SectionTitle(stringResource(Res.string.review_section_extinguishers))
     Text(

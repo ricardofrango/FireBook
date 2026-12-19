@@ -16,7 +16,10 @@ import platform.QuickLook.QLPreviewController
 import platform.QuickLook.QLPreviewControllerDataSourceProtocol
 import platform.QuickLook.QLPreviewItemProtocol
 import platform.UIKit.UIApplication
+import platform.UIKit.UISceneActivationStateForegroundActive
 import platform.UIKit.UIViewController
+import platform.UIKit.UIWindow
+import platform.UIKit.UIWindowScene
 import platform.darwin.NSInteger
 import platform.darwin.NSObject
 
@@ -25,23 +28,25 @@ import platform.darwin.NSObject
 @Composable
 actual fun rememberPdfOpener(): PdfOpener = remember {
     object : PdfOpener {
-        override fun open(fileName: String, bytes: ByteArray) {
-            val directory = NSURL.fileURLWithPath(NSTemporaryDirectory()).URLByAppendingPathComponent("reports", isDirectory = true) ?: return
+        override suspend fun open(fileName: String, bytes: ByteArray): Boolean {
+            val directory = NSURL.fileURLWithPath(NSTemporaryDirectory()).URLByAppendingPathComponent("reports", isDirectory = true) ?: return false
             NSFileManager.defaultManager.createDirectoryAtURL(directory, withIntermediateDirectories = true, attributes = null, error = null)
-            val url = directory.URLByAppendingPathComponent(NSURL.fileURLWithPath(fileName).lastPathComponent ?: "report.pdf") ?: return
-            if (!bytes.toNSData().writeToURL(url, atomically = true)) return
+            val url = directory.URLByAppendingPathComponent(NSURL.fileURLWithPath(fileName).lastPathComponent ?: "report.pdf") ?: return false
+            if (!bytes.toNSData().writeToURL(url, atomically = true)) return false
+            val presenter = topViewController() ?: return false
             val controller = QLPreviewController()
-            // The controller holds its data source weakly: the delegate is kept by the controller's own reference below
+            // The controller holds its data source weakly: keep it here, replacing the one of the report shown before
             val source = SingleFile(url)
             controller.dataSource = source
-            sources += source
-            (topViewController() ?: return).presentViewController(controller, animated = true, completion = null)
+            current = source
+            presenter.presentViewController(controller, animated = true, completion = null)
+            return true
         }
     }
 }
 
-// Keeps the data source of the controller on screen alive; one report is open at a time, so this stays tiny
-private val sources = mutableListOf<SingleFile>()
+// Keeps the data source of the controller on screen alive; one report is open at a time, so a single slot is enough
+private var current: SingleFile? = null
 
 private class SingleFile(url: NSURL) : NSObject(), QLPreviewControllerDataSourceProtocol {
     private val item = PdfItem(url)
@@ -60,7 +65,9 @@ private fun ByteArray.toNSData(): NSData =
     if (isEmpty()) NSData() else usePinned { NSData.create(bytes = it.addressOf(0), length = size.toULong()) }
 
 private fun topViewController(): UIViewController? {
-    var controller = UIApplication.sharedApplication.keyWindow?.rootViewController
+    val scene = UIApplication.sharedApplication.connectedScenes.filterIsInstance<UIWindowScene>().firstOrNull { it.activationState == UISceneActivationStateForegroundActive }
+    val window = scene?.keyWindow ?: scene?.windows?.filterIsInstance<UIWindow>()?.firstOrNull()
+    var controller = window?.rootViewController
     while (controller?.presentedViewController != null) controller = controller.presentedViewController
     return controller
 }

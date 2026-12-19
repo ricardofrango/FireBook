@@ -8,6 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Writes the PDF to `cacheDir/reports/` and opens it with the viewer the person has, through the app's FileProvider
@@ -18,16 +21,30 @@ actual fun rememberPdfOpener(): PdfOpener {
     val context = LocalContext.current
     return remember(context) {
         object : PdfOpener {
-            override fun open(fileName: String, bytes: ByteArray) {
-                val file = File(context.cacheDir, "reports/${File(fileName).name}").apply { parentFile?.mkdirs() }
-                file.writeBytes(bytes)
+            override suspend fun open(fileName: String, bytes: ByteArray): Boolean {
+                val name = File(fileName).name.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: "report.pdf"
+                val file = File(context.cacheDir, "reports/$name")
+                try {
+                    withContext(Dispatchers.IO) {
+                        file.parentFile?.mkdirs()
+                        file.writeBytes(bytes)
+                    }
+                } catch (e: IOException) {
+                    return false
+                }
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.photos", file)
                 val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).newTask(context)
-                try {
+                return try {
                     context.startActivity(view)
+                    true
                 } catch (e: ActivityNotFoundException) {
                     val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    context.startActivity(Intent.createChooser(send, null).newTask(context))
+                    try {
+                        context.startActivity(Intent.createChooser(send, null).newTask(context))
+                        true
+                    } catch (e: ActivityNotFoundException) {
+                        false
+                    }
                 }
             }
         }

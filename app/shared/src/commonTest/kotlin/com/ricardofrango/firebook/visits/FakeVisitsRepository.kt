@@ -172,6 +172,9 @@ class FakeVisitsRepository : VisitsRepository {
     var reports: LoadResult<List<Report>> = LoadResult.Loaded(emptyList())
     var pdf: LoadResult<ByteArray> = LoadResult.Loaded(ByteArray(0))
 
+    /** The report a validated visit gets, as the server issues it. */
+    var reportOnValidate: Report? = null
+
     override suspend fun installationReports(installationId: String): LoadResult<List<Report>> = reports
 
     override suspend fun reportPdf(visitId: String): LoadResult<ByteArray> = pdf
@@ -179,9 +182,12 @@ class FakeVisitsRepository : VisitsRepository {
     override suspend fun validate(visitId: String): VisitChangeResult {
         failure()?.let { return it }
         validated++
-        visit = visit.copy(status = VisitStatus.VALIDATED, validatedAt = Instant.parse("2026-11-12T10:30:00Z"), validatedBy = UserRef("u2", "Rui Costa"))
+        visit = visit.copy(status = VisitStatus.VALIDATED, validatedAt = Instant.parse("2026-11-12T10:30:00Z"), validatedBy = UserRef("u2", "Rui Costa"), report = reportOnValidate)
         return VisitChangeResult.Changed(visit)
     }
 
     private fun failure(): VisitChangeResult.Failed? = failNext?.let { failNext = null; VisitChangeResult.Failed(it) }
 }
+
+fun testReport(visitId: String = "v1", number: String = "PROV 2026/0001", visitDate: String = "2026-12-18") =
+    Report(visitId, number, provisional = true, issuedAt = "2026-12-18T10:30:00Z", issuedByName = "Ana Silva", visitDate = visitDate, fileName = "RIME_PROV2026-0001_1042_2026-12-18.pdf", approved = 12, rejected = 1)

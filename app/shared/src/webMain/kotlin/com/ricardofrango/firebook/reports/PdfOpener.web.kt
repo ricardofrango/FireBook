@@ -29,6 +29,7 @@ actual fun rememberPdfOpener(): PdfOpener = remember {
         private var reserved: WindowProxy? = null
 
         override fun prepare() {
+            reserved?.close()
             reserved = window.open(target = WindowTarget._blank)
         }
 
@@ -37,14 +38,20 @@ actual fun rememberPdfOpener(): PdfOpener = remember {
             reserved = null
         }
 
-        override fun open(fileName: String, bytes: ByteArray) {
+        override suspend fun open(fileName: String, bytes: ByteArray): Boolean {
             val blob = Blob(jsArrayOf<JsAny>(bytes.toUint8Array()), pdfOptions())
             val url = URL.createObjectURL(blob)
             val tab = reserved
             reserved = null
-            if (tab != null && !tab.closed) tab.location.href = url else window.open(url, WindowTarget._blank)
+            val shown = if (tab != null && !tab.closed) {
+                tab.location.href = url
+                true
+            } else {
+                window.open(url, WindowTarget._blank) != null
+            }
             // The tab has read the URL by then
             setTimeout(1.minutes) { URL.revokeObjectURL(url) }
+            return shown
         }
     }
 }

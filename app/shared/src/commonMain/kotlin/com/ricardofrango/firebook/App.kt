@@ -83,6 +83,7 @@ import com.ricardofrango.firebook.presentation.customers.CustomersScreen
 import com.ricardofrango.firebook.presentation.customers.CustomersViewModel
 import com.ricardofrango.firebook.presentation.installation.InstallationDetailsScreen
 import com.ricardofrango.firebook.presentation.installation.InstallationDetailsViewModel
+import com.ricardofrango.firebook.presentation.installation.InstallationReportsScreen
 import com.ricardofrango.firebook.presentation.installationform.InstallationFormScreen
 import com.ricardofrango.firebook.presentation.visit.VisitConcludeScreen
 import com.ricardofrango.firebook.presentation.visit.VisitRecordPanel
@@ -164,6 +165,11 @@ private data class InstallationRoute(val id: String)
 @Serializable
 @SerialName("instalacao-formulario")
 private data class InstallationFormRoute(val customerId: String, val installationId: String? = null)
+
+/** "Ver todos" in the installation's "Relatórios": every report of [installationId]. */
+@Serializable
+@SerialName("instalacao-relatorios")
+private data class InstallationReportsRoute(val installationId: String)
 
 @Serializable
 @SerialName("extintores")
@@ -504,7 +510,16 @@ private fun SignedInNavigation(
                         onCreateExtinguisher = { navController.navigate(ExtinguisherFormRoute(id)) },
                         canDoMaintenance = canDoMaintenance,
                         onStartMaintenance = { navController.navigate(VisitStartRoute(id)) },
+                        onOpenReports = { navController.navigate(InstallationReportsRoute(id)) },
                     )
+                }
+                composable<InstallationReportsRoute> { reportsEntry ->
+                    // The list is the installation's own, kept with its details while they are open
+                    val installationEntry = navController.rememberEntry<InstallationRoute>(reportsEntry) ?: return@composable GoBack(navController)
+                    val installationViewModel = koinViewModel<InstallationDetailsViewModel>(viewModelStoreOwner = installationEntry) {
+                        parametersOf(reportsEntry.toRoute<InstallationReportsRoute>().installationId)
+                    }
+                    InstallationReportsScreen(installationViewModel, onBack = { navController.popBackStack() })
                 }
                 composable<VisitStartRoute> { startEntry ->
                     val installationId = startEntry.toRoute<VisitStartRoute>().installationId
@@ -711,7 +726,7 @@ private fun NavBackStackEntry.isSidePanel() =
 
 private fun androidx.navigation.NavDestination.isCustomersSection() =
     hasRoute<CustomersRoute>() || hasRoute<CustomerRoute>() || hasRoute<CustomerFormRoute>() ||
-        hasRoute<InstallationRoute>() || hasRoute<InstallationFormRoute>() ||
+        hasRoute<InstallationRoute>() || hasRoute<InstallationFormRoute>() || hasRoute<InstallationReportsRoute>() ||
         hasRoute<ExtinguishersRoute>() || hasRoute<ExtinguisherRoute>() || hasRoute<ExtinguisherFormRoute>() ||
         hasRoute<VisitStartRoute>() || hasRoute<VisitRoute>() || hasRoute<VisitRecordRoute>() || hasRoute<VisitConcludeRoute>()
 

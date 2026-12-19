@@ -96,3 +96,13 @@ class ValidateVisitUseCase(private val repository: VisitsRepository) {
 class GetExtinguisherHistoryUseCase(private val repository: VisitsRepository) {
     suspend operator fun invoke(extinguisherId: String): LoadResult<List<ExtinguisherHistoryItem>> = repository.extinguisherHistory(extinguisherId)
 }
+
+/** The reports of an installation's validated visits, newest first. */
+class ListInstallationReportsUseCase(private val repository: VisitsRepository) {
+    suspend operator fun invoke(installationId: String): LoadResult<List<Report>> = repository.installationReports(installationId)
+}
+
+/** The PDF of a visit's report. */
+class GetReportPdfUseCase(private val repository: VisitsRepository) {
+    suspend operator fun invoke(visitId: String): LoadResult<ByteArray> = repository.reportPdf(visitId)
+}
