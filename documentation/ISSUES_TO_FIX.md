@@ -150,7 +150,12 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: The rules live in `DueDates` on the server; the apps only show what the server computes.
 
 ### [MVP-012] Maintenance report PDF: generate, store and send
-**Status**: Planned. Design approved (2026-12-18, `documentation/specs/2026-12-18-report-pdf-design.md`): PDFBox on the server, provisional numbering on stg until decision 5; sending waits for decision 9
+**Status**: In Progress (2026-12-18/19, spec `documentation/specs/2026-12-18-report-pdf-design.md`, plan `documentation/plans/2026-12-18-report-pdf.md`). PR: (link added when opened). Generating, numbering (provisional series `PROV`), storing and opening the PDF on Android, iOS and the web are built; email sending waits for decision 9. Still open:
+- Client decisions: 5 (official numbering and ATCUD; then a new series code, never `PROV`, see TECHNICAL.md, Maintenance reports), 7 (ORIGINAL/CÓPIA), 9 (email provider; sending is not built);
+- The client's files: logo (a placeholder is used) and the technical lead's signature (bucket `company/technical-lead-signature.png`), and the technical lead's name and NIF in `REPORT_TECHNICAL_LEAD_NAME` / `REPORT_TECHNICAL_LEAD_NIF`;
+- To confirm against the `.doc` template: the template code and revision, the certifying entity next to NP 4413, 11 or 12 rows per page, the Termo sentence "nomeadamente sistema de deteção de incêndio", litre capacities under "Cap.";
+- Gaps in the data: the rejection reason is not printed on REJ rows; the general observations box is always empty (a visit has no remarks field); the quick-outcome codes NE, IN, RO and SB are ours, not the client's; when the coordinator signature has no typed name, the validating user is printed as coordinator;
+- The Claude Design screens for the report are not applied yet.
 **Depends on**: MVP-009, MVP-010 (the report's signatures are already collected when a visit is concluded; the consent form, FEAT-004, is a separate document)
 **Scope**: "Validation and PDF according to template" of REQUIREMENTS section 20, Phase 1, following the client's template `Relatório Extintores tipo AL24` (REQUIREMENTS section 8):
 - **Generate** the Individualized Extinguisher Maintenance Report when a visit is validated:
@@ -647,7 +652,7 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 ## Statistics
 
 - **Total Issues**: 49 (not counting the "Completed Features" list)
-- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 4 (LOW-001, FOUND-009, FOUND-010, TECH-005), On hold 3, Planned 15, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004), Done in PR #43 1 (HIGH-005)
+- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 5 (LOW-001, FOUND-009, FOUND-010, TECH-005, MVP-012), On hold 3, Planned 14, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004), Done in PR #43 1 (HIGH-005)
 - **By area**: Foundations 10, MVP 11, Features 6, Technical debt 5, Critical 2, High 5, Medium 3, Low 3, Decisions 3, UI 1
 
 ---

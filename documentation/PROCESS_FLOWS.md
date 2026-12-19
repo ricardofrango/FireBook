@@ -262,6 +262,8 @@ A technician carries out an installation's yearly maintenance (MVP-007, REQUIREM
 8. A submitted visit waits for validation; nothing reaches the registry yet.
 9. A Coordinator Technician or an Administrator opens "Validação de manutenções" from the dashboard, reviews the visit (what was recorded, the rejections, the signatures), and corrects an extinguisher's record if needed, giving a reason that is kept with who and when (MVP-009, REQUIREMENTS section 21, decision 27).
 10. "Validar manutenção" updates the registry: the installation's last maintenance, the charge and hydraulic test dates, and extinguishers taken to the workshop go out of service. A validated visit no longer changes, and the next visit shows its values as the reference.
+11. In the same step the server gives the visit a report number (`<prefix> <year>/<number>`, for example `PROV 2026/0001`, unique and never reused) and freezes the data the report prints, so a visit is validated together with its report or not at all. Afterwards it draws the PDF (ORIGINAL, then CÓPIA) and stores it in the bucket; if that fails, the validation stands and the PDF is rebuilt, identical, the first time someone opens it (MVP-012).
+12. Every signed-in profile opens "Relatório <número>" from the validated visit, the installation's "Relatórios", or the extinguisher's "Histórico". A provisional number is marked "Provisório". Reports are read online only.
 
 ### Business Rules
 - One visit in progress per installation.
