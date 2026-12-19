@@ -123,7 +123,11 @@ class PostgresReportRepository(private val database: Database) : ReportRepositor
     override fun findByInstallation(installationId: UUID): List<VisitReport> = transaction(database) {
         (VisitReportsTable innerJoin VisitsTable).selectAll()
             .where { VisitsTable.installationId eq installationId }
-            .orderBy(VisitReportsTable.issuedAt, SortOrder.DESC)
+            .orderBy(
+                VisitReportsTable.issuedAt to SortOrder.DESC,
+                VisitReportsTable.version to SortOrder.DESC,
+                VisitReportsTable.id to SortOrder.DESC,
+            )
             .map { it.toReport() }
     }
 

@@ -57,6 +57,8 @@ import com.ricardofrango.firebook.reports.data.PostgresReportRepository
 import com.ricardofrango.firebook.reports.domain.IssueReportUseCase
 import com.ricardofrango.firebook.reports.domain.ReportFiles
 import com.ricardofrango.firebook.reports.pdf.ReportRenderer
+import com.ricardofrango.firebook.reports.routes.ReportUseCases
+import com.ricardofrango.firebook.reports.routes.reportsRoutes
 import com.ricardofrango.firebook.planning.domain.ListDueExtinguishersUseCase
 import com.ricardofrango.firebook.planning.domain.ListPlanningUseCase
 import com.ricardofrango.firebook.planning.domain.MaintenanceSchedule
@@ -239,10 +241,12 @@ fun Application.module() {
                     afterValidation = { reportFiles.store(it) },
                 ),
                 visits = visits,
+                reports = reportRepository,
                 offlinePackage = OfflinePackageUseCase(planning, schedule, prepareVisit, getVisit, visits, clock),
             ),
             users,
         )
+        reportsRoutes(ReportUseCases(reportRepository, reportFiles, getInstallation), users)
         val dueExtinguishers = ListDueExtinguishersUseCase(planning, extinguishers, dueDates, clock)
         planningRoutes(
             list = ListPlanningUseCase(planning, schedule, clock),

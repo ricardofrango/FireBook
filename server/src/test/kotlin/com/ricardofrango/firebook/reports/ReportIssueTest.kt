@@ -43,6 +43,7 @@ import com.ricardofrango.firebook.visits.data.PostgresVisitRepository
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
 import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
+import com.ricardofrango.firebook.visits.domain.VisitError
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.contentnegotiation.*
@@ -265,6 +266,42 @@ class ReportIssueTest {
             assertTrue(called)
             assertEquals(VisitStatus.VALIDATED, visits.findById(visitId)!!.status)
             assertNotNull(reports.findByVisit(visitId))
+        }
+    }
+
+    @Test
+    fun validating_sameVisitTwiceConcurrently_givesOneReport() = reportTest { client ->
+        val admin = client.login()
+        val site = client.site(admin)
+        val visitId = UUID.fromString(client.submittedVisit(admin, site))
+
+        withDatabase { exposed ->
+            val visits = PostgresVisitRepository(exposed)
+            val installations = PostgresInstallationRepository(exposed)
+            val extinguishers = PostgresExtinguisherRepository(exposed)
+            val users = PostgresUserRepository(exposed)
+            val getInstallation = GetInstallationUseCase(installations, PostgresCustomerRepository(exposed))
+            val reports = PostgresReportRepository(exposed)
+            val clock = Clock.systemUTC()
+            val validate = ValidateVisitUseCase(
+                GetVisitUseCase(visits, getInstallation, extinguishers), visits, installations, extinguishers,
+                ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock), clock,
+                transactor = PostgresTransactor(exposed),
+                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), TechnicalLeadConfig(), users, clock),
+            )
+            val actor = users.findByEmail(ADMIN_EMAIL)!!.id
+            val ready = java.util.concurrent.CyclicBarrier(2)
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+            try {
+                val results = List(2) { pool.submit<VisitChangeResult> { ready.await(); validate(actor, visitId) } }.map { it.get() }
+
+                assertEquals(1, results.count { it == VisitChangeResult.Changed })
+                assertEquals(listOf(VisitChangeResult.Invalid(VisitError.NOT_SUBMITTED)), results - VisitChangeResult.Changed)
+                assertEquals(VisitStatus.VALIDATED, visits.findById(visitId)!!.status)
+                assertEquals(1, reports.findByInstallation(UUID.fromString(site.installationId)).size)
+            } finally {
+                pool.shutdownNow()
+            }
         }
     }
 

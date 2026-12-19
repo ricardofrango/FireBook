@@ -442,19 +442,24 @@ class ValidateVisitUseCase(
     private val afterValidation: (VisitReport) -> Unit = {},
 ) {
     operator fun invoke(actorId: UUID, visitId: UUID): VisitChangeResult {
-        val details = getVisit(visitId) ?: return VisitChangeResult.NotFound
-        val visit = details.visit
-        if (visit.status != VisitStatus.SUBMITTED) return VisitChangeResult.Invalid(VisitError.NOT_SUBMITTED)
+        val first = getVisit(visitId) ?: return VisitChangeResult.NotFound
+        if (first.visit.status != VisitStatus.SUBMITTED) return VisitChangeResult.Invalid(VisitError.NOT_SUBMITTED)
         val now = clock.instant()
         val report = transactor.inTransaction {
-            details.extinguishers.forEach { (row, extinguisher) -> applyToRegistry(actorId, visit, row.record, extinguisher, now) }
-            val installation = details.installation.installation
-            if (installation.lastMaintenanceOn == null || installation.lastMaintenanceOn.isBefore(visit.visitDate)) {
-                installations.update(installation.copy(lastMaintenanceOn = visit.visitDate, audit = installation.audit.copy(updatedAt = now, updatedBy = actorId)))
+            // With the visit locked, a second validation of the same visit waits here and then finds it already validated
+            visits.withVisitLocked(visitId) {
+                val details = getVisit(visitId) ?: return@withVisitLocked null
+                val visit = details.visit
+                if (visit.status != VisitStatus.SUBMITTED) return@withVisitLocked null
+                details.extinguishers.forEach { (row, extinguisher) -> applyToRegistry(actorId, visit, row.record, extinguisher, now) }
+                val installation = details.installation.installation
+                if (installation.lastMaintenanceOn == null || installation.lastMaintenanceOn.isBefore(visit.visitDate)) {
+                    installations.update(installation.copy(lastMaintenanceOn = visit.visitDate, audit = installation.audit.copy(updatedAt = now, updatedBy = actorId)))
+                }
+                visits.update(visit.copy(status = VisitStatus.VALIDATED, validatedAt = now, validatedBy = actorId, updatedAt = now, updatedBy = actorId))
+                issueReport(details, actorId)
             }
-            visits.update(visit.copy(status = VisitStatus.VALIDATED, validatedAt = now, validatedBy = actorId, updatedAt = now, updatedBy = actorId))
-            issueReport(details, actorId)
-        }
+        } ?: return VisitChangeResult.Invalid(VisitError.NOT_SUBMITTED)
         try {
             afterValidation(report)
         } catch (e: Exception) {
