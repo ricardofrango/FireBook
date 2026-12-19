@@ -1,0 +1,211 @@
+package com.ricardofrango.firebook.reports.pdf
+
+import com.ricardofrango.firebook.reports.domain.CustomerSnapshot
+import com.ricardofrango.firebook.reports.domain.LeadSnapshot
+import com.ricardofrango.firebook.reports.domain.ReportRow
+import com.ricardofrango.firebook.reports.domain.ReportSnapshot
+import com.ricardofrango.firebook.reports.domain.SignaturesSnapshot
+import com.ricardofrango.firebook.reports.domain.SiteSnapshot
+import org.apache.pdfbox.Loader
+import org.apache.pdfbox.text.PDFTextStripper
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.time.Instant
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ReportRendererTest {
+    private val renderer = ReportRenderer()
+
+    /** The text of each page, whitespace collapsed to single spaces so wrapped lines read as one. */
+    private fun pages(pdf: ByteArray): List<String> = Loader.loadPDF(pdf).use { document ->
+        (1..document.numberOfPages).map { page ->
+            val stripper = PDFTextStripper().apply {
+                startPage = page
+                endPage = page
+            }
+            stripper.getText(document).replace(Regex("\\s+"), " ")
+        }
+    }
+
+    private fun render(snapshot: ReportSnapshot, leadSignature: ByteArray? = null) = pages(renderer.render(snapshot, leadSignature))
+
+    @Test
+    fun render_pageCount() {
+        mapOf(1 to 4, 11 to 4, 12 to 6, 23 to 8).forEach { (rows, expected) ->
+            val count = Loader.loadPDF(renderer.render(sampleSnapshot(rows = rows), null)).use { it.numberOfPages }
+            assertEquals(expected, count, "$rows extinguishers")
+        }
+    }
+
+    @Test
+    fun render_marksOriginalThenCopy_withOwnPageNumbers() {
+        val pages = render(sampleSnapshot(rows = 12))
+        // ORIGINAL: Termo, equipment 1/2, equipment 2/2; CÓPIA: Termo, equipment 1/2, equipment 2/2
+        assertTrue("ORIGINAL" in pages[0] && "Termo de Responsabilidade" in pages[0])
+        assertTrue("ORIGINAL" in pages[1] && "Pág. 1/2" in pages[1], pages[1])
+        assertTrue("ORIGINAL" in pages[2] && "Pág. 2/2" in pages[2])
+        assertTrue("CÓPIA" in pages[3] && "Termo de Responsabilidade" in pages[3])
+        assertTrue("CÓPIA" in pages[4] && "Pág. 1/2" in pages[4], pages[4])
+        assertTrue("CÓPIA" in pages[5] && "Pág. 2/2" in pages[5])
+        pages.take(3).forEach { assertFalse("CÓPIA" in it) }
+        pages.drop(3).forEach { assertFalse("ORIGINAL" in it) }
+    }
+
+    @Test
+    fun render_headerOnEveryEquipmentPage() {
+        val pages = render(sampleSnapshot(rows = 23))
+        val equipment = pages.filterIndexed { index, _ -> index != 0 && index != 4 }
+        assertEquals(6, equipment.size)
+        equipment.forEach { page ->
+            assertTrue("PROV 2026/0001" in page, page)
+            assertTrue("Condomínio Edifício Conceição" in page, page)
+            assertTrue("RELATÓRIO DE MANUTENÇÃO DE EXTINTORES" in page, page)
+            assertTrue("17/12/2026" in page)
+        }
+    }
+
+    @Test
+    fun render_elevenRowsPerPage_withLocationAndObservationLines() {
+        val pages = render(sampleSnapshot(rows = 12))
+        assertEquals(11, Regex("Localização:").findAll(pages[1]).count())
+        assertEquals(11, Regex("Observação:").findAll(pages[1]).count())
+        assertEquals(1, Regex("Localização:").findAll(pages[2]).count())
+    }
+
+    @Test
+    fun render_provisionalMark_onlyWhenNotOfficial() {
+        render(sampleSnapshot(official = false)).forEach { page ->
+            assertTrue("PROVISÓRIO" in page, page)
+        }
+        render(sampleSnapshot(official = false)).forEach { page ->
+            assertTrue("Numeração provisória: documento sem validade legal" in page, page)
+        }
+        render(sampleSnapshot(official = true)).forEach { page ->
+            assertFalse("PROVISÓRIO" in page)
+            assertFalse("Numeração provisória" in page)
+        }
+    }
+
+    @Test
+    fun render_isDeterministic() {
+        val snapshot = sampleSnapshot(rows = 23)
+        val signature = png()
+        assertContentEquals(renderer.render(snapshot, signature), ReportRenderer().render(snapshot, signature))
+        assertContentEquals(renderer.render(snapshot, null), renderer.render(snapshot, null))
+    }
+
+    @Test
+    fun render_metadataFromTheSnapshot() {
+        Loader.loadPDF(renderer.render(sampleSnapshot(), null)).use { document ->
+            assertEquals(Instant.parse("2026-12-18T15:30:00Z"), document.documentInformation.creationDate.toInstant())
+            assertEquals(Instant.parse("2026-12-18T15:30:00Z"), document.documentInformation.modificationDate.toInstant())
+            assertTrue(document.document.documentID != null)
+        }
+        val idOf = { snapshot: ReportSnapshot -> Loader.loadPDF(renderer.render(snapshot, null)).use { it.document.documentID.toList().toString() } }
+        assertFalse(idOf(sampleSnapshot(official = false)) == idOf(sampleSnapshot(official = true)))
+    }
+
+    @Test
+    fun render_blankCells_neverNull() {
+        val empty = ReportRow(
+            "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+        )
+        val snapshot = sampleSnapshot(rows = 2).copy(
+            technicalLead = LeadSnapshot("", ""),
+            customer = CustomerSnapshot("Cliente", "", "7"),
+            site = SiteSnapshot("Loja", ""),
+            workshop = "",
+            rows = listOf(empty, empty.copy(identification = "2")),
+            signatures = SignaturesSnapshot("", "", null, null, "", ""),
+        )
+        val pages = render(snapshot)
+        pages.forEach { page ->
+            assertFalse("null" in page.lowercase(), page)
+            assertFalse("{" in page, page)
+        }
+    }
+
+    @Test
+    fun render_portugueseCharacters() {
+        val pages = render(sampleSnapshot())
+        assertTrue("Rua da Conceição, nº 3 — 2.º, 6000-140 Castelo Branco" in pages[0], pages[0])
+        assertTrue("Rua da Conceição, nº 3 — 2.º, 6000-140 Castelo Branco" in pages[1], pages[1])
+    }
+
+    @Test
+    fun render_termo_filledFromTheSnapshot() {
+        val termo = render(sampleSnapshot())[0]
+        assertTrue("Identificação do edifício/recinto: Edifício Conceição" in termo)
+        assertTrue("Contribuinte: 501234567" in termo)
+        assertTrue("Eu Maria Responsável, contribuinte n.º 123456789" in termo)
+        assertTrue("registada na ANEPC sob o nº 3452651" in termo)
+        assertTrue("foi concluída no dia 17/12/2026" in termo)
+        assertTrue("Castelo Branco, 18/12/2026" in termo)
+        assertTrue("O responsável técnico" in termo)
+        assertFalse("{" in termo)
+    }
+
+    @Test
+    fun render_longObservation_cutWithEllipsis() {
+        val page = render(sampleSnapshot(rows = 1))[1]
+        assertTrue("Extintor encontrado fora do suporte" in page)
+        assertFalse("Fim." in page, "the 300-character observation is cut")
+        assertTrue("…" in page)
+    }
+
+    @Test
+    fun render_legendExplainsEveryResultCode() {
+        val page = render(sampleSnapshot(rows = 1))[1]
+        listOf(
+            "APV – Aprovado", "REJ – Rejeitado", "NE – Não encontrado", "IN – Inacessível", "RO – Retirado para oficina",
+            "SB – Substituído", "S – Sim", "N – Não", "N/A – Não aplicável",
+            "CV – Conformidade da cavilha", "MD – Conformidade da mangueira", "PQ – Conformidade do pó químico",
+            "VM – Conformidade dos manípulos", "TP – Conformidade do tubo de pesca", "SU – Conformidade do suporte do extintor",
+            "IF – Conformidade de funcionamento", "BA – Conformidade da base", "ES – Conformidade da estanquidade do extintor",
+            "SE – Confirmação de segurança do extintor", "TC – Conformidade da tolerância de carga",
+            "CE – Conformidade da marca CE do extintor", "ME – Conformidade do manómetro do extintor",
+        ).forEach { assertTrue(it in page, "legend misses \"$it\"") }
+    }
+
+    @Test
+    fun render_footer_signatureNames_andWorkshop() {
+        val page = render(sampleSnapshot(rows = 1))[1]
+        listOf("Cliente", "Técnico de Manutenção", "Técnico Coordenador de Manutenção", "Ana Cliente", "João Técnico", "Carla Coordenadora",
+            "Oficina móvel 12-AB-34", "Observações", "MOD. RIME rev.0").forEach { assertTrue(it in page, "footer misses \"$it\"") }
+    }
+
+    @Test
+    fun render_withoutCoordinator_andWithLeadSignature() {
+        val pdf = renderer.render(sampleSnapshot(coordinator = false), png())
+        val pages = pages(pdf)
+        assertFalse("Carla Coordenadora" in pages[1])
+        Loader.loadPDF(pdf).use { document ->
+            val termoImages = document.getPage(0).resources.xObjectNames.count()
+            // The logo and the lead's signature
+            assertEquals(2, termoImages)
+        }
+    }
+
+    @Test
+    fun render_unreadableLeadSignature_drawsTheBlankLine() {
+        val pages = render(sampleSnapshot(), leadSignature = byteArrayOf(1, 2, 3))
+        assertTrue("O responsável técnico" in pages[0])
+    }
+
+    private fun png(): ByteArray {
+        val image = BufferedImage(300, 100, BufferedImage.TYPE_INT_RGB)
+        image.createGraphics().apply {
+            color = java.awt.Color.WHITE
+            fillRect(0, 0, 300, 100)
+            color = java.awt.Color.BLACK
+            drawLine(10, 80, 290, 20)
+            dispose()
+        }
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+}
