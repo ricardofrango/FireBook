@@ -107,6 +107,8 @@ data class ExtinguisherHistoryItem(
     val status: VisitExtinguisherStatus,
     val record: VisitRecord,
     val corrections: List<HistoryCorrection>,
+    /** The report of the visit, such as `PROV 2026/0001`. Network-only: not kept in the offline package. */
+    val reportNumber: String? = null,
 )
 
 /** A visit in the list of those awaiting validation. [notVerified]: not found, inaccessible, taken to the workshop, or replaced. */
@@ -121,6 +123,22 @@ data class VisitSummary(
     val rejected: Int,
     val notVerified: Int,
     val corrections: Int,
+)
+
+/**
+ * The maintenance report issued when a visit is validated. [number] reads like `PROV 2026/0001`; [issuedAt] is an ISO
+ * instant and [visitDate] an ISO date, both formatted by the screens. [fileName] is what the PDF is saved as.
+ */
+data class Report(
+    val visitId: String,
+    val number: String,
+    val provisional: Boolean,
+    val issuedAt: String,
+    val issuedByName: String,
+    val visitDate: String,
+    val fileName: String,
+    val approved: Int,
+    val rejected: Int,
 )
 
 /** A maintenance visit (REQUIREMENTS section 7). */
@@ -142,6 +160,8 @@ data class Visit(
     val signatures: VisitSignatures? = null,
     /** Corrections made after the visit was submitted, oldest first. */
     val corrections: List<VisitCorrection> = emptyList(),
+    /** Set once the visit is validated. Network-only: not kept in the offline package, so null when read from the device. */
+    val report: Report? = null,
 ) {
     /** Extinguishers with a result or a quick outcome. */
     val verifiedCount: Int get() = extinguishers.count { !it.status.pending }

@@ -10,6 +10,7 @@ import com.ricardofrango.firebook.visits.domain.NewVisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.PlannedExtinguisher
 import com.ricardofrango.firebook.visits.domain.PreviousRecord
 import com.ricardofrango.firebook.visits.domain.RejectionReason
+import com.ricardofrango.firebook.visits.domain.Report
 import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitBlocker
 import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
@@ -167,6 +168,13 @@ class FakeVisitsRepository : VisitsRepository {
     }
 
     override suspend fun extinguisherHistory(extinguisherId: String): LoadResult<List<ExtinguisherHistoryItem>> = history
+
+    var reports: LoadResult<List<Report>> = LoadResult.Loaded(emptyList())
+    var pdf: LoadResult<ByteArray> = LoadResult.Loaded(ByteArray(0))
+
+    override suspend fun installationReports(installationId: String): LoadResult<List<Report>> = reports
+
+    override suspend fun reportPdf(visitId: String): LoadResult<ByteArray> = pdf
 
     override suspend fun validate(visitId: String): VisitChangeResult {
         failure()?.let { return it }

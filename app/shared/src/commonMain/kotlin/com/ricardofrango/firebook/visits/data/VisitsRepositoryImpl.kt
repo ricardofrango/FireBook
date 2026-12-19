@@ -12,9 +12,11 @@ import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
 import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
 import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryItemDto
 import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryResponse
+import com.ricardofrango.firebook.visits.api.InstallationReportsResponse
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
 import com.ricardofrango.firebook.visits.api.PlannedExtinguisherDto
 import com.ricardofrango.firebook.visits.api.RejectionDto
+import com.ricardofrango.firebook.visits.api.ReportDto
 import com.ricardofrango.firebook.visits.api.SubmitVisitRequest
 import com.ricardofrango.firebook.visits.api.VisitInstallationDto
 import com.ricardofrango.firebook.visits.api.VisitListResponse
@@ -31,6 +33,7 @@ import com.ricardofrango.firebook.visits.domain.NewVisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.PlannedExtinguisher
 import com.ricardofrango.firebook.visits.domain.PreviousRecord
 import com.ricardofrango.firebook.visits.domain.Rejection
+import com.ricardofrango.firebook.visits.domain.Report
 import com.ricardofrango.firebook.visits.domain.RejectionReason
 import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitBlocker
@@ -117,6 +120,12 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
         load<ExtinguisherHistoryResponse, List<ExtinguisherHistoryItem>>({ client.get("extinguishers/$extinguisherId/history") }) { response ->
             response.items.map { it.toDomain() }
         }
+
+    override suspend fun installationReports(installationId: String): LoadResult<List<Report>> =
+        load<InstallationReportsResponse, List<Report>>({ client.get("installations/$installationId/reports") }) { response -> response.items.map { it.toDomain() } }
+
+    override suspend fun reportPdf(visitId: String): LoadResult<ByteArray> =
+        load<ByteArray, ByteArray>({ client.get("visits/$visitId/report/pdf") }) { it }
 
     private suspend fun change(request: suspend () -> HttpResponse): VisitChangeResult {
         val response = sendOrNull(request) ?: return VisitChangeResult.Failed(VisitError.NO_CONNECTION)
@@ -218,7 +227,10 @@ private fun ExtinguisherHistoryItemDto.toDomain() = ExtinguisherHistoryItem(
     status = status,
     record = record.toDomain(),
     corrections = corrections.map { HistoryCorrection(it.reason, Instant.parse(it.correctedAt), UserRef(it.correctedBy.id, it.correctedBy.name)) },
+    reportNumber = reportNumber,
 )
+
+private fun ReportDto.toDomain() = Report(visitId, number, provisional, issuedAt, issuedBy.name, visitDate, fileName, approved, rejected)
 
 internal fun VisitResponse.toDomain() = Visit(
     id = id,
@@ -246,4 +258,5 @@ internal fun VisitResponse.toDomain() = Visit(
     validatedBy = validatedBy?.let { UserRef(it.id, it.name) },
     signatures = signatures?.let { VisitSignatures(it.technician, it.coordinator, it.coordinatorName, it.customer, it.customerName) },
     corrections = corrections.map { VisitCorrection(it.extinguisherId, it.extinguisherNumber, it.reason, Instant.parse(it.correctedAt), UserRef(it.correctedBy.id, it.correctedBy.name)) },
+    report = report?.toDomain(),
 )

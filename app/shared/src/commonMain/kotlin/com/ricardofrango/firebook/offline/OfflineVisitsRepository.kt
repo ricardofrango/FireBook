@@ -22,6 +22,7 @@ import com.ricardofrango.firebook.visits.data.toDto
 import com.ricardofrango.firebook.visits.domain.AddToVisitResult
 import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
 import com.ricardofrango.firebook.visits.domain.NewVisitExtinguisher
+import com.ricardofrango.firebook.visits.domain.Report
 import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
 import com.ricardofrango.firebook.visits.domain.VisitError
@@ -245,6 +246,10 @@ class OfflineVisitsRepository(
 
     override suspend fun extinguisherHistory(extinguisherId: String): LoadResult<List<ExtinguisherHistoryItem>> =
         online.extinguisherHistory(extinguisherId)
+
+    override suspend fun installationReports(installationId: String): LoadResult<List<Report>> = online.installationReports(installationId)
+
+    override suspend fun reportPdf(visitId: String): LoadResult<ByteArray> = online.reportPdf(visitId)
 
     /** A visit the server does not have in its final state yet: still in progress here, or submitted and not sent. */
     private fun onlyOnDevice(visitId: String): Boolean {
