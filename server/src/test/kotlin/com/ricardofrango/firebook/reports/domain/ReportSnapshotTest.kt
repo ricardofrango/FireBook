@@ -87,8 +87,8 @@ class ReportSnapshotTest {
         return VisitDetails(visit, InstallationDetails(installation, customer), workshop, extinguishers, emptyMap(), emptyList())
     }
 
-    private fun snapshot(details: VisitDetails, lead: TechnicalLeadConfig = this.lead, coordinatorName: String? = "Carla Coordenadora") =
-        reportSnapshot(details, number, official = false, issuedAt = issuedAt, lead = lead, coordinatorName = coordinatorName, technicianName = "Tiago Técnico")
+    private fun snapshot(details: VisitDetails, lead: TechnicalLeadConfig = this.lead) =
+        reportSnapshot(details, number, official = false, issuedAt = issuedAt, lead = lead, technicianName = "Tiago Técnico")
 
     @Test
     fun snapshot_hasEveryColumn_inTemplateOrder() {
@@ -122,7 +122,7 @@ class ReportSnapshotTest {
     @Test
     fun snapshot_issueDate_isLisbonDate() {
         // 23:30 UTC in summer is already the next day in Lisbon
-        val s = reportSnapshot(details(), number, true, Instant.parse("2026-07-01T23:30:00Z"), lead, null, "T")
+        val s = reportSnapshot(details(), number, true, Instant.parse("2026-07-01T23:30:00Z"), lead, "T")
         assertEquals("02/07/2026", s.issueDate)
     }
 
@@ -133,7 +133,6 @@ class ReportSnapshotTest {
         val s = snapshot(
             details(rows = listOf(record to bare), taxNumber = null, address = Address()),
             lead = TechnicalLeadConfig(),
-            coordinatorName = null,
         )
         val row = s.rows.single()
         assertEquals("", row.registry)
@@ -171,9 +170,24 @@ class ReportSnapshotTest {
 
     @Test
     fun snapshot_withoutCoordinator_hasNullCoordinator() {
-        val s = snapshot(details(signatures = VisitSignatures("M0 0L10 10", null, null, "M2 2L6 6", "Cliente Silva")), coordinatorName = null)
+        val s = snapshot(details(signatures = VisitSignatures("M0 0L10 10", null, null, "M2 2L6 6", "Cliente Silva")))
         assertNull(s.signatures.coordinator)
         assertNull(s.signatures.coordinatorName)
+    }
+
+    @Test
+    fun snapshot_coordinatorSignatureWithoutTypedName_hasNoName() {
+        val s = snapshot(details(signatures = VisitSignatures("M0 0L10 10", "M1 1L5 5", null, "M2 2L6 6", "Cliente Silva")))
+        assertEquals("M1 1L5 5", s.signatures.coordinator)
+        assertNull(s.signatures.coordinatorName)
+    }
+
+    @Test
+    fun snapshot_recordsTheLeadSignatureHash_andOlderSnapshotsStillDecode() {
+        val s = reportSnapshot(details(), number, false, issuedAt, lead, "T", leadSignatureSha256 = "abc")
+        assertEquals("abc", s.technicalLead.signatureSha256)
+        val old = Json.encodeToString(ReportSnapshot.serializer(), s).replace(",\"signatureSha256\":\"abc\"", "")
+        assertNull(Json.decodeFromString(ReportSnapshot.serializer(), old).technicalLead.signatureSha256)
     }
 
     @Test
@@ -187,7 +201,7 @@ class ReportSnapshotTest {
     @Test
     fun fileName_followsTheRimePattern() {
         assertEquals("RIME_PROV2026-0001_1042_2026-12-18.pdf", snapshot(details()).fileName())
-        val plain = reportSnapshot(details(), ReportNumber("PROV", 0, 1, "PROV 0001"), false, issuedAt, lead, null, "T")
+        val plain = reportSnapshot(details(), ReportNumber("PROV", 0, 1, "PROV 0001"), false, issuedAt, lead, "T")
         assertEquals("RIME_PROV0001_1042_2026-12-18.pdf", plain.fileName())
     }
 

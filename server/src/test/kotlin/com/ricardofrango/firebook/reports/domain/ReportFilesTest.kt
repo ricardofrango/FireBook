@@ -22,6 +22,10 @@ import com.ricardofrango.firebook.extinguishers.domain.InMemoryFileStorage
 import com.ricardofrango.firebook.reports.data.PostgresReportRepository
 import com.ricardofrango.firebook.reports.pdf.ReportRenderer
 import com.ricardofrango.firebook.reports.pdf.sampleSnapshot
+import java.awt.Color
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import com.ricardofrango.firebook.storage.StorageException
 import com.ricardofrango.firebook.storage.StoredFile
 import com.ricardofrango.firebook.visits.data.VisitsTable
@@ -63,7 +67,9 @@ class ReportFilesTest {
     @AfterTest
     fun closeDataSource() = dataSource.close()
 
-    private fun issuedReport(): VisitReport {
+    private var issued = 0
+
+    private fun issuedReport(snapshot: ReportSnapshot = sampleSnapshot(rows = 3)): VisitReport {
         val visitId = UUID.randomUUID()
         transaction(database) {
             VisitsTable.insert {
@@ -85,8 +91,8 @@ class ReportFilesTest {
         }
         val report = VisitReport(
             id = UUID.randomUUID(), visitId = visitId, version = 1,
-            number = ReportNumber("PROV", 2026, 1, "PROV 2026/0001"), issuedAt = Instant.parse("2026-12-18T15:30:00Z"),
-            issuedBy = user.id, snapshotJson = Json.encodeToString(sampleSnapshot(rows = 3)), rendererVersion = 1,
+            number = ReportNumber("PROV", 2026, ++issued, "PROV 2026/0001"), issuedAt = Instant.parse("2026-12-18T15:30:00Z"),
+            issuedBy = user.id, snapshotJson = Json.encodeToString(snapshot), rendererVersion = 1,
             fileKey = null, fileSize = null, fileSha256 = null,
         )
         reports.insert(report)
@@ -163,5 +169,63 @@ class ReportFilesTest {
     @Test
     fun pdf_returnsNull_withoutAReport() {
         assertNull(files.pdf(UUID.randomUUID()))
+    }
+
+    private fun png(slope: Int): ByteArray {
+        val image = BufferedImage(300, 100, BufferedImage.TYPE_INT_RGB)
+        image.createGraphics().apply {
+            color = Color.WHITE
+            fillRect(0, 0, 300, 100)
+            color = Color.BLACK
+            drawLine(10, 90, 290, slope)
+            dispose()
+        }
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+
+    private fun withSignature(bytes: ByteArray?): VisitReport {
+        val base = sampleSnapshot(rows = 3)
+        return issuedReport(base.copy(technicalLead = base.technicalLead.copy(signatureSha256 = bytes?.let(::sha256))))
+    }
+
+    private val signatureKey = "company/technical-lead-signature.png"
+
+    @Test
+    fun rebuild_keepsTheOriginalSignature_afterTheCompanyFileChanges() {
+        val a = png(10)
+        storage.put(signatureKey, a, "image/png")
+        val report = withSignature(a)
+        val original = files.store(report)
+        storage.files.keys.single { it.endsWith(".pdf") }.let(storage::delete)
+        storage.put(signatureKey, png(80), "image/png")
+
+        val rebuilt = files.pdf(report.visitId)!!
+
+        assertContentEquals(original.bytes, rebuilt.bytes)
+        assertContentEquals(a, storage.files.getValue("reports/${report.visitId}/v1/lead-signature.png").bytes)
+        assertEquals("image/png", storage.files.getValue("reports/${report.visitId}/v1/lead-signature.png").contentType)
+    }
+
+    @Test
+    fun store_withoutSignatureHash_drawsNoSignature() {
+        storage.put(signatureKey, png(10), "image/png")
+        val withoutHash = files.store(withSignature(null))
+        storage.files.clear()
+        val plain = files.store(withSignature(null))
+
+        assertContentEquals(withoutHash.bytes, plain.bytes)
+        assertTrue(storage.files.keys.none { it.startsWith("reports/") && it.endsWith("/lead-signature.png") })
+        storage.put(signatureKey, png(10), "image/png")
+        assertNotEquals(withoutHash.bytes.size, files.store(withSignature(png(10))).bytes.size)
+    }
+
+    @Test
+    fun store_whenNeitherSignatureMatches_drawsNoSignature() {
+        storage.put(signatureKey, png(80), "image/png")
+        val unsigned = files.store(withSignature(null))
+        val mismatched = files.store(withSignature(png(10)))
+
+        assertContentEquals(unsigned.bytes, mismatched.bytes)
+        assertTrue(storage.files.keys.none { it.startsWith("reports/") && it.endsWith("/lead-signature.png") })
     }
 }

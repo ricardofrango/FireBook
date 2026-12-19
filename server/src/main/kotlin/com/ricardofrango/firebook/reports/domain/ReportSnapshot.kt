@@ -57,7 +57,12 @@ data class CompanySnapshot(
 )
 
 @Serializable
-data class LeadSnapshot(val name: String, val nif: String)
+data class LeadSnapshot(
+    val name: String,
+    val nif: String,
+    /** SHA-256 (hex) of the signature image in force at issue time; null if there was none. Reports issued before this existed have none. */
+    val signatureSha256: String? = null,
+)
 
 @Serializable
 data class CustomerSnapshot(val name: String, val nif: String, val number: String)
@@ -117,15 +122,15 @@ private val LISBON = ZoneId.of("Europe/Lisbon")
 private val DISPLAY_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 private val FILE_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
-/** Freezes the report of a validated visit. [coordinatorName] is the coordinator's name when the visit's own signature does not carry one. */
+/** Freezes the report of a validated visit. [leadSignatureSha256] identifies the technical lead's signature image in force now. */
 fun reportSnapshot(
     details: VisitDetails,
     number: ReportNumber,
     official: Boolean,
     issuedAt: Instant,
     lead: TechnicalLeadConfig,
-    coordinatorName: String?,
     technicianName: String,
+    leadSignatureSha256: String? = null,
 ): ReportSnapshot {
     val installation = details.installation.installation
     val customer = details.installation.customer
@@ -141,7 +146,7 @@ fun reportSnapshot(
             CompanyProfile.NAME, CompanyProfile.NIF, CompanyProfile.HEAD_OFFICE, CompanyProfile.HEAD_OFFICE_PHONE,
             CompanyProfile.BRANCH, CompanyProfile.BRANCH_PHONE, CompanyProfile.ANEPC, CompanyProfile.STANDARD,
         ),
-        technicalLead = LeadSnapshot(lead.name.orEmpty(), lead.nif.orEmpty()),
+        technicalLead = LeadSnapshot(lead.name.orEmpty(), lead.nif.orEmpty(), leadSignatureSha256),
         customer = CustomerSnapshot(customer.name, customer.taxNumber.orEmpty(), customer.number),
         site = SiteSnapshot(installation.name, installation.address.display()),
         workshop = when (details.workshop.kind) {
@@ -155,7 +160,7 @@ fun reportSnapshot(
             technician = signed?.technician.orEmpty(),
             technicianName = technicianName,
             coordinator = coordinatorSignature,
-            coordinatorName = coordinatorSignature?.let { signed.coordinatorName ?: coordinatorName },
+            coordinatorName = coordinatorSignature?.let { signed.coordinatorName },
             customer = signed?.customer.orEmpty(),
             customerName = signed?.customerName.orEmpty(),
         ),

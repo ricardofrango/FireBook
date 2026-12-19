@@ -237,7 +237,7 @@ fun Application.module() {
                 validate = ValidateVisitUseCase(
                     getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock,
                     transactor = PostgresTransactor(database),
-                    issueReport = IssueReportUseCase(reportRepository, serverConfig.reportSeries, serverConfig.technicalLead, users, clock),
+                    issueReport = IssueReportUseCase(reportRepository, serverConfig.reportSeries, serverConfig.technicalLead, users, storage, clock),
                     afterValidation = { reportFiles.store(it) },
                 ),
                 visits = visits,

@@ -26,6 +26,10 @@ import com.ricardofrango.firebook.extinguishers.data.PostgresExtinguisherReposit
 import com.ricardofrango.firebook.extinguishers.domain.ChangeExtinguisherStatusUseCase
 import com.ricardofrango.firebook.module
 import com.ricardofrango.firebook.reports.data.PostgresReportRepository
+import com.ricardofrango.firebook.extinguishers.domain.InMemoryFileStorage
+import com.ricardofrango.firebook.storage.FileStorage
+import com.ricardofrango.firebook.storage.StorageException
+import com.ricardofrango.firebook.storage.StoredFile
 import com.ricardofrango.firebook.reports.domain.IssueReportUseCase
 import com.ricardofrango.firebook.reports.domain.ReportRepository
 import com.ricardofrango.firebook.reports.domain.ReportSnapshot
@@ -223,7 +227,7 @@ class ReportIssueTest {
                 GetVisitUseCase(visits, getInstallation, extinguishers), visits, installations, extinguishers,
                 ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock), clock,
                 transactor = PostgresTransactor(exposed),
-                issueReport = IssueReportUseCase(failingReports, ReportSeriesConfig(), TechnicalLeadConfig(), users, clock),
+                issueReport = IssueReportUseCase(failingReports, ReportSeriesConfig(), TechnicalLeadConfig(), users, InMemoryFileStorage(), clock),
             )
             val actor = users.findByEmail(ADMIN_EMAIL)!!.id
 
@@ -253,7 +257,7 @@ class ReportIssueTest {
                 GetVisitUseCase(visits, getInstallation, extinguishers), visits, installations, extinguishers,
                 ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock), clock,
                 transactor = PostgresTransactor(exposed),
-                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), TechnicalLeadConfig(), users, clock),
+                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), TechnicalLeadConfig(), users, InMemoryFileStorage(), clock),
                 afterValidation = {
                     called = true
                     error("The bucket is down")
@@ -266,6 +270,64 @@ class ReportIssueTest {
             assertTrue(called)
             assertEquals(VisitStatus.VALIDATED, visits.findById(visitId)!!.status)
             assertNotNull(reports.findByVisit(visitId))
+        }
+    }
+
+    @Test
+    fun issue_succeeds_whenSignatureReadFails() = reportTest { client ->
+        val admin = client.login()
+        val visitId = UUID.fromString(client.submittedVisit(admin, client.site(admin)))
+
+        withDatabase { exposed ->
+            val visits = PostgresVisitRepository(exposed)
+            val installations = PostgresInstallationRepository(exposed)
+            val extinguishers = PostgresExtinguisherRepository(exposed)
+            val users = PostgresUserRepository(exposed)
+            val getInstallation = GetInstallationUseCase(installations, PostgresCustomerRepository(exposed))
+            val reports = PostgresReportRepository(exposed)
+            val clock = Clock.systemUTC()
+            val storage = object : FileStorage by InMemoryFileStorage() {
+                override fun get(key: String): StoredFile? = throw StorageException("down")
+            }
+            val validate = ValidateVisitUseCase(
+                GetVisitUseCase(visits, getInstallation, extinguishers), visits, installations, extinguishers,
+                ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock), clock,
+                transactor = PostgresTransactor(exposed),
+                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), TechnicalLeadConfig(), users, storage, clock),
+            )
+
+            val result = validate(users.findByEmail(ADMIN_EMAIL)!!.id, visitId)
+
+            assertEquals(VisitChangeResult.Changed, result)
+            assertNull(snapshotOf(reports.findByVisit(visitId)!!).technicalLead.signatureSha256)
+        }
+    }
+
+    @Test
+    fun issue_recordsTheHashOfTheLeadSignature() = reportTest { client ->
+        val admin = client.login()
+        val visitId = UUID.fromString(client.submittedVisit(admin, client.site(admin)))
+
+        withDatabase { exposed ->
+            val visits = PostgresVisitRepository(exposed)
+            val installations = PostgresInstallationRepository(exposed)
+            val extinguishers = PostgresExtinguisherRepository(exposed)
+            val users = PostgresUserRepository(exposed)
+            val getInstallation = GetInstallationUseCase(installations, PostgresCustomerRepository(exposed))
+            val reports = PostgresReportRepository(exposed)
+            val clock = Clock.systemUTC()
+            val storage = InMemoryFileStorage().also { it.put("company/technical-lead-signature.png", "sig".toByteArray(), "image/png") }
+            val validate = ValidateVisitUseCase(
+                GetVisitUseCase(visits, getInstallation, extinguishers), visits, installations, extinguishers,
+                ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock), clock,
+                transactor = PostgresTransactor(exposed),
+                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), TechnicalLeadConfig(), users, storage, clock),
+            )
+
+            val result = validate(users.findByEmail(ADMIN_EMAIL)!!.id, visitId)
+
+            assertEquals(VisitChangeResult.Changed, result)
+            assertEquals("a543997d84f12798350c09bdef2cdb171bf41ed3e4a5f808af2feb0c56263009", snapshotOf(reports.findByVisit(visitId)!!).technicalLead.signatureSha256)
         }
     }
 
@@ -287,7 +349,7 @@ class ReportIssueTest {
                 GetVisitUseCase(visits, getInstallation, extinguishers), visits, installations, extinguishers,
                 ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock), clock,
                 transactor = PostgresTransactor(exposed),
-                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), TechnicalLeadConfig(), users, clock),
+                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), TechnicalLeadConfig(), users, InMemoryFileStorage(), clock),
             )
             val actor = users.findByEmail(ADMIN_EMAIL)!!.id
             val ready = java.util.concurrent.CyclicBarrier(2)
