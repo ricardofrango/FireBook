@@ -103,13 +103,13 @@ internal fun ReportsSection(
     }
 }
 
-/** The rows of [reports], and why the last one asked for could not be opened. */
+/** The rows of [reports], and why the last one asked for could not be opened, if it is one of them. */
 @Composable
 private fun ReportRows(reports: List<Report>, opening: ReportOpenState, onOpen: (Report) -> Unit) {
     reports.forEachIndexed { index, report ->
         ReportRow(report, opening is ReportOpenState.Opening && opening.visitId == report.visitId, divider = index < reports.lastIndex) { onOpen(report) }
     }
-    if (opening is ReportOpenState.Failed) {
+    if (opening is ReportOpenState.Failed && reports.any { it.visitId == opening.visitId }) {
         ReportOpenError(opening.error, modifier = Modifier.padding(vertical = 8.dp))
         LinkButton(stringResource(Res.string.action_retry), onClick = { reports.firstOrNull { it.visitId == opening.visitId }?.let(onOpen) })
     }

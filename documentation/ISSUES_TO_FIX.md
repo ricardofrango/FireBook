@@ -154,7 +154,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 - Client decisions: 5 (official numbering and ATCUD; then a new series code, never `PROV`, see TECHNICAL.md, Maintenance reports), 7 (ORIGINAL/CÓPIA), 9 (email provider; sending is not built);
 - The client's files: logo (a placeholder is used) and the technical lead's signature (bucket `company/technical-lead-signature.png`), and the technical lead's name and NIF in `REPORT_TECHNICAL_LEAD_NAME` / `REPORT_TECHNICAL_LEAD_NIF`;
 - To confirm against the `.doc` template: the template code and revision, the certifying entity next to NP 4413, 11 or 12 rows per page, the Termo sentence "nomeadamente sistema de deteção de incêndio", litre capacities under "Cap.";
-- Gaps in the data: the rejection reason is not printed on REJ rows; the general observations box is always empty (a visit has no remarks field); the quick-outcome codes NE, IN, RO and SB are ours, not the client's; when the coordinator signature has no typed name, the validating user is printed as coordinator;
+- Gaps in the data: the rejection reason is not printed on REJ rows; the general observations box is always empty (a visit has no remarks field); the quick-outcome codes NE, IN, RO and SB are ours, not the client's; the coordinator's name is printed only if typed on site, otherwise a blank line (consider making it required in the app);
 - The Claude Design screens for the report are not applied yet.
 **Depends on**: MVP-009, MVP-010 (the report's signatures are already collected when a visit is concluded; the consent form, FEAT-004, is a separate document)
 **Scope**: "Validation and PDF according to template" of REQUIREMENTS section 20, Phase 1, following the client's template `Relatório Extintores tipo AL24` (REQUIREMENTS section 8):
@@ -162,7 +162,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
   - landscape A4, ORIGINAL and COPY;
   - the statement of responsibility (8.4.1);
   - the header (8.2);
-  - the equipment grid with up to 12 extinguishers per page and the header repeated on the next pages (8.3);
+  - the equipment grid with up to 11 extinguishers per page and the header repeated on the next pages (8.3);
   - the footer with the code legend, the signatures and the workshop (8.4).
 - **Number** it at validation: unique and sequential per series, never reused (8.5).
 - **Store** the PDF in the bucket, named `RIME_<number>_<customer>_<date>.pdf`, together with the data used to build it. A correction creates a new version linked to the original, with the reason, the user and the date (8.5). Any profile can open a visit's report; the extinguisher's "Histórico" links to it (MVP-010).

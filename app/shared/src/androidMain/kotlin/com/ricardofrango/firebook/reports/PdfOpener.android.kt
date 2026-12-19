@@ -3,6 +3,7 @@ package com.ricardofrango.firebook.reports
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -32,21 +33,32 @@ actual fun rememberPdfOpener(): PdfOpener {
                 } catch (e: IOException) {
                     return false
                 }
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.photos", file)
-                val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).newTask(context)
                 return try {
-                    context.startActivity(view)
-                    true
-                } catch (e: ActivityNotFoundException) {
-                    val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    try {
-                        context.startActivity(Intent.createChooser(send, null).newTask(context))
-                        true
-                    } catch (e: ActivityNotFoundException) {
-                        false
-                    }
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.photos", file)
+                    show(context, uri)
+                } catch (e: IllegalArgumentException) {
+                    // The file is outside what the FileProvider shares
+                    false
+                } catch (e: SecurityException) {
+                    false
                 }
             }
+        }
+    }
+}
+
+private fun show(context: Context, uri: Uri): Boolean {
+    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).newTask(context)
+    return try {
+        context.startActivity(view)
+        true
+    } catch (e: ActivityNotFoundException) {
+        val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            context.startActivity(Intent.createChooser(send, null).newTask(context))
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
         }
     }
 }

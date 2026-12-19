@@ -428,7 +428,7 @@ class ExtinguishersViewModelsTest : ViewModelTest() {
 
         viewModel.reportOpening.open(items[0].visitId, "Relatorio.pdf")
         testScheduler.advanceUntilIdle()
-        assertEquals(ReportOpenState.Idle, viewModel.reportOpening.state.value)
-        assertEquals(listOf<Byte>(7), viewModel.reportOpening.pdfs.first().bytes.toList())
+        assertEquals(ReportOpenState.Opening(items[0].visitId), viewModel.reportOpening.state.value)
+        assertEquals(listOf<Byte>(7), viewModel.reportOpening.pending.value!!.bytes.toList())
     }
 }
