@@ -3,6 +3,7 @@ package com.ricardofrango.firebook.visits.domain
 import com.ricardofrango.firebook.customers.domain.InstallationDetails
 import com.ricardofrango.firebook.customers.domain.InstallationRepository
 import com.ricardofrango.firebook.customers.domain.GetInstallationUseCase
+import com.ricardofrango.firebook.database.Transactor
 import com.ricardofrango.firebook.extinguishers.DueStatus
 import com.ricardofrango.firebook.extinguishers.domain.ChangeExtinguisherStatusUseCase
 import com.ricardofrango.firebook.extinguishers.domain.ChangeStatusResult
@@ -15,6 +16,8 @@ import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherRepository
 import com.ricardofrango.firebook.extinguishers.domain.RegistryStatus
 import com.ricardofrango.firebook.extinguishers.domain.SaveExtinguisherResult
 import com.ricardofrango.firebook.extinguishers.domain.today
+import com.ricardofrango.firebook.reports.domain.IssueReportUseCase
+import com.ricardofrango.firebook.reports.domain.VisitReport
 import com.ricardofrango.firebook.visits.QuickOutcome
 import com.ricardofrango.firebook.visits.VisitBlockerKind
 import com.ricardofrango.firebook.visits.VisitOperation
@@ -23,6 +26,7 @@ import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.cleanText
 import com.ricardofrango.firebook.visits.keptOperationalOnSite
 import com.ricardofrango.firebook.visits.storedMeasure
+import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -423,6 +427,8 @@ class CorrectVisitRecordUseCase(private val visits: VisitRepository, private val
  * Validates a submitted visit (REQUIREMENTS sections 5.1 and 13). The registry follows it: the installation's last
  * maintenance becomes the visit's date; charges and hydraulic tests set the extinguishers' dates (as recorded, or the
  * visit's date); extinguishers taken to the workshop are removed from service. Nothing in the visit can change afterwards.
+ * The report is numbered and frozen in the same transaction, so a visit is validated with its report or not at all;
+ * [afterValidation] (drawing and storing the PDF) runs once that has committed, and its failure never undoes it.
  */
 class ValidateVisitUseCase(
     private val getVisit: GetVisitUseCase,
@@ -431,18 +437,30 @@ class ValidateVisitUseCase(
     private val extinguishers: ExtinguisherRepository,
     private val changeStatus: ChangeExtinguisherStatusUseCase,
     private val clock: Clock,
+    private val transactor: Transactor,
+    private val issueReport: IssueReportUseCase,
+    private val afterValidation: (VisitReport) -> Unit = {},
 ) {
     operator fun invoke(actorId: UUID, visitId: UUID): VisitChangeResult {
         val details = getVisit(visitId) ?: return VisitChangeResult.NotFound
         val visit = details.visit
         if (visit.status != VisitStatus.SUBMITTED) return VisitChangeResult.Invalid(VisitError.NOT_SUBMITTED)
         val now = clock.instant()
-        details.extinguishers.forEach { (row, extinguisher) -> applyToRegistry(actorId, visit, row.record, extinguisher, now) }
-        val installation = details.installation.installation
-        if (installation.lastMaintenanceOn == null || installation.lastMaintenanceOn.isBefore(visit.visitDate)) {
-            installations.update(installation.copy(lastMaintenanceOn = visit.visitDate, audit = installation.audit.copy(updatedAt = now, updatedBy = actorId)))
+        val report = transactor.inTransaction {
+            details.extinguishers.forEach { (row, extinguisher) -> applyToRegistry(actorId, visit, row.record, extinguisher, now) }
+            val installation = details.installation.installation
+            if (installation.lastMaintenanceOn == null || installation.lastMaintenanceOn.isBefore(visit.visitDate)) {
+                installations.update(installation.copy(lastMaintenanceOn = visit.visitDate, audit = installation.audit.copy(updatedAt = now, updatedBy = actorId)))
+            }
+            visits.update(visit.copy(status = VisitStatus.VALIDATED, validatedAt = now, validatedBy = actorId, updatedAt = now, updatedBy = actorId))
+            issueReport(details, actorId)
         }
-        visits.update(visit.copy(status = VisitStatus.VALIDATED, validatedAt = now, validatedBy = actorId, updatedAt = now, updatedBy = actorId))
+        try {
+            afterValidation(report)
+        } catch (e: Exception) {
+            // The visit is validated and its report numbered; the PDF is rebuilt when it is first opened
+            log.error("Report ${report.number.display} of visit $visitId was issued but its file was not prepared", e)
+        }
         return VisitChangeResult.Changed
     }
 
@@ -465,6 +483,7 @@ class ValidateVisitUseCase(
 
     private companion object {
         val PT_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+        val log = LoggerFactory.getLogger(ValidateVisitUseCase::class.java)
     }
 }
 

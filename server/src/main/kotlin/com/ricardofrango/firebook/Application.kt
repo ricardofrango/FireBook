@@ -52,7 +52,9 @@ import com.ricardofrango.firebook.extinguishers.routes.ExtinguisherUseCases
 import com.ricardofrango.firebook.extinguishers.routes.extinguishersRoutes
 import com.ricardofrango.firebook.logging.RequestLogging
 import com.ricardofrango.firebook.planning.data.PostgresPlanningRepository
+import com.ricardofrango.firebook.database.PostgresTransactor
 import com.ricardofrango.firebook.reports.data.PostgresReportRepository
+import com.ricardofrango.firebook.reports.domain.IssueReportUseCase
 import com.ricardofrango.firebook.planning.domain.ListDueExtinguishersUseCase
 import com.ricardofrango.firebook.planning.domain.ListPlanningUseCase
 import com.ricardofrango.firebook.planning.domain.MaintenanceSchedule
@@ -117,7 +119,8 @@ fun Application.module() {
     }
 
     // Numbering series the reports refer to; a series already stored is left as it is
-    PostgresReportRepository(database).seed(serverConfig.reportSeries)
+    val reportRepository = PostgresReportRepository(database)
+    reportRepository.seed(serverConfig.reportSeries)
 
     install(RequestLogging)
     install(ContentNegotiation) { json() }
@@ -226,7 +229,11 @@ fun Application.module() {
                 awaitingValidation = ListVisitsAwaitingValidationUseCase(visits, getVisit),
                 history = ExtinguisherHistoryUseCase(visits, getInstallation),
                 correct = CorrectVisitRecordUseCase(visits, clock),
-                validate = ValidateVisitUseCase(getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock),
+                validate = ValidateVisitUseCase(
+                    getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock,
+                    transactor = PostgresTransactor(database),
+                    issueReport = IssueReportUseCase(reportRepository, serverConfig.reportSeries, serverConfig.technicalLead, users, clock),
+                ),
                 visits = visits,
                 offlinePackage = OfflinePackageUseCase(planning, schedule, prepareVisit, getVisit, visits, clock),
             ),
