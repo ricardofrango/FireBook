@@ -150,7 +150,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: The rules live in `DueDates` on the server; the apps only show what the server computes.
 
 ### [MVP-012] Maintenance report PDF: generate, store and send
-**Status**: In Progress (2026-12-18/19, spec `documentation/specs/2026-12-18-report-pdf-design.md`, plan `documentation/plans/2026-12-18-report-pdf.md`). PR: (link added when opened). Generating, numbering (provisional series `PROV`), storing and opening the PDF on Android, iOS and the web are built; email sending waits for decision 9. Still open:
+**Status**: In Progress (2026-12-18/19, spec `documentation/specs/2026-12-18-report-pdf-design.md`, plan `documentation/plans/2026-12-18-report-pdf.md`). PR: https://github.com/ricardofrango/FireBook/pull/48. Generating, numbering (provisional series `PROV`), storing and opening the PDF on Android, iOS and the web are built; email sending waits for decision 9. Still open:
 - Client decisions: 5 (official numbering and ATCUD; then a new series code, never `PROV`, see TECHNICAL.md, Maintenance reports), 7 (ORIGINAL/CÓPIA), 9 (email provider; sending is not built);
 - The client's files: logo (a placeholder is used) and the technical lead's signature (bucket `company/technical-lead-signature.png`), and the technical lead's name and NIF in `REPORT_TECHNICAL_LEAD_NAME` / `REPORT_TECHNICAL_LEAD_NIF`;
 - To confirm against the `.doc` template: the template code and revision, the certifying entity next to NP 4413, 11 or 12 rows per page, the Termo sentence "nomeadamente sistema de deteção de incêndio", litre capacities under "Cap.";
