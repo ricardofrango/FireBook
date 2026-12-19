@@ -166,7 +166,7 @@ class ReportIssueTest {
         assertEquals("Padaria Sol Nascente", snapshot.customer.name)
         assertEquals("Sofia Silva", snapshot.signatures.customerName)
         assertEquals(1, snapshot.rows.size)
-        assertNull(report.fileKey)
+        assertNotNull(report.fileKey)
     }
 
     @Test

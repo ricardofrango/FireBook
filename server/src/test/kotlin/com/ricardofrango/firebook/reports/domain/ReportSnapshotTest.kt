@@ -190,4 +190,11 @@ class ReportSnapshotTest {
         val plain = reportSnapshot(details(), ReportNumber("PROV", 0, 1, "PROV 0001"), false, issuedAt, lead, null, "T")
         assertEquals("RIME_PROV0001_1042_2026-12-18.pdf", plain.fileName())
     }
+
+    @Test
+    fun fileName_replacesUnsafeCharactersInTheCustomerNumber() {
+        val s = snapshot(details())
+        val unsafe = s.copy(customer = s.customer.copy(number = "10/42 a\\b.ç"))
+        assertEquals("RIME_PROV2026-0001_10-42-a-b--_2026-12-18.pdf", unsafe.fileName())
+    }
 }

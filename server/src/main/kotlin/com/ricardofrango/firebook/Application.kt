@@ -55,6 +55,8 @@ import com.ricardofrango.firebook.planning.data.PostgresPlanningRepository
 import com.ricardofrango.firebook.database.PostgresTransactor
 import com.ricardofrango.firebook.reports.data.PostgresReportRepository
 import com.ricardofrango.firebook.reports.domain.IssueReportUseCase
+import com.ricardofrango.firebook.reports.domain.ReportFiles
+import com.ricardofrango.firebook.reports.pdf.ReportRenderer
 import com.ricardofrango.firebook.planning.domain.ListDueExtinguishersUseCase
 import com.ricardofrango.firebook.planning.domain.ListPlanningUseCase
 import com.ricardofrango.firebook.planning.domain.MaintenanceSchedule
@@ -195,6 +197,7 @@ fun Application.module() {
         val extinguishers = PostgresExtinguisherRepository(database)
         val photos = PostgresPhotoRepository(database)
         val storage = FileStorage.from(serverConfig.storage)
+        val reportFiles = ReportFiles(reportRepository, ReportRenderer(), storage)
         val createExtinguisher = CreateExtinguisherUseCase(extinguishers, getInstallation, clock)
         val changeExtinguisherStatus = ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock)
         extinguishersRoutes(
@@ -233,6 +236,7 @@ fun Application.module() {
                     getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock,
                     transactor = PostgresTransactor(database),
                     issueReport = IssueReportUseCase(reportRepository, serverConfig.reportSeries, serverConfig.technicalLead, users, clock),
+                    afterValidation = { reportFiles.store(it) },
                 ),
                 visits = visits,
                 offlinePackage = OfflinePackageUseCase(planning, schedule, prepareVisit, getVisit, visits, clock),

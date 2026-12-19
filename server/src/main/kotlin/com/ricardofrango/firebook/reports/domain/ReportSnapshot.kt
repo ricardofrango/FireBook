@@ -167,7 +167,9 @@ fun reportSnapshot(
 fun ReportSnapshot.fileName(): String {
     val numberPart = number.replace(" ", "").replace('/', '-')
     val date = Instant.parse(issuedAt).atZone(LISBON).toLocalDate().format(FILE_DATE)
-    return "RIME_${numberPart}_${customer.number}_$date.pdf"
+    // The customer number is typed by people; only letters, digits and hyphens are safe in a file name and a bucket key
+    val customerPart = customer.number.replace(Regex("[^A-Za-z0-9-]"), "-")
+    return "RIME_${numberPart}_${customerPart}_$date.pdf"
 }
 
 private fun reportRow(record: VisitRecord, e: Extinguisher) = ReportRow(
