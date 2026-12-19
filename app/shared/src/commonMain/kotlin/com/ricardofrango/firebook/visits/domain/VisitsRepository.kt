@@ -32,4 +32,10 @@ interface VisitsRepository {
 
     /** The validated visits of an extinguisher, newest first. */
     suspend fun extinguisherHistory(extinguisherId: String): LoadResult<List<ExtinguisherHistoryItem>>
+
+    /** The reports of the installation's validated visits, newest first. */
+    suspend fun installationReports(installationId: String): LoadResult<List<Report>>
+
+    /** The PDF of the visit's report; the server rebuilds it if its file was lost. */
+    suspend fun reportPdf(visitId: String): LoadResult<ByteArray>
 }

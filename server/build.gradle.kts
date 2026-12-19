@@ -37,6 +37,17 @@ tasks.named<JavaExec>("run") {
     }
 }
 
+// A sample maintenance report, to look at the layout: build/reports/sample-report.pdf
+tasks.register<JavaExec>("renderSampleReport") {
+    description = "Draws a sample maintenance report into build/reports/sample-report.pdf"
+    group = "reports"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass = "com.ricardofrango.firebook.reports.pdf.SampleReportKt"
+    val output = layout.buildDirectory.file("reports/sample-report.pdf")
+    outputs.file(output)
+    argumentProviders.add(CommandLineArgumentProvider { listOf(output.get().asFile.absolutePath) })
+}
+
 dependencies {
     api(project(":core"))
     implementation(libs.logback)
@@ -62,6 +73,7 @@ dependencies {
         exclude(group = "software.amazon.awssdk", module = "apache-client")
     }
     implementation(libs.awssdk.urlConnectionClient)
+    implementation(libs.pdfbox)
     testImplementation(libs.ktor.serverTestHost)
     testImplementation(libs.ktor.clientContentNegotiation)
     testImplementation(libs.kotlin.testJunit)

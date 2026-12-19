@@ -257,7 +257,7 @@ private suspend fun ApplicationCall.receiveAtMost(max: Int): ByteArray? {
 private suspend fun ApplicationCall.respondTooLarge() =
     respond(HttpStatusCode.PayloadTooLarge, ErrorResponse(ErrorCodes.FILE_TOO_LARGE, "The photo is larger than 10 MB"))
 
-private suspend fun ApplicationCall.respondStorageUnavailable() =
+internal suspend fun ApplicationCall.respondStorageUnavailable() =
     respond(HttpStatusCode.ServiceUnavailable, ErrorResponse(ErrorCodes.STORAGE_UNAVAILABLE, "The file storage is unavailable; try again"))
 
 private suspend fun ApplicationCall.respondNotFound() =

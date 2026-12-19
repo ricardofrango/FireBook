@@ -3,7 +3,9 @@ package com.ricardofrango.firebook.presentation.visit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ricardofrango.firebook.common.LoadResult
+import com.ricardofrango.firebook.presentation.components.ReportOpening
 import com.ricardofrango.firebook.presentation.customers.LoadError
+import com.ricardofrango.firebook.visits.domain.GetReportPdfUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
 import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
 import com.ricardofrango.firebook.visits.domain.Visit
@@ -21,7 +23,11 @@ class VisitReviewViewModel(
     private val visitId: String,
     private val getVisitUseCase: GetVisitUseCase,
     private val validateVisitUseCase: ValidateVisitUseCase,
+    getReportPdfUseCase: GetReportPdfUseCase,
 ) : ViewModel() {
+
+    /** Opening the visit's report once validated; the screen shows the PDF (see [ReportOpening]). */
+    val reportOpening = ReportOpening(viewModelScope, getReportPdfUseCase)
 
     private val _uiState = MutableStateFlow<VisitReviewUiState>(VisitReviewUiState.Loading)
     val uiState: StateFlow<VisitReviewUiState> = _uiState.asStateFlow()

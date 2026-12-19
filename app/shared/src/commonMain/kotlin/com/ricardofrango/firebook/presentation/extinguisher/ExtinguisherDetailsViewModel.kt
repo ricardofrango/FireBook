@@ -20,6 +20,8 @@ import com.ricardofrango.firebook.extinguishers.domain.SearchInstallationsUseCas
 import com.ricardofrango.firebook.extinguishers.domain.StatusChangeError
 import com.ricardofrango.firebook.extinguishers.domain.StatusChangeResult
 import com.ricardofrango.firebook.visits.domain.GetExtinguisherHistoryUseCase
+import com.ricardofrango.firebook.visits.domain.GetReportPdfUseCase
+import com.ricardofrango.firebook.presentation.components.ReportOpening
 import com.ricardofrango.firebook.presentation.customers.LoadError
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -39,7 +41,11 @@ class ExtinguisherDetailsViewModel(
     private val uploadPhotoUseCase: UploadPhotoUseCase,
     private val deletePhotoUseCase: DeletePhotoUseCase,
     private val getHistoryUseCase: GetExtinguisherHistoryUseCase,
+    getReportPdfUseCase: GetReportPdfUseCase,
 ) : ViewModel() {
+
+    /** Opening the report of a visit in the history (see [ReportOpening]). */
+    val reportOpening = ReportOpening(viewModelScope, getReportPdfUseCase)
 
     private val _history = MutableStateFlow<ExtinguisherHistoryState>(ExtinguisherHistoryState.Loading)
     val history: StateFlow<ExtinguisherHistoryState> = _history.asStateFlow()

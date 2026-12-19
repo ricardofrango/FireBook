@@ -41,6 +41,12 @@ import com.ricardofrango.firebook.visits.testVisitInstallation
 import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
 import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
 import com.ricardofrango.firebook.visits.domain.GetExtinguisherHistoryUseCase
+import com.ricardofrango.firebook.visits.domain.GetReportPdfUseCase
+import com.ricardofrango.firebook.visits.domain.ListInstallationReportsUseCase
+import com.ricardofrango.firebook.presentation.components.ReportOpenState
+import com.ricardofrango.firebook.presentation.installation.InstallationReports
+import com.ricardofrango.firebook.visits.testReport
+import kotlinx.coroutines.flow.first
 import com.ricardofrango.firebook.visits.domain.VisitRecord
 import com.ricardofrango.firebook.customers.domain.UserRef
 import com.ricardofrango.firebook.presentation.extinguisher.StatusDialog
@@ -75,7 +81,7 @@ class ExtinguishersViewModelsTest : ViewModelTest() {
 
     private fun details() = ExtinguisherDetailsViewModel(
         "e1", GetExtinguisherUseCase(repository), ListExtinguishersUseCase(repository), SearchInstallationsUseCase(repository), ChangeExtinguisherStatusUseCase(repository),
-        GetPhotoUseCase(repository), UploadPhotoUseCase(repository), DeletePhotoUseCase(repository), GetExtinguisherHistoryUseCase(visits),
+        GetPhotoUseCase(repository), UploadPhotoUseCase(repository), DeletePhotoUseCase(repository), GetExtinguisherHistoryUseCase(visits), GetReportPdfUseCase(visits),
     )
 
     private fun form(editing: com.ricardofrango.firebook.extinguishers.domain.Extinguisher? = null, replacesId: String? = null) = ExtinguisherFormViewModel(
@@ -113,7 +119,7 @@ class ExtinguishersViewModelsTest : ViewModelTest() {
         repository.listResult = LoadResult.Loaded(
             listOf(testSummary("1"), testSummary("2"), testSummary("3", status = ExtinguisherStatus.REMOVED), testSummary("4"), testSummary("5", status = ExtinguisherStatus.TRANSFERRED)),
         )
-        val viewModel = InstallationDetailsViewModel("i1", GetInstallationUseCase(customers), ListExtinguishersUseCase(repository))
+        val viewModel = InstallationDetailsViewModel("i1", GetInstallationUseCase(customers), ListExtinguishersUseCase(repository), ListInstallationReportsUseCase(visits), GetReportPdfUseCase(visits))
         testScheduler.advanceUntilIdle()
 
         val loaded = assertIs<InstallationExtinguishers.Loaded>(viewModel.extinguishers.value)
@@ -371,5 +377,58 @@ class ExtinguishersViewModelsTest : ViewModelTest() {
         viewModel.loadHistory()
         testScheduler.advanceUntilIdle()
         assertEquals(ExtinguisherHistoryState.Error(LoadError.NO_CONNECTION), viewModel.history.value)
+    }
+
+    @Test
+    fun installation_listsReports_newestFirst_max5() = runTest(dispatcher) {
+        // The server answers newest first
+        visits.reports = LoadResult.Loaded((7 downTo 1).map { testReport("v$it", "PROV 2026/000$it", "2026-12-0$it") })
+        val viewModel = InstallationDetailsViewModel("i1", GetInstallationUseCase(customers), ListExtinguishersUseCase(repository), ListInstallationReportsUseCase(visits), GetReportPdfUseCase(visits))
+        assertEquals(InstallationReports.Loading, viewModel.reports.value)
+        testScheduler.advanceUntilIdle()
+
+        val loaded = viewModel.reports.value as InstallationReports.Loaded
+        assertEquals(listOf("PROV 2026/0007", "PROV 2026/0006", "PROV 2026/0005", "PROV 2026/0004", "PROV 2026/0003"), loaded.first.map { it.number })
+        assertEquals(7, loaded.all.size)
+        assertTrue(loaded.hasMore)
+    }
+
+    @Test
+    fun installation_withoutReports_showsEmptyText() = runTest(dispatcher) {
+        val viewModel = InstallationDetailsViewModel("i1", GetInstallationUseCase(customers), ListExtinguishersUseCase(repository), ListInstallationReportsUseCase(visits), GetReportPdfUseCase(visits))
+        testScheduler.advanceUntilIdle()
+        assertEquals(InstallationReports.Loaded(emptyList(), emptyList()), viewModel.reports.value)
+
+        visits.reports = LoadResult.NoConnection
+        viewModel.refresh()
+        testScheduler.advanceUntilIdle()
+        assertEquals(InstallationReports.Error(LoadError.NO_CONNECTION), viewModel.reports.value)
+    }
+
+    @Test
+    fun history_itemWithReport_hasLink() = runTest(dispatcher) {
+        visits.history = LoadResult.Loaded(
+            listOf(
+                ExtinguisherHistoryItem(
+                    "v1", CalendarDate(2026, 11, 15), testVisitInstallation, UserRef("u1", "Ana Mendes"),
+                    VisitExtinguisherStatus.APPROVED, VisitRecord(finalWeightKg = 9.8), emptyList(), reportNumber = "PROV 2026/0001",
+                ),
+                ExtinguisherHistoryItem(
+                    "v0", CalendarDate(2026, 5, 15), testVisitInstallation, UserRef("u1", "Ana Mendes"),
+                    VisitExtinguisherStatus.APPROVED, VisitRecord(finalWeightKg = 9.8), emptyList(),
+                ),
+            ),
+        )
+        visits.pdf = LoadResult.Loaded(byteArrayOf(7))
+        val viewModel = details()
+        testScheduler.advanceUntilIdle()
+        val items = (viewModel.history.value as ExtinguisherHistoryState.Content).items
+        assertEquals("PROV 2026/0001", items[0].reportNumber)
+        assertNull(items[1].reportNumber, "No link without a report, such as a visit read from the offline package")
+
+        viewModel.reportOpening.open(items[0].visitId, "Relatorio.pdf")
+        testScheduler.advanceUntilIdle()
+        assertEquals(ReportOpenState.Opening(items[0].visitId), viewModel.reportOpening.state.value)
+        assertEquals(listOf<Byte>(7), viewModel.reportOpening.pending.value!!.bytes.toList())
     }
 }

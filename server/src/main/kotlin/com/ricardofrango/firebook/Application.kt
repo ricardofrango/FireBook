@@ -52,6 +52,13 @@ import com.ricardofrango.firebook.extinguishers.routes.ExtinguisherUseCases
 import com.ricardofrango.firebook.extinguishers.routes.extinguishersRoutes
 import com.ricardofrango.firebook.logging.RequestLogging
 import com.ricardofrango.firebook.planning.data.PostgresPlanningRepository
+import com.ricardofrango.firebook.database.PostgresTransactor
+import com.ricardofrango.firebook.reports.data.PostgresReportRepository
+import com.ricardofrango.firebook.reports.domain.IssueReportUseCase
+import com.ricardofrango.firebook.reports.domain.ReportFiles
+import com.ricardofrango.firebook.reports.pdf.ReportRenderer
+import com.ricardofrango.firebook.reports.routes.ReportUseCases
+import com.ricardofrango.firebook.reports.routes.reportsRoutes
 import com.ricardofrango.firebook.planning.domain.ListDueExtinguishersUseCase
 import com.ricardofrango.firebook.planning.domain.ListPlanningUseCase
 import com.ricardofrango.firebook.planning.domain.MaintenanceSchedule
@@ -114,6 +121,10 @@ fun Application.module() {
             log.info("Created bootstrap administrator ${admin.email}")
         }
     }
+
+    // Numbering series the reports refer to; a series already stored is left as it is
+    val reportRepository = PostgresReportRepository(database)
+    reportRepository.seed(serverConfig.reportSeries)
 
     install(RequestLogging)
     install(ContentNegotiation) { json() }
@@ -188,6 +199,7 @@ fun Application.module() {
         val extinguishers = PostgresExtinguisherRepository(database)
         val photos = PostgresPhotoRepository(database)
         val storage = FileStorage.from(serverConfig.storage)
+        val reportFiles = ReportFiles(reportRepository, ReportRenderer(), storage)
         val createExtinguisher = CreateExtinguisherUseCase(extinguishers, getInstallation, clock)
         val changeExtinguisherStatus = ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock)
         extinguishersRoutes(
@@ -222,12 +234,19 @@ fun Application.module() {
                 awaitingValidation = ListVisitsAwaitingValidationUseCase(visits, getVisit),
                 history = ExtinguisherHistoryUseCase(visits, getInstallation),
                 correct = CorrectVisitRecordUseCase(visits, clock),
-                validate = ValidateVisitUseCase(getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock),
+                validate = ValidateVisitUseCase(
+                    getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock,
+                    transactor = PostgresTransactor(database),
+                    issueReport = IssueReportUseCase(reportRepository, serverConfig.reportSeries, serverConfig.technicalLead, users, storage, clock),
+                    afterValidation = { reportFiles.store(it) },
+                ),
                 visits = visits,
+                reports = reportRepository,
                 offlinePackage = OfflinePackageUseCase(planning, schedule, prepareVisit, getVisit, visits, clock),
             ),
             users,
         )
+        reportsRoutes(ReportUseCases(reportRepository, reportFiles, getInstallation), users)
         val dueExtinguishers = ListDueExtinguishersUseCase(planning, extinguishers, dueDates, clock)
         planningRoutes(
             list = ListPlanningUseCase(planning, schedule, clock),

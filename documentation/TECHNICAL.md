@@ -799,6 +799,12 @@ Requirements for these items are in REQUIREMENTS_EN.md section 23. The build ord
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | First administrator, created only when the database has no users | Not set |
 | `BOOTSTRAP_ADMIN_NAME` | Name of that administrator | `Administrator` |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated web app origins allowed to call the API from a browser, for example `https://app.example.com`. No wildcards; HTTPS outside dev | Empty (browsers on other origins are refused). `./gradlew :server:run` sets `http://localhost:8081` |
+| `REPORT_SERIES` | Code of the report numbering series. A new code starts a new series at 1 (see Maintenance reports) | `PROV` |
+| `REPORT_SERIES_PREFIX` | Text that starts the printed number, e.g. `PROV` in `PROV 2026/0001` | `PROV` |
+| `REPORT_SERIES_YEARLY` | `true` restarts the count each year | `true` |
+| `REPORT_SERIES_OFFICIAL` | `true` once the numbering is the client's official one. Prod refuses to start unless it is `true` | `false` |
+| `REPORT_TECHNICAL_LEAD_NAME` | Technical lead's name, printed on the report's responsibility statement (kept out of the repository) | Empty |
+| `REPORT_TECHNICAL_LEAD_NIF` | Technical lead's NIF, printed with the name | Empty |
 
 - `ServerConfig.from()` reads these settings at startup, and the server logs which environment it runs in;
 - `./gradlew :server:run` sets `FIREBOOK_ENV=dev` and the local dev database settings unless they are already set;
@@ -1101,7 +1107,31 @@ MVP-009, REQUIREMENTS sections 3.2, 5.1, 9, and 13, and decision 27. Same packag
 
 **Apps**: the dashboard shows "Manutenções a aguardar validação" to coordinators and administrators (`AppUiState.SignedIn.canValidateVisits`), which opens `VisitValidationScreen` (the list). A visit opens `VisitReviewScreen`: who did it and when, the totals, rejections and anomalies, the extinguishers, the corrections, the signatures, and "Validar manutenção" with a confirmation. An extinguisher opens `VisitRecordScreen`; for a submitted visit and a user who may validate it is in correction mode (`VisitRecordUiState.Content.correcting`): every step at once, "Guardar correção", and a dialog for the reason. The screens were built from the existing components; they are not in the Claude Design canvas yet.
 
-**Not yet**: the planning listing's statuses that depend on visits (in progress, awaiting validation, validated), sending a visit back to the technician, reopening a validated visit, and the report number and PDF.
+**Not yet**: the planning listing's statuses that depend on visits (in progress, awaiting validation, validated), sending a visit back to the technician, reopening a validated visit, and sending the report by email (see Maintenance reports).
+
+### Maintenance reports
+MVP-012, REQUIREMENTS section 8 (template `Relatório Extintores tipo AL24`). Spec: `documentation/specs/2026-12-18-report-pdf-design.md`. Server in `server/.../reports` (domain, data, pdf, routes); `ReportDto` and the report fields of `VisitResponse` in `core`. Apps in `app/shared`, `reports/PdfOpener.*` and `presentation` (`ReportCard`, `ReportOpening`, `InstallationReports`).
+
+**Flow**:
+- Validating a visit (`ValidateVisitUseCase`) numbers the report and saves its snapshot in the same transaction as the validation (`IssueReportUseCase`). If numbering or the snapshot cannot be saved, nothing changes: the visit stays submitted and the number is given back;
+- The PDF is drawn and stored after that transaction commits (`ReportFiles.store`). A failure there is logged and never undoes the validation;
+- Two validations of the same visit at the same moment give one report: the visit is locked, and the second finds it already validated and gets `409 visit_not_submitted`;
+- The first open of a report whose file is missing (the upload failed, the bucket lost it) draws it again from the snapshot and stores it. The result is byte-identical to the original, because the renderer reads only the snapshot and the PDF metadata (creation date, document ID) comes from it, never from the clock. A bucket that is down answers `503`, not `500`.
+
+**Tables** (migration `V11__visit_reports.sql`): `report_series` (code, prefix, yearly, official; seeded once from the configuration when the server starts), `report_counters` (last number per series and year; year `0` for a series that does not restart), `visit_reports` (one row per report: visit, version, series, year, number, display number, who and when, the `snapshot` JSONB, the renderer version, and the file key, size and SHA-256, empty until the PDF is stored). `unique (series, year, number)` and `unique (visit_id, version)`: a number is never reused or skipped. The snapshot freezes every value printed. PostgreSQL stores JSONB normalised (key order and spacing change), so never compare the stored snapshot as text.
+
+**Numbering**: `<prefix> <year>/<4-digit number>`, for example `PROV 2026/0001`. The file name is `RIME_<prefix><year>-<number>_<customer number>_<yyyy-MM-dd>.pdf`. The bucket key is `reports/<visit id>/v<version>/<file name>`, content type `application/pdf`. A visit cannot change after validation, so there is only version 1 today.
+
+**Routes** (every signed-in profile): `GET /visits/{id}/report` (`ReportDto`, or `404`), `GET /visits/{id}/report/pdf` (the PDF, rebuilt if missing; `503` while the bucket is down), `GET /installations/{id}/reports` (`InstallationReportsResponse`, newest first). `VisitResponse` carries the visit's `report`, and the extinguisher's history entries carry the `reportNumber` of their visit.
+
+**Configuration**: `REPORT_SERIES`, `REPORT_SERIES_PREFIX`, `REPORT_SERIES_YEARLY`, `REPORT_SERIES_OFFICIAL`, `REPORT_TECHNICAL_LEAD_NAME`, `REPORT_TECHNICAL_LEAD_NIF` (Environments table). The technical lead's signature image is the bucket file `company/technical-lead-signature.png`; without it the line stays blank. The signature is frozen at issue: the snapshot stores its SHA-256 (`technicalLead.signatureSha256`), and the first render copies the matching company file to `reports/<visit id>/v<version>/lead-signature.png`; a rebuild uses that copy (or the company file only if its hash still matches), so changing the lead or the image never alters an old report; a snapshot without a hash is drawn with no signature image. The coordinator's name under their signature is the one typed on site, never the validator's. None of these values is in the repository. Prod refuses to start without `REPORT_SERIES_OFFICIAL=true`. Until decision 5 gives the official numbering, stg uses the default series `PROV`: every page shows a light diagonal "PROVISÓRIO" and the line "Numeração provisória: documento sem validade legal".
+- **Switching to the official numbering needs a new series code**, for example `REPORT_SERIES=RIME` with its prefix and `REPORT_SERIES_OFFICIAL=true`. Never set `PROV` to official: its row is seeded once and its counter continues, so the provisional numbers would carry on as official ones. The server takes `official` for the printed document from the configuration, not from the stored row.
+
+**PDF** (`ReportRenderer`, Apache PDFBox 3.0.8, Apache 2.0): landscape A4, 11 extinguishers per page, each row followed by its "Localização" and "Observação" lines, the header repeated on every page. One file: the whole set as ORIGINAL, then the whole set as CÓPIA, each with its own "Pág. n/total". Inter Regular and Bold (OFL, `licenses/Inter-LICENSE.txt`) are embedded from `server/src/main/resources/report/fonts/`; the logo `report/logo.png` is a placeholder until the client sends theirs; the statement of responsibility text is `report/termo.txt`. Missing optional values print as blank cells, never as "null". `./gradlew :server:renderSampleReport` draws a sample into `server/build/reports/sample-report.pdf` to look at the layout.
+
+**Apps**: "Relatório <número>" on a validated visit (`VisitReviewScreen`, a `ReportCard`), "Relatórios" on the installation (with "Ver todos") and the report number in the extinguisher's "Histórico", which opens it. `PdfOpener` is one `expect`/`actual` per platform: Android opens it with the system viewer through the file provider, iOS with Quick Look (which can also share and print it), the web in a new tab. The web opener reserves the tab inside the click itself, because popup blockers refuse a tab opened after the download. The report fields come from the network only and are not in the offline database, so a visit read offline shows no report.
+
+**Not yet**: sending by email (decision 9), a new version after a correction, the client's logo and signature. What is still open is listed in MVP-012 in `ISSUES_TO_FIX.md`.
 
 ### Session ID header and API logs
 Every request can be traced to the user, the sign-in session, and the run of the app it came from (REQUIREMENTS section 23.4). Header names are in `core`, `api/ApiHeaders.kt`.

@@ -37,7 +37,11 @@ import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
 import com.ricardofrango.firebook.visits.domain.ListVisitsAwaitingValidationUseCase
 import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
 import com.ricardofrango.firebook.visits.domain.ExtinguisherElsewhere
+import com.ricardofrango.firebook.visits.domain.GetReportPdfUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
+import com.ricardofrango.firebook.presentation.components.ReportOpenState
+import com.ricardofrango.firebook.visits.testReport
+import kotlinx.coroutines.flow.first
 import com.ricardofrango.firebook.presentation.customers.LoadError
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
 import com.ricardofrango.firebook.visits.domain.Rejection
@@ -58,6 +62,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -75,7 +80,7 @@ class VisitViewModelsTest : ViewModelTest() {
     private fun recordViewModel(extinguisherId: String = "e1", canCorrect: Boolean = false) = VisitRecordViewModel(
         "v1", extinguisherId, GetVisitUseCase(repository), SaveVisitRecordUseCase(repository), CorrectVisitRecordUseCase(repository), canCorrect,
     )
-    private fun reviewViewModel() = VisitReviewViewModel("v1", GetVisitUseCase(repository), ValidateVisitUseCase(repository))
+    private fun reviewViewModel() = VisitReviewViewModel("v1", GetVisitUseCase(repository), ValidateVisitUseCase(repository), GetReportPdfUseCase(repository))
 
     /** A visit awaiting validation: both extinguishers approved, the second one a replacement recorded on site. */
     private fun submittedVisit() = testVisit(
@@ -396,6 +401,108 @@ class VisitViewModelsTest : ViewModelTest() {
         viewModel.validate()
         testScheduler.advanceUntilIdle()
         assertEquals(1, repository.validated)
+    }
+
+    @Test
+    fun validate_showsTheReportCard_withNumber() = runTest(dispatcher) {
+        repository.visit = submittedVisit()
+        repository.reportOnValidate = testReport()
+        val viewModel = reviewViewModel()
+        testScheduler.advanceUntilIdle()
+        assertNull((viewModel.uiState.value as VisitReviewUiState.Content).visit.report)
+
+        viewModel.validate()
+        testScheduler.advanceUntilIdle()
+        val report = assertNotNull((viewModel.uiState.value as VisitReviewUiState.Content).visit.report)
+        assertEquals("PROV 2026/0001", report.number)
+        assertTrue(report.provisional)
+        assertEquals("Ana Silva", report.issuedByName)
+    }
+
+    @Test
+    fun openReport_staysOpeningUntilTheScreenReportsBack() = runTest(dispatcher) {
+        repository.pdf = LoadResult.Loaded(byteArrayOf(1, 2, 3))
+        val opening = reviewViewModel().reportOpening
+        testScheduler.advanceUntilIdle()
+        assertEquals(ReportOpenState.Idle, opening.state.value)
+
+        assertTrue(opening.open("v1", "report.pdf"))
+        assertEquals(ReportOpenState.Opening("v1"), opening.state.value)
+        assertFalse(opening.open("v1", "report.pdf"), "A second tap while it loads does nothing")
+        testScheduler.advanceUntilIdle()
+
+        val pdf = assertNotNull(opening.pending.value)
+        assertEquals("report.pdf", pdf.fileName)
+        assertEquals(listOf<Byte>(1, 2, 3), pdf.bytes.toList())
+        assertEquals(ReportOpenState.Opening("v1"), opening.state.value)
+        assertFalse(opening.open("v1", "report.pdf"), "A second tap while the PDF waits for the screen does nothing")
+
+        assertTrue(opening.claim(pdf))
+        assertFalse(opening.claim(pdf), "Only one screen takes it")
+        assertNull(opening.pending.value)
+        opening.opened(pdf)
+        assertEquals(ReportOpenState.Idle, opening.state.value)
+    }
+
+    @Test
+    fun openReport_droppedWhenTheScreenGoesAway() = runTest(dispatcher) {
+        repository.pdf = LoadResult.Loaded(byteArrayOf(1))
+        val opening = reviewViewModel().reportOpening
+        testScheduler.advanceUntilIdle()
+        opening.open("v1", "report.pdf")
+        testScheduler.advanceUntilIdle()
+        assertNotNull(opening.pending.value)
+
+        opening.dispose()
+
+        assertNull(opening.pending.value)
+        assertEquals(ReportOpenState.Idle, opening.state.value)
+    }
+
+    @Test
+    fun openReport_droppedWhenTheScreenGoesAwayWhileLoading() = runTest(dispatcher) {
+        repository.pdf = LoadResult.Loaded(byteArrayOf(1))
+        val opening = reviewViewModel().reportOpening
+        testScheduler.advanceUntilIdle()
+        opening.open("v1", "report.pdf")
+
+        opening.dispose()
+        testScheduler.advanceUntilIdle()
+
+        assertNull(opening.pending.value, "A PDF that arrives after the screen left is never offered")
+        assertEquals(ReportOpenState.Idle, opening.state.value)
+    }
+
+    @Test
+    fun openReport_openerCouldNotShowIt_failsWithRetry() = runTest(dispatcher) {
+        repository.pdf = LoadResult.Loaded(byteArrayOf(1))
+        val opening = reviewViewModel().reportOpening
+        testScheduler.advanceUntilIdle()
+        opening.open("v1", "report.pdf")
+        testScheduler.advanceUntilIdle()
+        val pdf = assertNotNull(opening.pending.value)
+
+        assertTrue(opening.claim(pdf))
+        opening.failed(pdf)
+
+        assertEquals(ReportOpenState.Failed(LoadError.UNEXPECTED, "v1", "report.pdf"), opening.state.value)
+        assertTrue(opening.open("v1", "report.pdf"), "Tentar novamente starts again")
+    }
+
+    @Test
+    fun openReport_failure_offersRetry() = runTest(dispatcher) {
+        repository.pdf = LoadResult.NoConnection
+        val opening = reviewViewModel().reportOpening
+        testScheduler.advanceUntilIdle()
+
+        opening.open("v1", "report.pdf")
+        testScheduler.advanceUntilIdle()
+        assertEquals(ReportOpenState.Failed(LoadError.NO_CONNECTION, "v1", "report.pdf"), opening.state.value)
+
+        repository.pdf = LoadResult.Loaded(byteArrayOf(9))
+        assertTrue(opening.open("v1", "report.pdf"))
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf<Byte>(9), opening.pending.value!!.bytes.toList())
     }
 
     @Test

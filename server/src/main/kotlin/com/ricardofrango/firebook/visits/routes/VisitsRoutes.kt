@@ -12,7 +12,10 @@ import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
 import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
 import com.ricardofrango.firebook.extinguishers.routes.respondError
 import com.ricardofrango.firebook.extinguishers.routes.toInput
+import com.ricardofrango.firebook.reports.domain.ReportRepository
+import com.ricardofrango.firebook.reports.routes.toDto
 import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
+import com.ricardofrango.firebook.visits.api.ReportDto
 import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
 import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryItemDto
 import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryResponse
@@ -103,6 +106,7 @@ class VisitUseCases(
     val correct: CorrectVisitRecordUseCase,
     val validate: ValidateVisitUseCase,
     val visits: VisitRepository,
+    val reports: ReportRepository,
     val offlinePackage: OfflinePackageUseCase,
 )
 
@@ -161,6 +165,7 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
                             corrections = e.corrections.map {
                                 HistoryCorrectionDto(it.reason, it.correctedAt.toString(), UserRefDto(it.correctedBy.toString(), users.findById(it.correctedBy)?.name.orEmpty()))
                             },
+                            reportNumber = useCases.reports.findByVisit(e.visit.id)?.number?.display,
                         )
                     }
                 }
@@ -264,7 +269,7 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
 
 private suspend fun ApplicationCall.respondVisit(id: UUID, useCases: VisitUseCases, users: UserRepository, status: HttpStatusCode) {
     val details = withContext(Dispatchers.IO) { useCases.get(id) } ?: return respondNotFound()
-    val response = withContext(Dispatchers.IO) { details.toResponse(users) }
+    val response = withContext(Dispatchers.IO) { details.toResponse(users, useCases.reports.findByVisit(id)?.toDto(users)) }
     respond(status, response)
 }
 
@@ -281,7 +286,7 @@ private fun VisitPreparation.toResponse() = VisitPreparationResponse(
 )
 
 /** The visit with everything its screens show. Resolves user names, so it reads the database. */
-private fun VisitDetails.toResponse(users: UserRepository): VisitResponse {
+private fun VisitDetails.toResponse(users: UserRepository, report: ReportDto? = null): VisitResponse {
     fun userRef(userId: UUID) = UserRefDto(userId.toString(), users.findById(userId)?.name.orEmpty())
     val numbers = extinguishers.associate { (_, e) -> e.id to e.number }
     return VisitResponse(
@@ -302,6 +307,7 @@ private fun VisitDetails.toResponse(users: UserRepository): VisitResponse {
         corrections = corrections.map {
             VisitCorrectionDto(it.extinguisherId.toString(), numbers[it.extinguisherId].orEmpty(), it.reason, it.correctedAt.toString(), userRef(it.correctedBy))
         },
+        report = report,
     )
 }
 

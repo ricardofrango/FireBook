@@ -70,6 +70,12 @@ import com.ricardofrango.firebook.presentation.components.DetailRows
 import com.ricardofrango.firebook.presentation.components.DetailSection
 import com.ricardofrango.firebook.presentation.components.LinkButton
 import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
+import com.ricardofrango.firebook.presentation.components.ReportOpenError
+import com.ricardofrango.firebook.presentation.components.ReportOpenState
+import com.ricardofrango.firebook.presentation.components.rememberReportOpening
+import com.ricardofrango.firebook.presentation.components.reportFileName
+import firebook.app.shared.generated.resources.report_number
+import androidx.compose.material3.CircularProgressIndicator
 import com.ricardofrango.firebook.presentation.visit.VisitStatusChip
 import com.ricardofrango.firebook.presentation.components.DetailsTopBar
 import com.ricardofrango.firebook.presentation.components.LoadErrorState
@@ -178,6 +184,8 @@ fun ExtinguisherDetailsScreen(
     val photos by viewModel.photos.collectAsStateWithLifecycle()
     val viewer by viewModel.viewer.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
+    val reportState by viewModel.reportOpening.state.collectAsStateWithLifecycle()
+    val openReport = rememberReportOpening(viewModel.reportOpening)
     RefreshOnReturn { viewModel.refresh(quietly = true) }
     // The slot a photo is being picked for; kept if Android stops the app while the camera is open
     var pickingFor by rememberSaveable { mutableStateOf<PhotoKind?>(null) }
@@ -254,6 +262,8 @@ fun ExtinguisherDetailsScreen(
                         wide = wide,
                         history = history,
                         onRetryHistory = viewModel::loadHistory,
+                        reportState = reportState,
+                        onOpenReport = openReport,
                         headerActions = {
                             if (canEdit) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -404,6 +414,8 @@ private fun ColumnScope.Details(
     photos: @Composable () -> Unit,
     history: ExtinguisherHistoryState,
     onRetryHistory: () -> Unit,
+    reportState: ReportOpenState,
+    onOpenReport: (visitId: String, fileName: String) -> Unit,
     onOpenInstallation: (String) -> Unit,
     onOpenExtinguisher: (String) -> Unit,
 ) {
@@ -442,7 +454,7 @@ private fun ColumnScope.Details(
                 LocationSection(extinguisher)
                 ReplacementSection(extinguisher, onOpenExtinguisher)
                 NotesSection(extinguisher)
-                HistorySection(history, onRetryHistory)
+                HistorySection(history, onRetryHistory, reportState, onOpenReport)
             }
         }
     } else {
@@ -458,7 +470,7 @@ private fun ColumnScope.Details(
         LocationSection(extinguisher)
         ReplacementSection(extinguisher, onOpenExtinguisher)
         NotesSection(extinguisher)
-        HistorySection(history, onRetryHistory)
+        HistorySection(history, onRetryHistory, reportState, onOpenReport)
     }
     Text(
         stringResource(
@@ -605,7 +617,7 @@ private fun NotesSection(extinguisher: Extinguisher) {
 
 /** The validated visits of the extinguisher, newest first (REQUIREMENTS section 9). Read-only. */
 @Composable
-private fun HistorySection(history: ExtinguisherHistoryState, onRetry: () -> Unit) {
+private fun HistorySection(history: ExtinguisherHistoryState, onRetry: () -> Unit, reportState: ReportOpenState, onOpenReport: (visitId: String, fileName: String) -> Unit) {
     DetailSection(stringResource(Res.string.extinguisher_section_history)) {
         when (history) {
             ExtinguisherHistoryState.Loading -> SkeletonBlock(56.dp, Modifier.fillMaxWidth())
@@ -617,14 +629,14 @@ private fun HistorySection(history: ExtinguisherHistoryState, onRetry: () -> Uni
                 Placeholder(stringResource(Res.string.extinguisher_history_placeholder))
                 Placeholder(stringResource(Res.string.extinguisher_history_empty))
             } else {
-                history.items.forEachIndexed { index, item -> HistoryRow(item, divider = index < history.items.lastIndex) }
+                history.items.forEachIndexed { index, item -> HistoryRow(item, divider = index < history.items.lastIndex, reportState, onOpenReport) }
             }
         }
     }
 }
 
 @Composable
-private fun HistoryRow(item: ExtinguisherHistoryItem, divider: Boolean) {
+private fun HistoryRow(item: ExtinguisherHistoryItem, divider: Boolean, reportState: ReportOpenState, onOpenReport: (visitId: String, fileName: String) -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -636,6 +648,7 @@ private fun HistoryRow(item: ExtinguisherHistoryItem, divider: Boolean) {
             VisitStatusChip(item.status)
         }
         Text(item.technician.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item.reportNumber?.let { number -> ReportLink(item.visitId, number, reportState, onOpenReport) }
         val measures = listOfNotNull(
             item.record.pressureBar?.let { stringResource(Res.string.extinguisher_history_pressure, formatDecimal(it)) },
             item.record.finalWeightKg?.let { stringResource(Res.string.extinguisher_history_weight, formatDecimal(it)) },
@@ -652,6 +665,25 @@ private fun HistoryRow(item: ExtinguisherHistoryItem, divider: Boolean) {
         }
     }
     if (divider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** "Relatório PROV 2026/0001" with a PDF icon: opens the report of that visit; a failed try says why, and tapping again retries. */
+@Composable
+private fun ReportLink(visitId: String, number: String, state: ReportOpenState, onOpen: (visitId: String, fileName: String) -> Unit) {
+    val opening = state is ReportOpenState.Opening && state.visitId == visitId
+    Row(
+        modifier = Modifier.heightIn(min = 48.dp).clickable(enabled = !opening) { onOpen(visitId, reportFileName(number)) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (opening) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(FireBookIcons.Pdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        }
+        Text(stringResource(Res.string.report_number, number), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    }
+    if (state is ReportOpenState.Failed && state.visitId == visitId) ReportOpenError(state.error)
 }
 
 @Composable

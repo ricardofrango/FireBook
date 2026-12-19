@@ -181,7 +181,30 @@ data class VisitResponse(
     val rejectionReasons: List<RejectionReasonDto>,
     /** Corrections made after the visit was submitted, oldest first. */
     val corrections: List<VisitCorrectionDto> = emptyList(),
+    /** Set once the visit is validated: its maintenance report. */
+    val report: ReportDto? = null,
 )
+
+/**
+ * The maintenance report issued when a visit is validated. [number] reads like `PROV 2026/0001`; [provisional] is true
+ * for a non-official series. [issuedAt] is an ISO instant and [visitDate] an ISO date. [fileName] is what the PDF is saved as.
+ */
+@Serializable
+data class ReportDto(
+    val visitId: String,
+    val number: String,
+    val provisional: Boolean,
+    val issuedAt: String,
+    val issuedBy: UserRefDto,
+    val visitDate: String,
+    val fileName: String,
+    val approved: Int,
+    val rejected: Int,
+)
+
+/** `GET /installations/{id}/reports`: the reports of an installation's visits, newest first. */
+@Serializable
+data class InstallationReportsResponse(val items: List<ReportDto>)
 
 /** A visit in the list of those awaiting validation. */
 @Serializable
@@ -221,6 +244,8 @@ data class ExtinguisherHistoryItemDto(
     val status: VisitExtinguisherStatus,
     val record: VisitRecordDto,
     val corrections: List<HistoryCorrectionDto> = emptyList(),
+    /** The number of the visit's report, e.g. `PROV 2026/0001`. */
+    val reportNumber: String? = null,
 )
 
 /** `GET /extinguishers/{id}/history`: the validated visits of an extinguisher, newest first. */

@@ -77,6 +77,8 @@ import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
 import com.ricardofrango.firebook.visits.domain.ListVisitsAwaitingValidationUseCase
 import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
 import com.ricardofrango.firebook.visits.domain.GetExtinguisherHistoryUseCase
+import com.ricardofrango.firebook.visits.domain.GetReportPdfUseCase
+import com.ricardofrango.firebook.visits.domain.ListInstallationReportsUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitInProgressUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
 import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
@@ -142,6 +144,8 @@ private val useCaseModule = module {
     factory { AddVisitExtinguisherUseCase(get()) }
     factory { SubmitVisitUseCase(get()) }
     factory { GetExtinguisherHistoryUseCase(get()) }
+    factory { ListInstallationReportsUseCase(get()) }
+    factory { GetReportPdfUseCase(get()) }
     factory { ListVisitsAwaitingValidationUseCase(get()) }
     factory { CorrectVisitRecordUseCase(get()) }
     factory { ValidateVisitUseCase(get()) }
@@ -161,9 +165,9 @@ private val viewModelModule = module {
     viewModel { CustomersViewModel(get()) }
     viewModel { params -> CustomerDetailsViewModel(params.get(), get()) }
     viewModel { params -> CustomerFormViewModel(params.getOrNull(), get()) }
-    viewModel { params -> InstallationDetailsViewModel(params.get(), get(), get()) }
+    viewModel { params -> InstallationDetailsViewModel(params.get(), get(), get(), get(), get()) }
     viewModel { params -> ExtinguishersViewModel(params.get(), get(), get()) }
-    viewModel { params -> ExtinguisherDetailsViewModel(params.get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { params -> ExtinguisherDetailsViewModel(params.get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     // Installation id, the extinguisher being edited (or null), and the one a new extinguisher replaces (or null)
     viewModel { params -> ExtinguisherFormViewModel(params[0], params[1], params[2], get(), get(), get()) }
     viewModel { params -> InstallationFormViewModel(params.get(), params.get(), params.getOrNull(), get(), get()) }
@@ -172,7 +176,7 @@ private val viewModelModule = module {
     // Visit id, extinguisher id, and whether the user may correct a submitted visit
     viewModel { params -> VisitRecordViewModel(params[0], params[1], get(), get(), get(), canCorrect = params[2]) }
     viewModel { VisitValidationViewModel(get()) }
-    viewModel { params -> VisitReviewViewModel(params.get(), get(), get()) }
+    viewModel { params -> VisitReviewViewModel(params.get(), get(), get(), get()) }
     viewModel { params -> VisitConcludeViewModel(params.get(), get(), get()) }
 }
 

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Where the camera writes a new photo before it is scaled and sent (photos/PhotoPicker.android.kt) -->
+<!-- Where the camera writes a new photo before it is scaled and sent (photos/PhotoPicker.android.kt), and where a report's PDF is written before a viewer opens it (reports/PdfOpener.android.kt) -->
 <paths>
     <cache-path name="photos" path="photos/" />
+    <cache-path name="reports" path="reports/" />
 </paths>

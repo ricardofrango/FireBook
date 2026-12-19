@@ -904,4 +904,17 @@
     <string name="home_offline_sending">A enviar: visita concluída neste dispositivo</string>
     <string name="home_offline_refused">Por resolver: veja "Sincronização"</string>
     <string name="home_offline_sent">Enviada: visita concluída este mês</string>
+
+    <!-- Maintenance reports (PDF) -->
+    <string name="report_title">Relatório</string>
+    <string name="report_number">Relatório %1$s</string>
+    <string name="report_issued">Emitido em %1$s por %2$s</string>
+    <string name="report_provisional">Provisório</string>
+    <string name="report_open">Abrir relatório</string>
+    <string name="report_preparing">A preparar o relatório…</string>
+    <string name="reports_section">Relatórios</string>
+    <string name="reports_view_all">Ver todos</string>
+    <string name="reports_empty">Ainda não há relatórios. O relatório é emitido quando a manutenção é validada.</string>
+    <string name="reports_error_load">Não foi possível carregar os relatórios.</string>
+    <string name="reports_row_summary">%1$s · %2$d APV · %3$d REJ</string>
 </resources>
