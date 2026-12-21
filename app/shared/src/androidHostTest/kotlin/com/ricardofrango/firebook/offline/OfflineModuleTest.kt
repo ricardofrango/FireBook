@@ -6,6 +6,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.ricardofrango.firebook.auth.data.SessionTokens
 import com.ricardofrango.firebook.auth.data.TokenStorage
 import com.ricardofrango.firebook.config.AppConfig
+import com.ricardofrango.firebook.settings.InMemoryDeviceSettings
 import com.ricardofrango.firebook.di.appModules
 import com.ricardofrango.firebook.offline.db.FireBookDatabase
 import com.ricardofrango.firebook.presentation.home.HomeViewModel
@@ -79,7 +80,7 @@ class OfflineModuleTest {
         }
         koin = koinApplication {
             allowOverride(true)
-            modules(appModules(AppConfig.create("dev", "http://localhost:8080"), NoTokens) + androidParts + offlineCoreModule())
+            modules(appModules(AppConfig.create("dev", "http://localhost:8080"), NoTokens, InMemoryDeviceSettings()) + androidParts + offlineCoreModule())
         }.koin
     }
 

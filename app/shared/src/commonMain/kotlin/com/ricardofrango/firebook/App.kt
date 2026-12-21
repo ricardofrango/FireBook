@@ -15,7 +15,9 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.toRoute
 import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordScreen
-import com.ricardofrango.firebook.presentation.signature.MySignatureScreen
+import com.ricardofrango.firebook.presentation.account.AccountScreen
+import com.ricardofrango.firebook.presentation.theme.ThemeSettings
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.ricardofrango.firebook.presentation.main.MainShell
 import com.ricardofrango.firebook.presentation.main.MainTab
 import com.ricardofrango.firebook.presentation.main.NavTransitions
@@ -147,8 +149,8 @@ private data class UserFormRoute(val userId: String? = null)
 private data object ChangePasswordRoute
 
 @Serializable
-@SerialName("a-minha-assinatura")
-private data object MySignatureRoute
+@SerialName("conta")
+private data object AccountRoute
 
 @Serializable
 @SerialName("clientes")
@@ -236,7 +238,9 @@ private data class VisitReviewRoute(val visitId: String)
  */
 @Composable
 fun App() {
-    FireBookTheme {
+    // "Aparência" in "A minha conta": applies at once, on every screen
+    val theme by koinInject<ThemeSettings>().choice.collectAsStateWithLifecycle()
+    FireBookTheme(darkTheme = theme.isDark(isSystemInDarkTheme())) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val viewModel = koinViewModel<AppViewModel>()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -338,13 +342,12 @@ private fun SignedInNavigation(
         }
     }
 
-    // The account menu: in the rail on wide screens, in the home toolbar on phones
+    // The avatar opening "A minha conta": in the rail on wide screens, in the home toolbar on phones
     val accountViewModel = koinViewModel<AccountViewModel>()
     val account by accountViewModel.user.collectAsStateWithLifecycle()
     val logoutBlocked by accountViewModel.logoutBlocked.collectAsStateWithLifecycle()
     val logoutError by accountViewModel.logoutError.collectAsStateWithLifecycle()
-    val onChangePassword = { navController.navigate(ChangePasswordRoute) }
-    val onMySignature = { navController.navigate(MySignatureRoute) }
+    val onOpenAccount = { navController.navigate(AccountRoute) { launchSingleTop = true } }
     // Changes made offline wait on the device: logout is refused until they are sent
     logoutBlocked?.let { blocked ->
         LogoutBlockedDialog(blocked, onSendNow = { accountViewModel.sendNow() }, onDismiss = accountViewModel::dismissLogoutBlocked)
@@ -355,7 +358,7 @@ private fun SignedInNavigation(
         selectedTab = selectedTab,
         tabs = tabs,
         onSelect = onSelect,
-        account = { AccountButton(account, onChangePassword, onMySignature, accountViewModel::logout) },
+        account = { AccountButton(account, onOpenAccount) },
     ) {
         val wide = LocalWideLayout.current
         val transitions = remember(wide) {
@@ -395,9 +398,7 @@ private fun SignedInNavigation(
                                 onOpenDueExtinguishers = { navController.navigate(DueExtinguishersRoute) },
                                 onOpenValidation = { navController.navigate(VisitValidationRoute) },
                                 onOpenInstallation = { navController.navigate(InstallationRoute(it)) },
-                                onChangePassword = onChangePassword,
-                                onMySignature = onMySignature,
-                                onLogout = accountViewModel::logout,
+                                onOpenAccount = onOpenAccount,
                                 onStartOfflineVisit = { navController.navigate(VisitStartRoute(it)) },
                             ),
                         )
@@ -448,7 +449,13 @@ private fun SignedInNavigation(
                 }
                 composable<SyncRoute> { OfflineSyncScreenSlot(onBack = { navController.popBackStack() }) }
             composable<ChangePasswordRoute> { ChangePasswordScreen(forced = false, onBack = { navController.popBackStack() }) }
-                composable<MySignatureRoute> { MySignatureScreen(onBack = { navController.popBackStack() }) }
+                composable<AccountRoute> {
+                    AccountScreen(
+                        viewModel = accountViewModel,
+                        onBack = { navController.popBackStack() },
+                        onChangePassword = { navController.navigate(ChangePasswordRoute) },
+                    )
+                }
                 composable<CustomersRoute> {
                     TabScreen(MainTab.CUSTOMERS, tabs, onSelect) {
                         CustomersScreen(

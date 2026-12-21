@@ -54,7 +54,8 @@ import com.ricardofrango.firebook.presentation.planning.PlanningViewModel
 import com.ricardofrango.firebook.network.createHttpClient
 import com.ricardofrango.firebook.presentation.app.AppViewModel
 import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordViewModel
-import com.ricardofrango.firebook.presentation.signature.MySignatureViewModel
+import com.ricardofrango.firebook.presentation.theme.ThemeSettings
+import com.ricardofrango.firebook.settings.DeviceSettings
 import com.ricardofrango.firebook.offline.NoOfflineHome
 import com.ricardofrango.firebook.offline.OfflineHomeSource
 import com.ricardofrango.firebook.presentation.home.HomeViewModel
@@ -109,6 +110,7 @@ private val dataModule = module {
     single<VisitsRepository> { VisitsRepositoryImpl(get()) }
     // Replaced on Android by the offline module, which counts the outbox
     single { PendingOfflineChanges.None }
+    single { ThemeSettings(get()) }
 }
 
 private val useCaseModule = module {
@@ -160,14 +162,13 @@ private val viewModelModule = module {
     viewModel { AppViewModel(get(), get()) }
     viewModel { LoginViewModel(get(), get()) }
     viewModel { HomeViewModel(get(), get(), getOrNull<OfflineHomeSource>() ?: NoOfflineHome) }
-    viewModel { AccountViewModel(get(), get(), get()) }
+    viewModel { AccountViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { params -> PlanningViewModel(params.get(), get(), get()) }
     // The signed-in user, or null before it is loaded
     viewModel { params -> DueExtinguishersViewModel(params.getOrNull(), get()) }
     viewModel { UsersViewModel(get(), get()) }
     viewModel { params -> UserFormViewModel(params.getOrNull(), get(), get(), get(), get()) }
     viewModel { ChangePasswordViewModel(get(), get(), get(), get(), get()) }
-    viewModel { MySignatureViewModel(get(), get()) }
     viewModel { CustomersViewModel(get()) }
     viewModel { params -> CustomerDetailsViewModel(params.get(), get()) }
     viewModel { params -> CustomerFormViewModel(params.getOrNull(), get()) }
@@ -187,25 +188,27 @@ private val viewModelModule = module {
 }
 
 /** The modules every platform loads, in order. */
-internal fun appModules(config: AppConfig, tokenStorage: TokenStorage): List<Module> {
+internal fun appModules(config: AppConfig, tokenStorage: TokenStorage, deviceSettings: DeviceSettings): List<Module> {
     val platformModule: Module = module {
         single { config }
         single { tokenStorage }
+        single { deviceSettings }
     }
     return listOf(platformModule, dataModule, useCaseModule, viewModelModule)
 }
 
 /**
  * Starts dependency injection. Each platform entry point calls it once, before showing [com.ricardofrango.firebook.App],
- * with its build configuration and its secure [tokenStorage]. Later calls do nothing.
+ * with its build configuration, its secure [tokenStorage], and its [deviceSettings] (plain settings such as the theme).
+ * Later calls do nothing.
  *
  * [extraModules] are loaded after the shared ones and may replace their bindings: the Android app passes its offline
  * module, which replaces the online `VisitsRepository`. iOS and the web pass none.
  */
-fun initKoin(config: AppConfig, tokenStorage: TokenStorage, extraModules: List<Module> = emptyList()) {
+fun initKoin(config: AppConfig, tokenStorage: TokenStorage, deviceSettings: DeviceSettings, extraModules: List<Module> = emptyList()) {
     if (KoinPlatformTools.defaultContext().getOrNull() != null) return
     startKoin {
         allowOverride(true)
-        modules(appModules(config, tokenStorage) + extraModules)
+        modules(appModules(config, tokenStorage, deviceSettings) + extraModules)
     }
 }

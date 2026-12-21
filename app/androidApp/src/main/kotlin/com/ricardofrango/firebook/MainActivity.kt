@@ -1,12 +1,21 @@
 package com.ricardofrango.firebook
 
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import com.ricardofrango.firebook.presentation.theme.ThemeChoice
+import com.ricardofrango.firebook.presentation.theme.ThemeSettings
+import kotlinx.coroutines.launch
+import org.koin.core.context.GlobalContext
 
 class MainActivity : ComponentActivity() {
 
@@ -15,11 +24,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // The status and navigation bar icons follow the theme chosen in "A minha conta", not only the system's
+        val theme = GlobalContext.get().get<ThemeSettings>()
+        lifecycleScope.launch { theme.choice.collect(::applySystemBars) }
         requestLocalNetworkIfDeclared()
 
         setContent {
             App()
         }
+    }
+
+    private fun applySystemBars(choice: ThemeChoice) {
+        val dark = { resources: Resources ->
+            choice.isDark(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+        }
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT, dark),
+            // The scrims enableEdgeToEdge uses by default
+            navigationBarStyle = SystemBarStyle.auto(Color.argb(0xe6, 0xFF, 0xFF, 0xFF), Color.argb(0x80, 0x1b, 0x1b, 0x1b), dark),
+        )
     }
 
     /**

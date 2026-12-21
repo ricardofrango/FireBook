@@ -19,7 +19,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -100,14 +102,24 @@ fun MessageDialog(message: String, closeText: String, onDismiss: () -> Unit, tit
     )
 }
 
-/** Round badge with the person's initials, for lists of people. Decorative: the name is next to it. */
+/**
+ * Round badge with the person's initials, for lists of people. Decorative: the name is next to it. [container] and
+ * [content] default to the neutral surface variant; the account avatar uses the primary container.
+ */
 @Composable
-fun InitialsAvatar(name: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 40.dp) {
+fun InitialsAvatar(
+    name: String,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 40.dp,
+    container: Color = MaterialTheme.colorScheme.surfaceVariant,
+    content: Color = MaterialTheme.colorScheme.onSurface,
+    textStyle: TextStyle = MaterialTheme.typography.labelLarge,
+) {
     Box(
-        modifier = modifier.size(size).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+        modifier = modifier.size(size).background(container, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(initials(name), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+        Text(initials(name), style = textStyle, color = content)
     }
 }
 

@@ -230,16 +230,11 @@
     <string name="action_done">Concluído</string>
 
     <string name="my_signature_title">A minha assinatura</string>
-    <string name="my_signature_lead">Guarde a sua assinatura uma vez. Será usada em todas as manutenções que concluir.</string>
     <string name="my_signature_none">Ainda não guardou a sua assinatura.</string>
-    <string name="my_signature_saved_label">Assinatura guardada</string>
-    <string name="my_signature_new">Nova assinatura (ainda por guardar)</string>
     <string name="my_signature_sign">Assinar</string>
     <string name="my_signature_sign_again">Assinar novamente</string>
-    <string name="my_signature_save">Guardar</string>
     <string name="my_signature_saved">Assinatura guardada.</string>
-    <string name="my_signature_offline">É preciso ligação ao servidor para ver e guardar a assinatura. Verifique a ligação à internet e tente novamente.</string>
-    <string name="my_signature_error_too_long">A assinatura é demasiado complexa. Limpe-a e desenhe-a de novo com menos traços.</string>
+    <string name="my_signature_error_too_long">A assinatura é demasiado complexa. Desenhe-a de novo com menos traços.</string>
 
     <string name="change_password_forced_title">Escolha uma nova palavra-passe</string>
     <string name="change_password_forced_lead">Iniciou sessão com uma palavra-passe temporária. Para continuar, escolha a sua.</string>
@@ -502,8 +497,38 @@
     <string name="dashboard_mine">As minhas</string>
     <string name="dashboard_all">Todas</string>
     <string name="dashboard_error_load">Não foi possível carregar o painel.</string>
-    <!-- Account -->
-    <string name="account_menu">Conta</string>
+    <!-- Account ("A minha conta") -->
+    <string name="account_title">A minha conta</string>
+    <string name="account_managed_by_admin">Estes dados são alterados por um administrador.</string>
+    <string name="account_offline_banner">Sem ligação. As alterações ficam guardadas no dispositivo.</string>
+    <string name="account_signature">Assinatura</string>
+    <string name="account_signature_lead">É usada automaticamente nos relatórios das manutenções.</string>
+    <string name="account_signature_saving">A guardar assinatura…</string>
+    <string name="account_signature_saving_button">A guardar…</string>
+    <string name="account_signature_error">Não foi possível guardar a assinatura. Tente novamente.</string>
+    <string name="account_signature_needs_connection">Precisa de ligação à internet para guardar a assinatura.</string>
+    <string name="account_security">Segurança</string>
+    <string name="account_offline_data">Dados offline</string>
+    <string name="account_offline_last">Última transferência</string>
+    <string name="account_offline_last_value">%1$s às %2$s</string>
+    <string name="account_offline_never">Nunca</string>
+    <string name="account_offline_pending_none">Sem alterações por enviar</string>
+    <string name="account_offline_pending_one">1 alteração por enviar</string>
+    <string name="account_offline_pending_other">%1$d alterações por enviar</string>
+    <string name="account_offline_pending_link">Alterações pendentes</string>
+    <string name="account_offline_refresh">Atualizar dados offline</string>
+    <string name="account_offline_refreshing">A atualizar…</string>
+    <string name="account_offline_needs_connection">Precisa de ligação à internet para atualizar.</string>
+    <string name="account_appearance">Aparência</string>
+    <string name="account_theme_system">Sistema</string>
+    <string name="account_theme_light">Claro</string>
+    <string name="account_theme_dark">Escuro</string>
+    <string name="account_about">Sobre</string>
+    <string name="account_version">Versão</string>
+    <string name="account_environment">Ambiente</string>
+    <string name="environment_dev">Desenvolvimento</string>
+    <string name="environment_stg">Testes</string>
+    <string name="environment_prod">Produção</string>
     <!-- Due extinguishers -->
     <string name="due_extinguishers_title">Extintores a vencer</string>
     <string name="due_extinguishers_tab_due_soon">A vencer (%1$d)</string>

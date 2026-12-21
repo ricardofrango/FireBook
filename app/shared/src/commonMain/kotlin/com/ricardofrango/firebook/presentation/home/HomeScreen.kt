@@ -105,16 +105,15 @@ class HomeActions(
     val onOpenDueExtinguishers: () -> Unit,
     val onOpenValidation: () -> Unit = {},
     val onOpenInstallation: (installationId: String) -> Unit,
-    val onChangePassword: () -> Unit,
-    val onMySignature: () -> Unit,
-    val onLogout: () -> Unit,
+    /** The avatar in the toolbar on phones: opens "A minha conta". */
+    val onOpenAccount: () -> Unit,
     /** Starts a visit of an installation of the offline package, from the device (no connection needed). */
     val onStartOfflineVisit: (installationId: String) -> Unit = {},
 )
 
 /**
  * "Início": the dashboard (REQUIREMENTS sections 5.2 and 12.2) with this month's counts and the alerts, and the
- * account menu in the toolbar on phones (on wide screens it is in the rail).
+ * avatar opening "A minha conta" in the toolbar on phones (on wide screens it is in the rail).
  */
 @Composable
 fun HomeScreen(viewModel: HomeViewModel, account: AuthUser?, actions: HomeActions) {
@@ -132,7 +131,7 @@ fun HomeContent(uiState: HomeUiState, account: AuthUser?, actions: HomeActions, 
                 FireBookLogo(markSize = 32.dp, markCornerRadius = 10.dp, fontSize = 20.sp, lineHeight = 28.sp)
                 Box(modifier = Modifier.weight(1f))
                 OfflineSyncChipSlot()
-                AccountButton(account, actions.onChangePassword, actions.onMySignature, actions.onLogout)
+                AccountButton(account, actions.onOpenAccount)
             }
         }
         if (uiState == HomeUiState.Loading || (uiState as? HomeUiState.Content)?.refreshing == true) {
