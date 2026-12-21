@@ -7,7 +7,7 @@ import java.util.UUID
  * A person who can sign in. Only [active] users can access the application.
  *
  * @property mustChangePassword True while the user has a temporary password from an administrator.
- * Until they choose their own, only the routes to see their account, change the password, and log out work.
+ * Until they choose their own, only the routes to see their account, change the password, save their signature, and log out work.
  */
 data class User(
     val id: UUID,

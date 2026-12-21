@@ -11,8 +11,11 @@ interface UserRepository {
 
     fun create(user: User, now: Instant)
 
-    /** Saves every field of [user] except its ID. */
+    /** Saves every field of [user] except its ID and its signature (see [updateSignature]). */
     fun update(user: User, now: Instant)
+
+    /** Sets only the signature of [id], so a save never undoes a concurrent change to the user's other fields. */
+    fun updateSignature(id: UUID, signature: String, now: Instant)
 
     /** All users, ordered by name. */
     fun findAll(): List<User>

@@ -25,8 +25,9 @@ class SaveOwnSignatureUseCase(private val users: UserRepository, private val clo
         val cleaned = signature.trim()
         if (cleaned.isEmpty()) return Result.Missing
         if (cleaned.length > MAX_SIGNATURE_LENGTH) return Result.TooLong
-        val user = users.findById(userId) ?: return Result.NotFound
-        users.update(user.copy(signature = cleaned), clock.instant())
+        if (users.findById(userId) == null) return Result.NotFound
+        // Only the signature changes, so this never undoes an administrator's edit made at the same time
+        users.updateSignature(userId, cleaned, clock.instant())
         return Result.Saved
     }
 }

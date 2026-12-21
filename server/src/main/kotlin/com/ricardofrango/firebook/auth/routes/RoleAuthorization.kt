@@ -37,7 +37,7 @@ private val RoleAuthorization = createRouteScopedPlugin("RoleAuthorization", ::R
  * have a temporary password get `403 password_change_required`.
  *
  * Every feature route goes inside `withRoles`. Only the `/auth` routes a user needs with a temporary
- * password (`/auth/me`, `/auth/change-password`, `/auth/logout`) are outside it.
+ * password (`/auth/me`, `/auth/me/signature`, `/auth/change-password`, `/auth/logout`) are outside it.
  */
 fun Route.withRoles(vararg roles: Role, build: Route.() -> Unit): Route {
     val route = createChild(RolesRouteSelector(roles.toSet()))

@@ -37,7 +37,7 @@ data class InstallationDetails(val installation: Installation, val customer: Cus
 /** Profiles that can be an installation's usual technician. */
 val TECHNICIAN_ROLES = setOf(Role.COORDINATOR_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN)
 
-/** Active coordinators and maintenance technicians, by name: the choices for an installation's usual technician. */
+/** Active users holding a technician profile (coordinator, technician in charge, maintenance technician): the choices for an installation's usual technician. */
 class ListTechniciansUseCase(private val users: UserRepository) {
     operator fun invoke(): List<User> = users.findAll().filter { it.active && it.holdsAny(TECHNICIAN_ROLES) }
 }

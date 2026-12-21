@@ -71,6 +71,24 @@ class PostgresRepositoriesTest {
     }
 
     @Test
+    fun updateSignature_changesOnlyTheSignature_andUpdateKeepsIt() {
+        val user = testUser(role = Role.MAINTENANCE_TECHNICIAN).also { users.create(it, now) }
+        val staleRead = users.findById(user.id)!!
+        // An administrator deactivates the user and changes the profiles after the stale read
+        users.update(staleRead.copy(active = false, roles = setOf(Role.ADMINISTRATIVE)), now)
+
+        users.updateSignature(user.id, "M0 0 L1 1", now)
+
+        val stored = users.findById(user.id)!!
+        assertEquals("M0 0 L1 1", stored.signature)
+        assertFalse(stored.active)
+        assertEquals(setOf(Role.ADMINISTRATIVE), stored.roles)
+        // A later administrator edit built from a read before the signature does not wipe it
+        users.update(staleRead.copy(name = "Renamed"), now)
+        assertEquals("M0 0 L1 1", users.findById(user.id)!!.signature)
+    }
+
+    @Test
     fun sessions_revokeAllForUser_keepsOtherUsersAndTheExceptedSession() {
         val user = testUser().also { users.create(it, now) }
         val other = testUser(email = "other@alarmes24.pt").also { users.create(it, now) }

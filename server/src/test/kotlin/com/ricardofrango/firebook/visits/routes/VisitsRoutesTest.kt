@@ -75,12 +75,14 @@ class VisitsRoutesTest {
         setBody(LoginRequest(email, password))
     }.body<AuthResponse>().accessToken
 
-    private suspend fun HttpClient.userToken(admin: String, role: Role): String {
+    private suspend fun HttpClient.userToken(admin: String, role: Role): String = userToken(admin, setOf(role))
+
+    private suspend fun HttpClient.userToken(admin: String, roles: Set<Role>): String {
         val email = "${UUID.randomUUID()}@alarmes24.pt"
         val created = post("/users") {
             bearerAuth(admin)
             contentType(ContentType.Application.Json)
-            setBody(CreateUserRequest(email, "Ana Mendes", role, nif = "501964843".takeIf { role == Role.TECHNICIAN_IN_CHARGE }))
+            setBody(CreateUserRequest(email, "Ana Mendes", roles = roles, nif = "501964843".takeIf { Role.TECHNICIAN_IN_CHARGE in roles }))
         }.body<TemporaryPasswordResponse>()
         val token = token(email, created.temporaryPassword)
         post("/auth/change-password") {
@@ -307,6 +309,24 @@ class VisitsRoutesTest {
         assertEquals(1, client.get("/visits?status=submitted") { bearerAuth(inCharge) }.body<VisitListResponse>().items.size)
         assertEquals(HttpStatusCode.OK, client.post("/visits/${visit.id}/validate") { bearerAuth(inCharge) }.status)
         assertEquals(VisitStatus.VALIDATED, client.get("/visits/${visit.id}") { bearerAuth(inCharge) }.body<VisitResponse>().status)
+    }
+
+    @Test
+    fun technicianInChargeWhoIsAlsoATechnician_doesVisitsAndValidatesThem() = visitsTest { client ->
+        val admin = client.token()
+        val both = client.userToken(admin, setOf(Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN))
+        val (forno, _, ids) = client.setUp(admin)
+        val workshop = client.get("/installations/$forno/visit-preparation") { bearerAuth(both) }.body<VisitPreparationResponse>().workshops[0].id
+        val visit = client.open(both, forno, workshop).body<VisitResponse>()
+        ids.forEach { assertEquals(HttpStatusCode.OK, client.save(both, visit.id, it, VisitRecordDto(outcome = QuickOutcome.INACCESSIBLE)).status) }
+        val submitted = client.post("/visits/${visit.id}/submit") {
+            bearerAuth(both)
+            contentType(ContentType.Application.Json)
+            setBody(SubmitVisitRequest(VisitSignaturesDto(technician = "M0 0 L10 10", customer = "M5 5 L20 20", customerName = "Sofia Silva")))
+        }
+        assertEquals(HttpStatusCode.OK, submitted.status)
+
+        assertEquals(HttpStatusCode.OK, client.post("/visits/${visit.id}/validate") { bearerAuth(both) }.status)
     }
 
     @Test

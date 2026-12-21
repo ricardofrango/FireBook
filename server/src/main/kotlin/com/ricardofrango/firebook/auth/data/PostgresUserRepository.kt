@@ -57,11 +57,19 @@ class PostgresUserRepository(private val database: Database) : UserRepository {
                 it[active] = user.active
                 it[mustChangePassword] = user.mustChangePassword
                 it[nif] = user.nif
-                it[signature] = user.signature
                 it[updatedAt] = now.toUtc()
             }
             UserRolesTable.deleteWhere { UserRolesTable.userId eq user.id }
             saveRoles(user)
+        }
+    }
+
+    override fun updateSignature(id: UUID, signature: String, now: Instant) {
+        transaction(database) {
+            UsersTable.update({ UsersTable.id eq id }) {
+                it[UsersTable.signature] = signature
+                it[updatedAt] = now.toUtc()
+            }
         }
     }
 

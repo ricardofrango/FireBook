@@ -65,7 +65,7 @@ fun Route.usersRoutes(
                     val request = call.receive<UpdateUserRequest>()
                     val actorId = call.principal<UserPrincipal>()!!.userId
                     val result = withContext(Dispatchers.IO) {
-                        updateUser(actorId, userId, request.email, request.name, request.profiles(), request.active, request.nif)
+                        updateUser(actorId, userId, request.email, request.name, request.profiles(), request.active, request.nif, fromOldApp = request.roles.isEmpty())
                     }
                     when (result) {
                         is UpdateUserUseCase.Result.Updated -> call.respond(result.user.toManagedResponse())

@@ -2,6 +2,7 @@ package com.ricardofrango.firebook.customers.routes
 
 import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.api.ErrorCodes
+import com.ricardofrango.firebook.auth.domain.User
 import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.domain.UserRepository
 import com.ricardofrango.firebook.auth.routes.UserPrincipal
@@ -131,7 +132,7 @@ fun Route.customersRoutes(useCases: CustomerUseCases, users: UserRepository) {
             }
             get("/technicians") {
                 val technicians = withContext(Dispatchers.IO) { useCases.listTechnicians() }
-                call.respond(technicians.map { TechnicianResponse(it.id.toString(), it.name, Role.entries.first { role -> role in it.roles && role in TECHNICIAN_ROLES }) })
+                call.respond(technicians.map { it.toTechnicianResponse() })
             }
         }
 
@@ -333,3 +334,7 @@ private fun InstallationDetails.toResponse(users: UserRepository, useCases: Cust
         nextMaintenance = NextMaintenanceDto(next.month?.toString(), next.status),
     )
 }
+
+/** The first technician profile of the user in the order of [Role], which is the `role` older apps show. */
+private fun User.toTechnicianResponse() =
+    TechnicianResponse(id.toString(), name, Role.entries.first { it in roles && it in TECHNICIAN_ROLES })

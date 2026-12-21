@@ -205,4 +205,49 @@ class UserManagementUseCasesTest {
         )
         assertEquals(2, users.countActiveAdministrators())
     }
+
+    // Older apps
+
+    @Test
+    fun update_withoutNif_keepsTheCurrentOne() {
+        val inCharge = assertIs<CreateUserUseCase.Result.Created>(
+            createUser("r@alarmes24.pt", "Rita", setOf(Role.TECHNICIAN_IN_CHARGE), nif = "501964843"),
+        ).user
+
+        val renamed = updateUser(admin.id, inCharge.id, inCharge.email, "Rita R", inCharge.roles, true)
+
+        assertEquals("501964843", assertIs<UpdateUserUseCase.Result.Updated>(renamed).user.nif)
+        assertEquals("501964843", users.findById(inCharge.id)!!.nif)
+        // Sent empty, it is cleared (and refused for a technician in charge)
+        assertEquals(UpdateUserUseCase.Result.InvalidTaxNumber, updateUser(admin.id, inCharge.id, inCharge.email, "Rita R", inCharge.roles, true, nif = " "))
+    }
+
+    @Test
+    fun update_fromOldApp_withAHeldRole_keepsEveryProfile() {
+        val several = setOf(Role.ADMINISTRATOR, Role.MAINTENANCE_TECHNICIAN)
+        val other = testUser(email = "multi@alarmes24.pt", role = Role.ADMINISTRATOR).copy(roles = several).also { users.create(it, clock.now) }
+
+        // The old app shows the first profile and sends it back on every save
+        val renamed = updateUser(other.id, other.id, other.email, "Renamed", setOf(other.role), true, fromOldApp = true)
+
+        assertEquals(several, assertIs<UpdateUserUseCase.Result.Updated>(renamed).user.roles)
+        assertEquals(several, users.findById(other.id)!!.roles)
+        // A role the user does not hold replaces the profiles, as the old app meant it
+        val changed = updateUser(admin.id, other.id, other.email, "Renamed", setOf(Role.ADMINISTRATIVE), true, fromOldApp = true)
+        assertEquals(setOf(Role.ADMINISTRATIVE), assertIs<UpdateUserUseCase.Result.Updated>(changed).user.roles)
+    }
+
+    @Test
+    fun saveSignature_keepsAnAdministratorsEdit_madeAtTheSameTime() {
+        val user = testUser(email = "s@alarmes24.pt").also { users.create(it, clock.now) }
+        updateUser(admin.id, user.id, user.email, user.name, user.roles, active = false)
+
+        SaveOwnSignatureUseCase(users, clock)(user.id, "M0 0 L1 1")
+
+        val stored = users.findById(user.id)!!
+        assertFalse(stored.active)
+        assertEquals("M0 0 L1 1", stored.signature)
+        updateUser(admin.id, user.id, user.email, "Other name", user.roles, active = false)
+        assertEquals("M0 0 L1 1", users.findById(user.id)!!.signature)
+    }
 }
