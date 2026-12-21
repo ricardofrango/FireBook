@@ -28,7 +28,7 @@ import java.util.UUID
  * User management, for administrators only (REQUIREMENTS section 3.1):
  * - `GET /users`: every user, ordered by name;
  * - `POST /users`: creates a user with a temporary password, returned once (201);
- * - `PUT /users/{id}`: changes email, name, profile, and active status;
+ * - `PUT /users/{id}`: changes email, name, NIF, profile, and active status;
  * - `POST /users/{id}/reset-password`: gives the user a new temporary password and ends their sessions.
  */
 fun Route.usersRoutes(
@@ -47,13 +47,14 @@ fun Route.usersRoutes(
 
                 post {
                     val request = call.receive<CreateUserRequest>()
-                    when (val result = withContext(Dispatchers.IO) { createUser(request.email, request.name, request.role) }) {
+                    when (val result = withContext(Dispatchers.IO) { createUser(request.email, request.name, request.role, request.nif) }) {
                         is CreateUserUseCase.Result.Created -> call.respond(
                             HttpStatusCode.Created,
                             TemporaryPasswordResponse(result.user.toManagedResponse(), result.temporaryPassword),
                         )
                         CreateUserUseCase.Result.InvalidEmail -> call.respondInvalidEmail()
                         CreateUserUseCase.Result.InvalidName -> call.respondInvalidName()
+                        CreateUserUseCase.Result.InvalidTaxNumber -> call.respondInvalidTaxNumber()
                         CreateUserUseCase.Result.EmailInUse -> call.respondEmailInUse()
                     }
                 }
@@ -63,13 +64,14 @@ fun Route.usersRoutes(
                     val request = call.receive<UpdateUserRequest>()
                     val actorId = call.principal<UserPrincipal>()!!.userId
                     val result = withContext(Dispatchers.IO) {
-                        updateUser(actorId, userId, request.email, request.name, request.role, request.active)
+                        updateUser(actorId, userId, request.email, request.name, request.role, request.active, request.nif)
                     }
                     when (result) {
                         is UpdateUserUseCase.Result.Updated -> call.respond(result.user.toManagedResponse())
                         UpdateUserUseCase.Result.NotFound -> call.respondNotFound()
                         UpdateUserUseCase.Result.InvalidEmail -> call.respondInvalidEmail()
                         UpdateUserUseCase.Result.InvalidName -> call.respondInvalidName()
+                        UpdateUserUseCase.Result.InvalidTaxNumber -> call.respondInvalidTaxNumber()
                         UpdateUserUseCase.Result.EmailInUse -> call.respondEmailInUse()
                         UpdateUserUseCase.Result.OwnAccess -> call.respondOwnAccount(
                             "You cannot change your own profile or deactivate your own account",
@@ -111,6 +113,9 @@ private suspend fun ApplicationCall.respondInvalidEmail() =
 private suspend fun ApplicationCall.respondInvalidName() =
     respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorCodes.INVALID_NAME, "Enter a name of up to 100 characters"))
 
+private suspend fun ApplicationCall.respondInvalidTaxNumber() =
+    respond(HttpStatusCode.BadRequest, ErrorResponse(ErrorCodes.INVALID_TAX_NUMBER, "Enter a valid NIF (required for a technician in charge)"))
+
 private suspend fun ApplicationCall.respondEmailInUse() =
     respond(HttpStatusCode.Conflict, ErrorResponse(ErrorCodes.EMAIL_IN_USE, "A user with this email already exists"))
 
@@ -124,4 +129,5 @@ private fun User.toManagedResponse() = ManagedUserResponse(
     role = role,
     active = active,
     mustChangePassword = mustChangePassword,
+    nif = nif,
 )

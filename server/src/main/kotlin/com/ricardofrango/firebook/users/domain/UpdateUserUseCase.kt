@@ -28,17 +28,22 @@ class UpdateUserUseCase(
         data object NotFound : Result
         data object InvalidEmail : Result
         data object InvalidName : Result
+        data object InvalidTaxNumber : Result
         data object EmailInUse : Result
         data object OwnAccess : Result
         data object LastAdministrator : Result
     }
 
-    operator fun invoke(actorId: UUID, userId: UUID, email: String, name: String, role: Role, active: Boolean): Result {
+    operator fun invoke(actorId: UUID, userId: UUID, email: String, name: String, role: Role, active: Boolean, nif: String? = null): Result {
         val current = users.findById(userId) ?: return Result.NotFound
         val normalizedEmail = normalizeEmail(email)
         val normalizedName = normalizeName(name)
         if (!isValidEmail(normalizedEmail)) return Result.InvalidEmail
         if (!isValidName(normalizedName)) return Result.InvalidName
+        val checkedNif = when (val result = checkNif(nif, role)) {
+            NifResult.Invalid -> return Result.InvalidTaxNumber
+            is NifResult.Valid -> result.nif
+        }
         if (users.findByEmail(normalizedEmail)?.takeIf { it.id != userId } != null) return Result.EmailInUse
 
         val losesAdministration = current.role == Role.ADMINISTRATOR && current.active &&
@@ -46,7 +51,7 @@ class UpdateUserUseCase(
         if (userId == actorId && (role != current.role || active != current.active)) return Result.OwnAccess
         if (losesAdministration && users.countActiveAdministrators() <= 1) return Result.LastAdministrator
 
-        val updated = current.copy(email = normalizedEmail, name = normalizedName, role = role, active = active)
+        val updated = current.copy(email = normalizedEmail, name = normalizedName, role = role, active = active, nif = checkedNif)
         val now = clock.instant()
         users.update(updated, now)
         if (current.active && !active) sessions.revokeAllForUser(userId, now)

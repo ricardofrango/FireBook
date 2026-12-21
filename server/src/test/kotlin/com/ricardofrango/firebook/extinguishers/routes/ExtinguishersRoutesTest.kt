@@ -66,7 +66,7 @@ class ExtinguishersRoutesTest {
         val created = post("/users") {
             bearerAuth(admin)
             contentType(ContentType.Application.Json)
-            setBody(CreateUserRequest(email, "User", role))
+            setBody(CreateUserRequest(email, "User", role, nif = "501964843".takeIf { role == Role.TECHNICIAN_IN_CHARGE }))
         }.body<TemporaryPasswordResponse>()
         val token = token(email, created.temporaryPassword)
         post("/auth/change-password") {
@@ -253,6 +253,8 @@ class ExtinguishersRoutesTest {
 
         val coordinator = client.userToken(admin, Role.COORDINATOR_TECHNICIAN)
         assertEquals(HttpStatusCode.Created, client.create(coordinator, warehouse, extinguisherRequest(number = "1", serialNumber = null)).status)
+        val inCharge = client.userToken(admin, Role.TECHNICIAN_IN_CHARGE)
+        assertEquals(HttpStatusCode.Created, client.create(inCharge, warehouse, extinguisherRequest(number = "2", serialNumber = null)).status)
         assertEquals(HttpStatusCode.Unauthorized, client.get("/extinguishers/${extinguisher.id}").status)
     }
 

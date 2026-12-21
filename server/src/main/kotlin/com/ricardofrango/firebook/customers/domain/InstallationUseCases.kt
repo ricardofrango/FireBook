@@ -35,7 +35,7 @@ data class InstallationInput(
 data class InstallationDetails(val installation: Installation, val customer: Customer)
 
 /** Profiles that can be an installation's usual technician. */
-val TECHNICIAN_ROLES = setOf(Role.COORDINATOR_TECHNICIAN, Role.MAINTENANCE_TECHNICIAN)
+val TECHNICIAN_ROLES = setOf(Role.COORDINATOR_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN)
 
 /** Active coordinators and maintenance technicians, by name: the choices for an installation's usual technician. */
 class ListTechniciansUseCase(private val users: UserRepository) {

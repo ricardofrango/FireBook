@@ -82,7 +82,10 @@ import com.ricardofrango.firebook.users.domain.CreateUserUseCase
 import com.ricardofrango.firebook.users.domain.ListUsersUseCase
 import com.ricardofrango.firebook.users.domain.ResetUserPasswordUseCase
 import com.ricardofrango.firebook.users.domain.UpdateUserUseCase
+import com.ricardofrango.firebook.users.routes.signersRoutes
 import com.ricardofrango.firebook.users.routes.usersRoutes
+import com.ricardofrango.firebook.users.domain.ListSignersUseCase
+import com.ricardofrango.firebook.users.domain.SaveOwnSignatureUseCase
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
@@ -174,6 +177,7 @@ fun Application.module() {
             logout = LogoutUseCase(sessions, clock),
             changePassword = ChangePasswordUseCase(users, sessions, passwordHasher, clock),
             users = users,
+            saveSignature = SaveOwnSignatureUseCase(users, clock),
         )
         val customers = PostgresCustomerRepository(database)
         val installations = PostgresInstallationRepository(database)
@@ -262,5 +266,6 @@ fun Application.module() {
             updateUser = UpdateUserUseCase(users, sessions, clock),
             resetPassword = ResetUserPasswordUseCase(users, sessions, passwordHasher, passwordGenerator, clock),
         )
+        signersRoutes(ListSignersUseCase(users))
     }
 }

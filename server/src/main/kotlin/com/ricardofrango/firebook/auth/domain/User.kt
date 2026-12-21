@@ -17,6 +17,10 @@ data class User(
     val active: Boolean,
     val passwordHash: String,
     val mustChangePassword: Boolean = false,
+    /** Portuguese tax number, digits only. Always set for a [Role.TECHNICIAN_IN_CHARGE]. */
+    val nif: String? = null,
+    /** The user's own saved signature as SVG path data (600×200 box). */
+    val signature: String? = null,
 ) {
     // Keeps the password hash out of logs and error messages
     override fun toString(): String =

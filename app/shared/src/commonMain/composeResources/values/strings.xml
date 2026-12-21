@@ -250,6 +250,7 @@
 
     <string name="role_administrator">Administrador</string>
     <string name="role_coordinator_technician">Técnico Coordenador de Manutenção</string>
+    <string name="role_technician_in_charge">Técnico responsável</string>
     <string name="role_maintenance_technician">Técnico de Manutenção</string>
     <string name="role_administrative">Administrativo</string>
 

@@ -60,7 +60,7 @@ import java.util.UUID
 private val READ_ROLES = Role.entries.toTypedArray()
 
 /** Administrators, coordinator technicians, and administrative staff manage them (sections 3.1, 3.2, 3.4). */
-private val WRITE_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.ADMINISTRATIVE)
+private val WRITE_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE, Role.ADMINISTRATIVE)
 
 class CustomerUseCases(
     val search: SearchCustomersUseCase,

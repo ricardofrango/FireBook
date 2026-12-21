@@ -27,14 +27,19 @@ class CreateUserUseCase(
         }
         data object InvalidEmail : Result
         data object InvalidName : Result
+        data object InvalidTaxNumber : Result
         data object EmailInUse : Result
     }
 
-    operator fun invoke(email: String, name: String, role: Role): Result {
+    operator fun invoke(email: String, name: String, role: Role, nif: String? = null): Result {
         val normalizedEmail = normalizeEmail(email)
         val normalizedName = normalizeName(name)
         if (!isValidEmail(normalizedEmail)) return Result.InvalidEmail
         if (!isValidName(normalizedName)) return Result.InvalidName
+        val checkedNif = when (val result = checkNif(nif, role)) {
+            NifResult.Invalid -> return Result.InvalidTaxNumber
+            is NifResult.Valid -> result.nif
+        }
         if (users.findByEmail(normalizedEmail) != null) return Result.EmailInUse
 
         val temporaryPassword = passwordGenerator.generate()
@@ -46,6 +51,7 @@ class CreateUserUseCase(
             active = true,
             passwordHash = passwordHasher.hash(temporaryPassword),
             mustChangePassword = true,
+            nif = checkedNif,
         )
         users.create(user, clock.instant())
         return Result.Created(user, temporaryPassword)

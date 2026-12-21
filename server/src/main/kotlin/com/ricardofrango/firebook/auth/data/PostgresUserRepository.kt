@@ -40,6 +40,8 @@ class PostgresUserRepository(private val database: Database) : UserRepository {
                 it[role] = user.role.id
                 it[active] = user.active
                 it[mustChangePassword] = user.mustChangePassword
+                it[nif] = user.nif
+                it[signature] = user.signature
                 it[createdAt] = now.toUtc()
                 it[updatedAt] = now.toUtc()
             }
@@ -55,6 +57,8 @@ class PostgresUserRepository(private val database: Database) : UserRepository {
                 it[role] = user.role.id
                 it[active] = user.active
                 it[mustChangePassword] = user.mustChangePassword
+                it[nif] = user.nif
+                it[signature] = user.signature
                 it[updatedAt] = now.toUtc()
             }
         }
@@ -80,5 +84,7 @@ class PostgresUserRepository(private val database: Database) : UserRepository {
         active = this[UsersTable.active],
         passwordHash = this[UsersTable.passwordHash],
         mustChangePassword = this[UsersTable.mustChangePassword],
+        nif = this[UsersTable.nif],
+        signature = this[UsersTable.signature],
     )
 }

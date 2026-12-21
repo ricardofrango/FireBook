@@ -19,6 +19,13 @@ enum class Role(val id: String) {
     @SerialName("coordinator_technician")
     COORDINATOR_TECHNICIAN("coordinator_technician"),
 
+    /**
+     * The company's technician in charge ("técnico responsável"): has every permission of the coordinator, always holds
+     * ANEPC recognition, and signs the responsibility term with their NIF.
+     */
+    @SerialName("technician_in_charge")
+    TECHNICIAN_IN_CHARGE("technician_in_charge"),
+
     /** Executes assigned interventions in the field (section 3.3). */
     @SerialName("maintenance_technician")
     MAINTENANCE_TECHNICIAN("maintenance_technician"),

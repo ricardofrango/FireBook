@@ -15,6 +15,8 @@ object UsersTable : Table("users") {
     val role = text("role")
     val active = bool("active")
     val mustChangePassword = bool("must_change_password")
+    val nif = text("nif").nullable()
+    val signature = text("signature").nullable()
     val createdAt = timestampWithTimeZone("created_at")
     val updatedAt = timestampWithTimeZone("updated_at")
 

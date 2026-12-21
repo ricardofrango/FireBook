@@ -80,7 +80,7 @@ class VisitsRoutesTest {
         val created = post("/users") {
             bearerAuth(admin)
             contentType(ContentType.Application.Json)
-            setBody(CreateUserRequest(email, "Ana Mendes", role))
+            setBody(CreateUserRequest(email, "Ana Mendes", role, nif = "501964843".takeIf { role == Role.TECHNICIAN_IN_CHARGE }))
         }.body<TemporaryPasswordResponse>()
         val token = token(email, created.temporaryPassword)
         post("/auth/change-password") {
@@ -286,6 +286,26 @@ class VisitsRoutesTest {
         assertEquals(listOf("Peso trocado com o do nº 02"), validatedOnce.corrections.map { it.reason })
         assertEquals(VisitExtinguisherStatus.INACCESSIBLE, history(ids[1]).single().status)
         assertEquals(emptyList(), client.get("/extinguishers/${UUID.randomUUID()}/history") { bearerAuth(technician) }.body<ExtinguisherHistoryResponse>().items)
+    }
+
+    @Test
+    fun technicianInCharge_hasTheCoordinatorsPermissions() = visitsTest { client ->
+        val admin = client.token()
+        val technician = client.userToken(admin, Role.MAINTENANCE_TECHNICIAN)
+        val inCharge = client.userToken(admin, Role.TECHNICIAN_IN_CHARGE)
+        val (forno, _, ids) = client.setUp(admin)
+        val workshop = client.get("/installations/$forno/visit-preparation") { bearerAuth(inCharge) }.body<VisitPreparationResponse>().workshops[0].id
+        val visit = client.open(technician, forno, workshop).body<VisitResponse>()
+        ids.forEach { client.save(technician, visit.id, it, VisitRecordDto(outcome = QuickOutcome.INACCESSIBLE)) }
+        client.post("/visits/${visit.id}/submit") {
+            bearerAuth(technician)
+            contentType(ContentType.Application.Json)
+            setBody(SubmitVisitRequest(VisitSignaturesDto(technician = "M0 0 L10 10", customer = "M5 5 L20 20", customerName = "Sofia Silva")))
+        }
+
+        assertEquals(1, client.get("/visits?status=submitted") { bearerAuth(inCharge) }.body<VisitListResponse>().items.size)
+        assertEquals(HttpStatusCode.OK, client.post("/visits/${visit.id}/validate") { bearerAuth(inCharge) }.status)
+        assertEquals(VisitStatus.VALIDATED, client.get("/visits/${visit.id}") { bearerAuth(inCharge) }.body<VisitResponse>().status)
     }
 
     @Test

@@ -89,10 +89,10 @@ import java.util.UUID
 private val READ_ROLES = Role.entries.toTypedArray()
 
 /** Those who carry out maintenance: technicians, their coordinators, and administrators. */
-private val VISIT_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.MAINTENANCE_TECHNICIAN)
+private val VISIT_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN)
 
 /** Those who validate visits (REQUIREMENTS sections 3.1 and 3.2). */
-val VALIDATION_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN)
+val VALIDATION_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE)
 
 class VisitUseCases(
     val prepare: PrepareVisitUseCase,

@@ -6,11 +6,14 @@ import com.ricardofrango.firebook.auth.api.ChangePasswordRequest
 import com.ricardofrango.firebook.auth.api.ErrorCodes
 import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.api.LoginRequest
+import com.ricardofrango.firebook.auth.api.SaveSignatureRequest
 import com.ricardofrango.firebook.auth.api.UserResponse
 import com.ricardofrango.firebook.database.TestDatabase
 import com.ricardofrango.firebook.module
 import com.ricardofrango.firebook.users.api.CreateUserRequest
 import com.ricardofrango.firebook.users.api.ManagedUserResponse
+import com.ricardofrango.firebook.users.api.SignerResponse
+import com.ricardofrango.firebook.users.api.SignersResponse
 import com.ricardofrango.firebook.users.api.TemporaryPasswordResponse
 import com.ricardofrango.firebook.users.api.UpdateUserRequest
 import io.ktor.client.*
@@ -48,11 +51,11 @@ class UsersRoutesTest {
     private suspend fun HttpClient.token(email: String = ADMIN_EMAIL, password: String = ADMIN_PASSWORD) =
         login(email, password).body<AuthResponse>().accessToken
 
-    private suspend fun HttpClient.createUser(token: String, email: String, role: Role = Role.MAINTENANCE_TECHNICIAN, name: String = "Ana Mendes") =
+    private suspend fun HttpClient.createUser(token: String, email: String, role: Role = Role.MAINTENANCE_TECHNICIAN, name: String = "Ana Mendes", nif: String? = null) =
         post("/users") {
             bearerAuth(token)
             contentType(ContentType.Application.Json)
-            setBody(CreateUserRequest(email, name, role))
+            setBody(CreateUserRequest(email, name, role, nif))
         }
 
     private suspend fun HttpClient.updateUser(token: String, id: String, request: UpdateUserRequest) = put("/users/$id") {
@@ -203,6 +206,100 @@ class UsersRoutesTest {
         assertEquals(HttpStatusCode.NoContent, client.changePassword(first, ADMIN_PASSWORD, "another-password-1").status)
         assertEquals(HttpStatusCode.OK, client.get("/auth/me") { bearerAuth(first) }.status)
         assertEquals(HttpStatusCode.Unauthorized, client.get("/auth/me") { bearerAuth(second) }.status)
+    }
+
+    /** Creates a user and signs them in with a password of their own. */
+    private suspend fun HttpClient.signedIn(admin: String, email: String, role: Role, name: String, nif: String? = null): Pair<String, String> {
+        val created = createUser(admin, email, role, name, nif).body<TemporaryPasswordResponse>()
+        val temporary = token(email, created.temporaryPassword)
+        changePassword(temporary, created.temporaryPassword, "my-own-password-1")
+        return token(email, "my-own-password-1") to created.user.id
+    }
+
+    private suspend fun HttpClient.saveSignature(token: String, signature: String) = put("/auth/me/signature") {
+        bearerAuth(token)
+        contentType(ContentType.Application.Json)
+        setBody(SaveSignatureRequest(signature))
+    }
+
+    @Test
+    fun technicianInCharge_requiresAValidNif() = usersTest { client ->
+        val admin = client.token()
+        val role = Role.TECHNICIAN_IN_CHARGE
+
+        assertEquals(ErrorCodes.INVALID_TAX_NUMBER, client.createUser(admin, "a@alarmes24.pt", role).errorCode())
+        assertEquals(ErrorCodes.INVALID_TAX_NUMBER, client.createUser(admin, "a@alarmes24.pt", role, nif = "  ").errorCode())
+        assertEquals(ErrorCodes.INVALID_TAX_NUMBER, client.createUser(admin, "a@alarmes24.pt", role, nif = "501964840").errorCode())
+
+        val created = client.createUser(admin, "a@alarmes24.pt", role, nif = "501 964 843")
+        assertEquals(HttpStatusCode.Created, created.status)
+        assertEquals("501964843", created.body<TemporaryPasswordResponse>().user.nif)
+        assertEquals("501964843", client.get("/users") { bearerAuth(admin) }.body<List<ManagedUserResponse>>().single { it.email == "a@alarmes24.pt" }.nif)
+    }
+
+    @Test
+    fun nif_isOptionalForOtherProfiles_butValidatedWhenGiven() = usersTest { client ->
+        val admin = client.token()
+
+        val without = client.createUser(admin, "b@alarmes24.pt", Role.COORDINATOR_TECHNICIAN)
+        assertEquals(HttpStatusCode.Created, without.status)
+        assertNull(without.body<TemporaryPasswordResponse>().user.nif)
+        assertEquals(ErrorCodes.INVALID_TAX_NUMBER, client.createUser(admin, "c@alarmes24.pt", Role.ADMINISTRATIVE, nif = "123456780").errorCode())
+
+        val id = without.body<TemporaryPasswordResponse>().user.id
+        val update = UpdateUserRequest("b@alarmes24.pt", "Ana Mendes", Role.TECHNICIAN_IN_CHARGE, active = true)
+        assertEquals(ErrorCodes.INVALID_TAX_NUMBER, client.updateUser(admin, id, update).errorCode())
+        val updated = client.updateUser(admin, id, update.copy(nif = "501964843"))
+        assertEquals(HttpStatusCode.OK, updated.status)
+        assertEquals(listOf(Role.TECHNICIAN_IN_CHARGE, "501964843"), updated.body<ManagedUserResponse>().let { listOf(it.role, it.nif) })
+    }
+
+    @Test
+    fun signature_isSavedByTheUserAndReadFromMe() = usersTest { client ->
+        val admin = client.token()
+        val (token, _) = client.signedIn(admin, "d@alarmes24.pt", Role.MAINTENANCE_TECHNICIAN, "Diogo")
+
+        val before = client.get("/auth/me") { bearerAuth(token) }.body<UserResponse>()
+        assertFalse(before.hasSignature)
+        assertNull(before.signature)
+
+        assertEquals(ErrorCodes.MISSING_SIGNATURE, client.saveSignature(token, "   ").errorCode())
+        assertEquals(HttpStatusCode.Unauthorized, client.put("/auth/me/signature") {
+            contentType(ContentType.Application.Json)
+            setBody(SaveSignatureRequest("M0 0 L10 10"))
+        }.status)
+
+        assertEquals(HttpStatusCode.NoContent, client.saveSignature(token, " M0 0 L10 10 ").status)
+        val saved = client.get("/auth/me") { bearerAuth(token) }.body<UserResponse>()
+        assertTrue(saved.hasSignature)
+        assertEquals("M0 0 L10 10", saved.signature)
+
+        client.saveSignature(token, "M1 1 L5 5")
+        assertEquals("M1 1 L5 5", client.get("/auth/me") { bearerAuth(token) }.body<UserResponse>().signature)
+    }
+
+    @Test
+    fun signers_listsActiveUsersOfTheProfileWithASignature() = usersTest { client ->
+        val admin = client.token()
+        val (inCharge, _) = client.signedIn(admin, "r@alarmes24.pt", Role.TECHNICIAN_IN_CHARGE, "Rita Responsável", nif = "501964843")
+        val (coordinator, coordinatorId) = client.signedIn(admin, "c@alarmes24.pt", Role.COORDINATOR_TECHNICIAN, "Carla Coordenadora")
+        val (unsigned, _) = client.signedIn(admin, "u@alarmes24.pt", Role.TECHNICIAN_IN_CHARGE, "Ulisses Sem Assinatura", nif = "501964843")
+        val (gone, goneId) = client.signedIn(admin, "g@alarmes24.pt", Role.COORDINATOR_TECHNICIAN, "Gil Inativo")
+        val (technician, _) = client.signedIn(admin, "t@alarmes24.pt", Role.MAINTENANCE_TECHNICIAN, "Tiago Técnico")
+        client.saveSignature(inCharge, "M0 0 L1 1")
+        client.saveSignature(coordinator, "M2 2 L3 3")
+        client.saveSignature(gone, "M4 4 L5 5")
+        client.saveSignature(technician, "M6 6 L7 7")
+        client.updateUser(admin, goneId, UpdateUserRequest("g@alarmes24.pt", "Gil Inativo", Role.COORDINATOR_TECHNICIAN, active = false))
+
+        // Every signed-in profile may ask, even one without a signature of its own
+        for (token in listOf(admin, technician, unsigned)) {
+            val signers = client.get("/signers") { bearerAuth(token) }.body<SignersResponse>()
+            assertEquals(listOf("Rita Responsável"), signers.techniciansInCharge.map { it.name })
+            assertEquals("M0 0 L1 1", signers.techniciansInCharge.single().signature)
+            assertEquals(listOf(SignerResponse(coordinatorId, "Carla Coordenadora", "M2 2 L3 3")), signers.coordinators)
+        }
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/signers").status)
     }
 
     private companion object {

@@ -46,6 +46,16 @@ data class UserResponse(
     val name: String,
     val role: Role,
     val mustChangePassword: Boolean = false,
+    /** True when the user saved their own signature. */
+    val hasSignature: Boolean = false,
+    /** The user's saved signature as SVG path data (600×200 box), or null. */
+    val signature: String? = null,
+)
+
+/** Body of `PUT /auth/me/signature`: the user's own signature as SVG path data, drawn in a 600×200 box. */
+@Serializable
+data class SaveSignatureRequest(
+    val signature: String,
 )
 
 /** Body of `POST /auth/change-password`. */
