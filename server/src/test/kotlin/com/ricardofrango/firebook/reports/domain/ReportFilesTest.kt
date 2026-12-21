@@ -26,6 +26,7 @@ import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
+import com.ricardofrango.firebook.storage.FileStorage
 import com.ricardofrango.firebook.storage.StorageException
 import com.ricardofrango.firebook.storage.StoredFile
 import com.ricardofrango.firebook.visits.data.VisitsTable
@@ -227,5 +228,27 @@ class ReportFilesTest {
 
         assertContentEquals(unsigned.bytes, mismatched.bytes)
         assertTrue(storage.files.keys.none { it.startsWith("reports/") && it.endsWith("/lead-signature.png") })
+    }
+
+    @Test
+    fun store_failsInsteadOfDrawingUnsigned_whenTheSignatureCannotBeRead() {
+        val signature = png(10)
+        storage.put(signatureKey, signature, "image/png")
+        val report = withSignature(signature)
+        val signed = files.store(report).bytes
+        storage.files.clear()
+        storage.put(signatureKey, signature, "image/png")
+        var signatureReadsFail = true
+        val flaky = object : FileStorage by storage {
+            override fun get(key: String) =
+                if (signatureReadsFail && key.endsWith(".png")) throw StorageException("down") else storage.get(key)
+        }
+        val flakyFiles = ReportFiles(reports, ReportRenderer(), flaky)
+
+        assertFailsWith<StorageException> { flakyFiles.pdf(report.visitId) }
+        assertTrue(storage.files.keys.none { it.endsWith(".pdf") })
+
+        signatureReadsFail = false
+        assertContentEquals(signed, flakyFiles.pdf(report.visitId)!!.bytes)
     }
 }

@@ -44,20 +44,18 @@ class ReportFiles(
     /**
      * The signature frozen at issue: the report's own copy, or the company file if it is still the one that was in
      * force (then copied beside the report). Null, with a warning if one was expected, when there is none to be sure of.
+     * A bucket error is not "none": it propagates, so an unsigned PDF is never stored because of a passing failure.
+     * @throws StorageException
      */
     private fun leadSignature(report: VisitReport, snapshot: ReportSnapshot): ByteArray? {
         val expected = snapshot.technicalLead.signatureSha256 ?: return null
         val copyKey = "reports/${report.visitId}/v${report.version}/lead-signature.png"
-        return try {
-            storage.get(copyKey)?.bytes ?: companySignatureMatching(expected)?.also { storage.put(copyKey, it, "image/png") }
-                ?: run {
-                    log.warn("The technical lead's signature of report {} is no longer available; it is drawn without it", report.id)
-                    null
-                }
-        } catch (e: StorageException) {
-            log.warn("The technical lead's signature of report {} could not be read; it is drawn without it", report.id, e)
-            null
-        }
+        return storage.get(copyKey)?.bytes
+            ?: companySignatureMatching(expected)?.also { storage.put(copyKey, it, "image/png") }
+            ?: run {
+                log.warn("The technical lead's signature of report {} is no longer available; it is drawn without it", report.id)
+                null
+            }
     }
 
     private fun companySignatureMatching(sha256: String): ByteArray? =
