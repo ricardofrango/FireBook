@@ -218,7 +218,7 @@ class ReportRenderer(val version: Int = 1) {
     private fun Page.equipmentPage(snapshot: ReportSnapshot, copy: Copy, images: Images, rows: List<ReportRow>, page: Int, pages: Int) {
         provisionalMark(snapshot)
         header(snapshot, copy, images)
-        grid(rows)
+        grid(rows, firstNumber = (page - 1) * ROWS_PER_PAGE + 1)
         footer(snapshot, images, page, pages)
     }
 
@@ -253,14 +253,11 @@ class ReportRenderer(val version: Int = 1) {
         }
         field("Oficina:", snapshot.workshop, x, infoBaseline, width - MARGIN - x)
 
+        // The number, the provisional line and ORIGINAL or CÓPIA between the header and the table
         val strip = HEADER_TOP + HEADER_HEIGHT + 12f
-        val title = "RELATÓRIO DE MANUTENÇÃO DE EXTINTORES"
-        text(title, fonts.bold, 9f, MARGIN, strip)
-        val number = fit(printable("Nº ${snapshot.number}", fonts.bold), fonts.bold, 9f, 150f)
-        val numberLeft = MARGIN + textWidth(title, fonts.bold, 9f) + 14f
-        text(number, fonts.bold, 9f, numberLeft, strip)
+        text(fit(printable("Relatório Nº ${snapshot.number}", fonts.bold), fonts.bold, 10f, 300f), fonts.bold, 10f, MARGIN, strip)
         rightAligned(copy.label, fonts.bold, 11f, width - MARGIN, strip + 0.5f)
-        provisionalLine(snapshot, width / 2 + 120f, strip, 260f)
+        provisionalLine(snapshot, width / 2, strip, 260f)
     }
 
     /** A bold label and its value on one line, cut to [width]. */
@@ -270,7 +267,8 @@ class ReportRenderer(val version: Int = 1) {
         text(fit(printable(value, fonts.regular), fonts.regular, FIELD_SIZE, width - labelWidth), fonts.regular, FIELD_SIZE, x + labelWidth, baseline)
     }
 
-    private fun Page.grid(rows: List<ReportRow>) {
+    /** The table of [rows]; the rows a page does not fill are drawn empty, numbered on from [firstNumber], as the template. */
+    private fun Page.grid(rows: List<ReportRow>, firstNumber: Int) {
         // The two group headings over the identification and the check columns
         var x = MARGIN
         GROUPS.forEach { (heading, columns) ->
@@ -298,18 +296,24 @@ class ReportRenderer(val version: Int = 1) {
         }
         // One block per extinguisher: the row of cells, then its "Localização" and "Observação" line
         val rowsTop = headingsTop + HEADING_HEIGHT
-        rows.forEachIndexed { index, row ->
+        repeat(ROWS_PER_PAGE) { index ->
+            val row = rows.getOrNull(index)
             val top = rowsTop + index * ROW_BLOCK_HEIGHT
             x = MARGIN
-            COLUMNS.forEach { column ->
+            COLUMNS.forEachIndexed { columnIndex, column ->
                 rect(x, top, column.width, ROW_HEIGHT, 0.4f)
-                cell(column.value(row), x, top, column.width, ROW_HEIGHT)
+                val value = when {
+                    row != null -> column.value(row)
+                    columnIndex == 0 -> "${firstNumber + index}"
+                    else -> ""
+                }
+                cell(value, x, top, column.width, ROW_HEIGHT)
                 x += column.width
             }
             val noteTop = top + ROW_HEIGHT
             rect(MARGIN, noteTop, CONTENT_WIDTH, NOTE_HEIGHT, 0.4f)
-            note("Localização:", row.location, MARGIN, noteTop, LOCATION_WIDTH)
-            note("Observação:", row.observation, MARGIN + LOCATION_WIDTH, noteTop, CONTENT_WIDTH - LOCATION_WIDTH)
+            note("Localização:", row?.location.orEmpty(), MARGIN, noteTop, LOCATION_WIDTH)
+            note("Observação:", row?.observation.orEmpty(), MARGIN + LOCATION_WIDTH, noteTop, CONTENT_WIDTH - LOCATION_WIDTH)
         }
         // The table's outline, as the template draws it
         rect(MARGIN, headingsTop, CONTENT_WIDTH, HEADING_HEIGHT + ROWS_PER_PAGE * ROW_BLOCK_HEIGHT, 1f)

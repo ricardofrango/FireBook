@@ -65,7 +65,7 @@ class ReportRendererTest {
         equipment.forEach { page ->
             assertTrue("PROV 2026/0001" in page, page)
             assertTrue("Condomínio Edifício Conceição" in page, page)
-            assertTrue("RELATÓRIO DE MANUTENÇÃO DE EXTINTORES" in page, page)
+            assertFalse("RELATÓRIO DE MANUTENÇÃO DE EXTINTORES" in page, "the template has no title strip")
             assertTrue("17/12/2026" in page)
         }
     }
@@ -75,7 +75,24 @@ class ReportRendererTest {
         val pages = render(sampleSnapshot(rows = 12))
         assertEquals(11, Regex("Localização:").findAll(pages[1]).count())
         assertEquals(11, Regex("Observação:").findAll(pages[1]).count())
-        assertEquals(1, Regex("Localização:").findAll(pages[2]).count())
+        assertEquals(11, Regex("Localização:").findAll(pages[2]).count(), "the last page is filled with empty rows")
+    }
+
+    @Test
+    fun render_lastPage_fillsWithEmptyNumberedRows() {
+        val pdf = renderer.render(sampleSnapshot(rows = 12), null)
+        val pages = pages(pdf)
+        listOf(pages[2], pages[5]).forEach { page ->
+            assertEquals(11, Regex("Localização:").findAll(page).count())
+            assertEquals(11, Regex("Observação:").findAll(page).count())
+            // Row 12 is filled, 13 to 22 are empty and numbered
+            assertTrue("SN-20190407" in page, page)
+            (13..22).forEach { assertTrue(" $it " in page, "row $it is not numbered") }
+            assertFalse(" 23 " in page)
+            assertFalse("null" in page.lowercase())
+        }
+        // A full page has no empty rows
+        assertFalse(" 12 " in pages[1])
     }
 
     @Test
