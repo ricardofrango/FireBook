@@ -44,12 +44,15 @@ data class UserResponse(
     val id: String,
     val email: String,
     val name: String,
+    /** The user's first profile in the order of [Role], kept for app versions that know a single profile. */
     val role: Role,
     val mustChangePassword: Boolean = false,
     /** True when the user saved their own signature. */
     val hasSignature: Boolean = false,
     /** The user's saved signature as SVG path data (600×200 box), or null. */
     val signature: String? = null,
+    /** Every profile of the user; empty only in a response from a server older than the several-profiles change. */
+    val roles: Set<Role> = emptySet(),
 )
 
 /** Body of `PUT /auth/me/signature`: the user's own signature as SVG path data, drawn in a 600×200 box. */
@@ -163,6 +166,9 @@ object ErrorCodes {
 
     /** The maintenance technician's or the customer's signature, or the customer's name, is missing. */
     const val MISSING_SIGNATURE = "missing_signature"
+
+    /** A saved signature is longer than allowed. */
+    const val SIGNATURE_TOO_LONG = "signature_too_long"
 
     /** Validating or correcting a visit that is not awaiting validation. */
     const val VISIT_NOT_SUBMITTED = "visit_not_submitted"

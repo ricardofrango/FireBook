@@ -10,7 +10,7 @@ import java.time.Clock
 import java.util.UUID
 
 /**
- * An administrator changes a user's email, name, profile, or active status.
+ * An administrator changes a user's email, name, profiles, or active status.
  *
  * - Administrators cannot change their own profile or deactivate themselves, so nobody locks themselves out
  *   by mistake;
@@ -28,30 +28,32 @@ class UpdateUserUseCase(
         data object NotFound : Result
         data object InvalidEmail : Result
         data object InvalidName : Result
+        data object MissingRoles : Result
         data object InvalidTaxNumber : Result
         data object EmailInUse : Result
         data object OwnAccess : Result
         data object LastAdministrator : Result
     }
 
-    operator fun invoke(actorId: UUID, userId: UUID, email: String, name: String, role: Role, active: Boolean, nif: String? = null): Result {
+    operator fun invoke(actorId: UUID, userId: UUID, email: String, name: String, roles: Set<Role>, active: Boolean, nif: String? = null): Result {
         val current = users.findById(userId) ?: return Result.NotFound
         val normalizedEmail = normalizeEmail(email)
         val normalizedName = normalizeName(name)
         if (!isValidEmail(normalizedEmail)) return Result.InvalidEmail
         if (!isValidName(normalizedName)) return Result.InvalidName
-        val checkedNif = when (val result = checkNif(nif, role)) {
+        if (roles.isEmpty()) return Result.MissingRoles
+        val checkedNif = when (val result = checkNif(nif, roles)) {
             NifResult.Invalid -> return Result.InvalidTaxNumber
             is NifResult.Valid -> result.nif
         }
         if (users.findByEmail(normalizedEmail)?.takeIf { it.id != userId } != null) return Result.EmailInUse
 
-        val losesAdministration = current.role == Role.ADMINISTRATOR && current.active &&
-            (role != Role.ADMINISTRATOR || !active)
-        if (userId == actorId && (role != current.role || active != current.active)) return Result.OwnAccess
+        val losesAdministration = Role.ADMINISTRATOR in current.roles && current.active &&
+            (Role.ADMINISTRATOR !in roles || !active)
+        if (userId == actorId && (roles != current.roles || active != current.active)) return Result.OwnAccess
         if (losesAdministration && users.countActiveAdministrators() <= 1) return Result.LastAdministrator
 
-        val updated = current.copy(email = normalizedEmail, name = normalizedName, role = role, active = active, nif = checkedNif)
+        val updated = current.copy(email = normalizedEmail, name = normalizedName, roles = roles, active = active, nif = checkedNif)
         val now = clock.instant()
         users.update(updated, now)
         if (current.active && !active) sessions.revokeAllForUser(userId, now)

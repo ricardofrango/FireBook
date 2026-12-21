@@ -22,6 +22,7 @@ import com.ricardofrango.firebook.customers.api.MainContactDto
 import com.ricardofrango.firebook.customers.api.TechnicianResponse
 import com.ricardofrango.firebook.customers.api.UserRefDto
 import com.ricardofrango.firebook.customers.domain.Address
+import com.ricardofrango.firebook.customers.domain.TECHNICIAN_ROLES
 import com.ricardofrango.firebook.customers.domain.CreateCustomerUseCase
 import com.ricardofrango.firebook.customers.domain.CreateInstallationUseCase
 import com.ricardofrango.firebook.customers.domain.CustomerContact
@@ -130,7 +131,7 @@ fun Route.customersRoutes(useCases: CustomerUseCases, users: UserRepository) {
             }
             get("/technicians") {
                 val technicians = withContext(Dispatchers.IO) { useCases.listTechnicians() }
-                call.respond(technicians.map { TechnicianResponse(it.id.toString(), it.name, it.role) })
+                call.respond(technicians.map { TechnicianResponse(it.id.toString(), it.name, Role.entries.first { role -> role in it.roles && role in TECHNICIAN_ROLES }) })
             }
         }
 

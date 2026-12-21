@@ -22,7 +22,7 @@ private val RoleAuthorization = createRouteScopedPlugin("RoleAuthorization", ::R
                 HttpStatusCode.Forbidden,
                 ErrorResponse(ErrorCodes.PASSWORD_CHANGE_REQUIRED, "Choose a new password to continue"),
             )
-        } else if (principal.role !in allowedRoles) {
+        } else if (principal.roles.none { it in allowedRoles }) {
             call.respond(
                 HttpStatusCode.Forbidden,
                 ErrorResponse(ErrorCodes.FORBIDDEN, "Your profile does not allow this action"),

@@ -199,6 +199,7 @@ class VisitsRoutesTest {
 
         client.save(technician, visit.id, ids[1], VisitRecordDto(outcome = QuickOutcome.INACCESSIBLE))
         assertEquals(ErrorCodes.MISSING_SIGNATURE, submit(SubmitVisitRequest(signatures.signatures.copy(customerName = " "))).errorCode())
+        assertEquals(ErrorCodes.SIGNATURE_TOO_LONG, submit(SubmitVisitRequest(signatures.signatures.copy(customer = "M" + "0".repeat(200_000)))).errorCode())
         val submitted = submit().body<VisitResponse>()
         assertEquals(VisitStatus.SUBMITTED, submitted.status)
         assertNotNull(submitted.submittedAt)

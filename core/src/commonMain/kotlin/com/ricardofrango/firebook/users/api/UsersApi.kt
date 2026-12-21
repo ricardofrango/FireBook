@@ -11,22 +11,29 @@ data class ManagedUserResponse(
     val id: String,
     val email: String,
     val name: String,
+    /** The user's first profile in the order of [Role], for app versions that know a single profile. */
     val role: Role,
     val active: Boolean,
     /** True until the user replaces the temporary password from an administrator. */
     val mustChangePassword: Boolean,
     /** Portuguese tax number; always present for a technician in charge. */
     val nif: String? = null,
+    /** Every profile of the user (at least one). */
+    val roles: Set<Role> = emptySet(),
 )
 
-/** Body of `POST /users`. */
+/**
+ * Body of `POST /users`. Send [roles]; an older app sends only [role], read as a one-profile set. At least one
+ * profile is required.
+ */
 @Serializable
 data class CreateUserRequest(
     val email: String,
     val name: String,
-    val role: Role,
-    /** Required for a technician in charge; optional otherwise. Must pass the Portuguese check digit. */
+    val role: Role? = null,
+    /** Required when the profiles include technician in charge; optional otherwise. Must pass the Portuguese check digit. */
     val nif: String? = null,
+    val roles: Set<Role> = emptySet(),
 )
 
 /** Body of `PUT /users/{id}`: the full new state of the user. */
@@ -34,9 +41,10 @@ data class CreateUserRequest(
 data class UpdateUserRequest(
     val email: String,
     val name: String,
-    val role: Role,
+    val role: Role? = null,
     val active: Boolean,
     val nif: String? = null,
+    val roles: Set<Role> = emptySet(),
 )
 
 /** An active user with a saved signature, offered when concluding a visit. */

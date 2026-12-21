@@ -114,6 +114,10 @@ fun Route.authRoutes(
                         HttpStatusCode.BadRequest,
                         ErrorResponse(ErrorCodes.MISSING_SIGNATURE, "Draw a signature"),
                     )
+                    SaveOwnSignatureUseCase.Result.TooLong -> call.respond(
+                        HttpStatusCode.BadRequest,
+                        ErrorResponse(ErrorCodes.SIGNATURE_TOO_LONG, "The signature is too long"),
+                    )
                     SaveOwnSignatureUseCase.Result.NotFound -> call.respond(
                         HttpStatusCode.NotFound,
                         ErrorResponse(ErrorCodes.NOT_FOUND, "User not found"),
@@ -143,6 +147,7 @@ private fun User.toResponse() = UserResponse(
     email = email,
     name = name,
     role = role,
+    roles = roles,
     mustChangePassword = mustChangePassword,
     hasSignature = !signature.isNullOrBlank(),
     signature = signature?.takeIf { it.isNotBlank() },

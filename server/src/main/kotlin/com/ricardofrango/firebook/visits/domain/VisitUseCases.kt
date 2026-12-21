@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook.visits.domain
 
+import com.ricardofrango.firebook.users.domain.MAX_SIGNATURE_LENGTH
 import com.ricardofrango.firebook.customers.domain.InstallationDetails
 import com.ricardofrango.firebook.customers.domain.InstallationRepository
 import com.ricardofrango.firebook.customers.domain.GetInstallationUseCase
@@ -196,6 +197,9 @@ enum class VisitError {
     INCOMPLETE,
     MISSING_SIGNATURE,
 
+    /** A signature is longer than allowed. */
+    SIGNATURE_TOO_LONG,
+
     /** Validating or correcting a visit that is not awaiting validation. */
     NOT_SUBMITTED,
 
@@ -388,6 +392,9 @@ class SubmitVisitUseCase(
         if (details.blockers.isNotEmpty()) return VisitChangeResult.Invalid(VisitError.INCOMPLETE)
         if (cleaned.technician.isEmpty() || cleaned.customer.isEmpty() || cleaned.customerName.isEmpty()) {
             return VisitChangeResult.Invalid(VisitError.MISSING_SIGNATURE)
+        }
+        if (listOf(cleaned.technician, cleaned.coordinator.orEmpty(), cleaned.customer).any { it.length > MAX_SIGNATURE_LENGTH }) {
+            return VisitChangeResult.Invalid(VisitError.SIGNATURE_TOO_LONG)
         }
         val now = clock.instant()
         visits.update(visit.copy(status = VisitStatus.SUBMITTED, submittedAt = now, submittedBy = actorId, signatures = cleaned, updatedAt = now, updatedBy = actorId))

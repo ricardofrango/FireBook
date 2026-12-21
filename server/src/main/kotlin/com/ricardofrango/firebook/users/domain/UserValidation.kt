@@ -16,11 +16,11 @@ internal sealed interface NifResult {
 
 /**
  * A user's NIF without spaces, or null when blank. It must pass the Portuguese check digit and is required for a
- * technician in charge; otherwise the result is [NifResult.Invalid].
+ * user holding the technician in charge profile; otherwise the result is [NifResult.Invalid].
  */
-internal fun checkNif(nif: String?, role: Role): NifResult {
+internal fun checkNif(nif: String?, roles: Set<Role>): NifResult {
     val clean = nif?.filterNot { it.isWhitespace() }?.takeIf { it.isNotEmpty() }
-    if (clean == null) return if (role == Role.TECHNICIAN_IN_CHARGE) NifResult.Invalid else NifResult.Valid(null)
+    if (clean == null) return if (Role.TECHNICIAN_IN_CHARGE in roles) NifResult.Invalid else NifResult.Valid(null)
     return if (isValidPortugueseTaxNumber(clean)) NifResult.Valid(clean) else NifResult.Invalid
 }
 

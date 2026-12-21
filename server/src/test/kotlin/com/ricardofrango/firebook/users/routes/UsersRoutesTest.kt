@@ -10,6 +10,8 @@ import com.ricardofrango.firebook.auth.api.SaveSignatureRequest
 import com.ricardofrango.firebook.auth.api.UserResponse
 import com.ricardofrango.firebook.database.TestDatabase
 import com.ricardofrango.firebook.module
+import com.ricardofrango.firebook.customers.api.CustomerRequest
+import com.ricardofrango.firebook.customers.api.MainContactDto
 import com.ricardofrango.firebook.users.api.CreateUserRequest
 import com.ricardofrango.firebook.users.api.ManagedUserResponse
 import com.ricardofrango.firebook.users.api.SignerResponse
@@ -300,6 +302,114 @@ class UsersRoutesTest {
             assertEquals(listOf(SignerResponse(coordinatorId, "Carla Coordenadora", "M2 2 L3 3")), signers.coordinators)
         }
         assertEquals(HttpStatusCode.Unauthorized, client.get("/signers").status)
+    }
+
+    @Test
+    fun oldAppRequest_withOnlyRole_isReadAsOneProfile() = usersTest { client ->
+        val admin = client.token()
+
+        val created = client.post("/users") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody("""{"email":"old@alarmes24.pt","name":"Old App","role":"administrative"}""")
+        }
+
+        assertEquals(HttpStatusCode.Created, created.status)
+        val user = created.body<TemporaryPasswordResponse>().user
+        assertEquals(setOf(Role.ADMINISTRATIVE), user.roles)
+        assertEquals(Role.ADMINISTRATIVE, user.role)
+        val updated = client.put("/users/${user.id}") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody("""{"email":"old@alarmes24.pt","name":"Old App","role":"coordinator_technician","active":true}""")
+        }.body<ManagedUserResponse>()
+        assertEquals(setOf(Role.COORDINATOR_TECHNICIAN), updated.roles)
+        // Neither role nor roles
+        val none = client.post("/users") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody("""{"email":"none@alarmes24.pt","name":"None"}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, none.status)
+    }
+
+    @Test
+    fun user_withSeveralProfiles_hasTheUnionOfTheirPermissions() = usersTest { client ->
+        val admin = client.token()
+        val both = setOf(Role.ADMINISTRATIVE, Role.MAINTENANCE_TECHNICIAN)
+        val created = client.post("/users") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody(CreateUserRequest("both@alarmes24.pt", "Ambos", roles = both))
+        }.body<TemporaryPasswordResponse>()
+        assertEquals(both, created.user.roles)
+        assertEquals(Role.MAINTENANCE_TECHNICIAN, created.user.role)
+        val first = client.token("both@alarmes24.pt", created.temporaryPassword)
+        client.changePassword(first, created.temporaryPassword, "my-own-password-1")
+        val token = client.token("both@alarmes24.pt", "my-own-password-1")
+        val customer = CustomerRequest(number = "1", name = "Padaria", mainContact = MainContactDto("Sofia", "+351 229 000 000"))
+        val missing = UUID.randomUUID()
+
+        // Administrative: manages customers. Maintenance technician: visits (404, not 403, for an unknown installation)
+        assertEquals(HttpStatusCode.Created, client.post("/customers") { bearerAuth(token); contentType(ContentType.Application.Json); setBody(customer) }.status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/installations/$missing/visit-preparation") { bearerAuth(token) }.status)
+        // Neither profile validates visits or manages users
+        assertEquals(HttpStatusCode.Forbidden, client.post("/visits/$missing/validate") { bearerAuth(token) }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.get("/users") { bearerAuth(token) }.status)
+        val me = client.get("/auth/me") { bearerAuth(token) }.body<UserResponse>()
+        assertEquals(both, me.roles)
+        assertEquals(both, client.login("both@alarmes24.pt", "my-own-password-1").body<AuthResponse>().user.roles)
+    }
+
+    @Test
+    fun tokenWithOnlyTheOldRoleClaim_stillAuthorises() = usersTest { client ->
+        val admin = client.token()
+        val (_, id) = client.signedIn(admin, "claim@alarmes24.pt", Role.ADMINISTRATIVE, "Claim")
+        val session = client.login("claim@alarmes24.pt", "my-own-password-1").body<AuthResponse>()
+        // Same secret, issuer and audience as the server; a `role` claim and no `roles`
+        val algorithm = com.auth0.jwt.algorithms.Algorithm.HMAC256("test-secret-with-at-least-32-characters")
+        val sid = com.auth0.jwt.JWT.decode(session.accessToken).getClaim("sid").asString()
+        val old = com.auth0.jwt.JWT.create()
+            .withIssuer("firebook").withAudience("firebook-app").withSubject(id)
+            .withClaim("sid", sid).withClaim("role", "administrative")
+            .withExpiresAt(java.time.Instant.now().plusSeconds(600)).sign(algorithm)
+
+        assertEquals(HttpStatusCode.OK, client.get("/auth/me") { bearerAuth(old) }.status)
+        assertEquals(HttpStatusCode.OK, client.get("/signers") { bearerAuth(old) }.status)
+    }
+
+    @Test
+    fun administratorProfile_removedByAnotherAdministrator_appliesAtOnce() = usersTest { client ->
+        val admin = client.token()
+        val (second, secondId) = client.signedIn(admin, "second@alarmes24.pt", Role.ADMINISTRATOR, "Segundo")
+        assertEquals(HttpStatusCode.OK, client.get("/users") { bearerAuth(second) }.status)
+
+        val removed = client.updateUser(admin, secondId, UpdateUserRequest("second@alarmes24.pt", "Segundo", active = true, roles = setOf(Role.ADMINISTRATIVE)))
+
+        assertEquals(HttpStatusCode.OK, removed.status)
+        assertEquals(HttpStatusCode.Forbidden, client.get("/users") { bearerAuth(second) }.status)
+    }
+
+    @Test
+    fun signers_includeAUserHoldingBothProfilesInBothLists() = usersTest { client ->
+        val admin = client.token()
+        val (token, id) = client.signedIn(admin, "dual@alarmes24.pt", Role.COORDINATOR_TECHNICIAN, "Dora")
+        client.updateUser(admin, id, UpdateUserRequest("dual@alarmes24.pt", "Dora", active = true, nif = "501964843", roles = setOf(Role.COORDINATOR_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE)))
+        client.saveSignature(token, "M0 0 L1 1")
+
+        val signers = client.get("/signers") { bearerAuth(admin) }.body<SignersResponse>()
+
+        assertEquals(listOf(SignerResponse(id, "Dora", "M0 0 L1 1")), signers.techniciansInCharge)
+        assertEquals(listOf(SignerResponse(id, "Dora", "M0 0 L1 1")), signers.coordinators)
+    }
+
+    @Test
+    fun signature_isCapped() = usersTest { client ->
+        val admin = client.token()
+        val (token, _) = client.signedIn(admin, "cap@alarmes24.pt", Role.MAINTENANCE_TECHNICIAN, "Cap")
+
+        assertEquals(ErrorCodes.SIGNATURE_TOO_LONG, client.saveSignature(token, "M" + "0".repeat(200_000)).errorCode())
+        assertEquals(HttpStatusCode.NoContent, client.saveSignature(token, "M" + "0".repeat(199_999)).status)
     }
 
     private companion object {

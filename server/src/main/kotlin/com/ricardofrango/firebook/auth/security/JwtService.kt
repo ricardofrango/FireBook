@@ -14,7 +14,7 @@ import java.util.UUID
 /**
  * Issues and verifies access tokens: JWTs signed with HS256 using the environment's `JWT_SECRET`.
  *
- * Claims: `sub` (user ID), `sid` (session ID), `role`, `iss`, `aud`, `iat`, and `exp`.
+ * Claims: `sub` (user ID), `sid` (session ID), `roles` (array of profile ids), `role` (the first, for tokens read by older code), `iss`, `aud`, `iat`, and `exp`.
  */
 class JwtService(config: AuthConfig, clock: Clock) : AccessTokenIssuer {
     private val algorithm = Algorithm.HMAC256(config.jwtSecret)
@@ -33,6 +33,7 @@ class JwtService(config: AuthConfig, clock: Clock) : AccessTokenIssuer {
             .withSubject(user.id.toString())
             .withClaim(SESSION_ID_CLAIM, sessionId.toString())
             .withClaim(ROLE_CLAIM, user.role.id)
+            .withArrayClaim(ROLES_CLAIM, user.roles.sortedBy { it.ordinal }.map { it.id }.toTypedArray())
             .withIssuedAt(now)
             .withExpiresAt(now + ttl)
             .sign(algorithm)
@@ -40,5 +41,6 @@ class JwtService(config: AuthConfig, clock: Clock) : AccessTokenIssuer {
     companion object {
         const val SESSION_ID_CLAIM = "sid"
         const val ROLE_CLAIM = "role"
+        const val ROLES_CLAIM = "roles"
     }
 }

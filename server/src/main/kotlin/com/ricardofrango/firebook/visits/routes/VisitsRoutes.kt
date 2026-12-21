@@ -356,6 +356,7 @@ private suspend fun ApplicationCall.respondVisitError(error: VisitError, invalid
         VisitError.INVALID_REPLACEMENT -> Triple(HttpStatusCode.BadRequest, ErrorCodes.INVALID_REPLACEMENT, "Choose another active extinguisher of this visit")
         VisitError.INCOMPLETE -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_INCOMPLETE, "Some extinguishers are still to verify")
         VisitError.MISSING_SIGNATURE -> Triple(HttpStatusCode.BadRequest, ErrorCodes.MISSING_SIGNATURE, "The technician's and the customer's signatures are required")
+        VisitError.SIGNATURE_TOO_LONG -> Triple(HttpStatusCode.BadRequest, ErrorCodes.SIGNATURE_TOO_LONG, "A signature is too long")
         VisitError.NOT_SUBMITTED -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_NOT_SUBMITTED, "The visit is not awaiting validation")
         VisitError.MISSING_REASON -> Triple(HttpStatusCode.BadRequest, ErrorCodes.MISSING_REASON, "A correction needs its reason")
         VisitError.CHANGED -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED, "The record changed since this version")

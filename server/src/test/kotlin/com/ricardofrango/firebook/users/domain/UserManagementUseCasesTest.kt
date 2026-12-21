@@ -25,7 +25,7 @@ class UserManagementUseCasesTest {
 
     @Test
     fun create_storesUserWithTemporaryPassword() {
-        val result = createUser("  Ana.Mendes@Alarmes24.pt ", "  Ana Mendes ", Role.MAINTENANCE_TECHNICIAN)
+        val result = createUser("  Ana.Mendes@Alarmes24.pt ", "  Ana Mendes ", setOf(Role.MAINTENANCE_TECHNICIAN))
 
         val created = assertIs<CreateUserUseCase.Result.Created>(result)
         assertEquals("temporary-1", created.temporaryPassword)
@@ -42,15 +42,15 @@ class UserManagementUseCasesTest {
 
     @Test
     fun create_rejectsInvalidEmailOrName() {
-        assertEquals(CreateUserUseCase.Result.InvalidEmail, createUser("ana@", "Ana", Role.ADMINISTRATIVE))
-        assertEquals(CreateUserUseCase.Result.InvalidName, createUser("ana@alarmes24.pt", "   ", Role.ADMINISTRATIVE))
-        assertEquals(CreateUserUseCase.Result.InvalidName, createUser("ana@alarmes24.pt", "a".repeat(101), Role.ADMINISTRATIVE))
+        assertEquals(CreateUserUseCase.Result.InvalidEmail, createUser("ana@", "Ana", setOf(Role.ADMINISTRATIVE)))
+        assertEquals(CreateUserUseCase.Result.InvalidName, createUser("ana@alarmes24.pt", "   ", setOf(Role.ADMINISTRATIVE)))
+        assertEquals(CreateUserUseCase.Result.InvalidName, createUser("ana@alarmes24.pt", "a".repeat(101), setOf(Role.ADMINISTRATIVE)))
         assertEquals(1, users.count())
     }
 
     @Test
     fun create_rejectsEmailInUseIgnoringCase() {
-        assertEquals(CreateUserUseCase.Result.EmailInUse, createUser("ADMIN@alarmes24.pt", "Other", Role.ADMINISTRATIVE))
+        assertEquals(CreateUserUseCase.Result.EmailInUse, createUser("ADMIN@alarmes24.pt", "Other", setOf(Role.ADMINISTRATIVE)))
     }
 
     // Update
@@ -59,7 +59,7 @@ class UserManagementUseCasesTest {
     fun update_changesFields() {
         val user = testUser(email = "ana@alarmes24.pt").also { users.create(it, clock.now) }
 
-        val result = updateUser(admin.id, user.id, "ana.m@alarmes24.pt", "Ana M", Role.COORDINATOR_TECHNICIAN, active = true)
+        val result = updateUser(admin.id, user.id, "ana.m@alarmes24.pt", "Ana M", setOf(Role.COORDINATOR_TECHNICIAN), active = true)
 
         val updated = assertIs<UpdateUserUseCase.Result.Updated>(result).user
         assertEquals(updated, users.findById(user.id))
@@ -75,7 +75,7 @@ class UserManagementUseCasesTest {
         val second = sessions.open(user.id, clock.now)
         val adminSession = sessions.open(admin.id, clock.now)
 
-        updateUser(admin.id, user.id, user.email, user.name, user.role, active = false)
+        updateUser(admin.id, user.id, user.email, user.name, user.roles, active = false)
 
         assertFalse(users.findById(user.id)!!.active)
         assertNotNull(sessions.findById(first.id)!!.revokedAt)
@@ -88,34 +88,34 @@ class UserManagementUseCasesTest {
         val user = testUser().also { users.create(it, clock.now) }
         val session = sessions.open(user.id, clock.now)
 
-        updateUser(admin.id, user.id, user.email, "New Name", Role.ADMINISTRATIVE, active = true)
+        updateUser(admin.id, user.id, user.email, "New Name", setOf(Role.ADMINISTRATIVE), active = true)
 
         assertNull(sessions.findById(session.id)!!.revokedAt)
     }
 
     @Test
     fun update_rejectsUnknownUserAndInvalidFields() {
-        assertEquals(UpdateUserUseCase.Result.NotFound, updateUser(admin.id, UUID.randomUUID(), "a@b.pt", "A", Role.ADMINISTRATIVE, true))
+        assertEquals(UpdateUserUseCase.Result.NotFound, updateUser(admin.id, UUID.randomUUID(), "a@b.pt", "A", setOf(Role.ADMINISTRATIVE), true))
         val user = testUser().also { users.create(it, clock.now) }
-        assertEquals(UpdateUserUseCase.Result.InvalidEmail, updateUser(admin.id, user.id, "nope", "A", user.role, true))
-        assertEquals(UpdateUserUseCase.Result.InvalidName, updateUser(admin.id, user.id, user.email, "", user.role, true))
-        assertEquals(UpdateUserUseCase.Result.EmailInUse, updateUser(admin.id, user.id, "Admin@alarmes24.pt", "A", user.role, true))
+        assertEquals(UpdateUserUseCase.Result.InvalidEmail, updateUser(admin.id, user.id, "nope", "A", user.roles, true))
+        assertEquals(UpdateUserUseCase.Result.InvalidName, updateUser(admin.id, user.id, user.email, "", user.roles, true))
+        assertEquals(UpdateUserUseCase.Result.EmailInUse, updateUser(admin.id, user.id, "Admin@alarmes24.pt", "A", user.roles, true))
     }
 
     @Test
     fun update_keepingOwnEmail_isNotEmailInUse() {
         val user = testUser(email = "ana@alarmes24.pt").also { users.create(it, clock.now) }
 
-        assertIs<UpdateUserUseCase.Result.Updated>(updateUser(admin.id, user.id, "ANA@alarmes24.pt", "Ana", user.role, true))
+        assertIs<UpdateUserUseCase.Result.Updated>(updateUser(admin.id, user.id, "ANA@alarmes24.pt", "Ana", user.roles, true))
     }
 
     @Test
     fun update_ownProfileOrStatus_isRefused_butOwnNameCanChange() {
         users.create(testUser(email = "admin2@alarmes24.pt", role = Role.ADMINISTRATOR), clock.now)
 
-        assertEquals(UpdateUserUseCase.Result.OwnAccess, updateUser(admin.id, admin.id, admin.email, admin.name, Role.ADMINISTRATIVE, true))
-        assertEquals(UpdateUserUseCase.Result.OwnAccess, updateUser(admin.id, admin.id, admin.email, admin.name, admin.role, false))
-        assertIs<UpdateUserUseCase.Result.Updated>(updateUser(admin.id, admin.id, admin.email, "Renamed", admin.role, true))
+        assertEquals(UpdateUserUseCase.Result.OwnAccess, updateUser(admin.id, admin.id, admin.email, admin.name, setOf(Role.ADMINISTRATIVE), true))
+        assertEquals(UpdateUserUseCase.Result.OwnAccess, updateUser(admin.id, admin.id, admin.email, admin.name, admin.roles, false))
+        assertIs<UpdateUserUseCase.Result.Updated>(updateUser(admin.id, admin.id, admin.email, "Renamed", admin.roles, true))
     }
 
     @Test
@@ -125,11 +125,11 @@ class UserManagementUseCasesTest {
 
         assertEquals(
             UpdateUserUseCase.Result.LastAdministrator,
-            updateUser(inactiveAdmin.id, admin.id, admin.email, admin.name, Role.ADMINISTRATIVE, true),
+            updateUser(inactiveAdmin.id, admin.id, admin.email, admin.name, setOf(Role.ADMINISTRATIVE), true),
         )
         assertEquals(
             UpdateUserUseCase.Result.LastAdministrator,
-            updateUser(inactiveAdmin.id, admin.id, admin.email, admin.name, admin.role, false),
+            updateUser(inactiveAdmin.id, admin.id, admin.email, admin.name, admin.roles, false),
         )
     }
 
@@ -137,7 +137,7 @@ class UserManagementUseCasesTest {
     fun update_administratorCanBeDemoted_whenAnotherIsActive() {
         val other = testUser(email = "admin2@alarmes24.pt", role = Role.ADMINISTRATOR).also { users.create(it, clock.now) }
 
-        assertIs<UpdateUserUseCase.Result.Updated>(updateUser(admin.id, other.id, other.email, other.name, Role.ADMINISTRATIVE, true))
+        assertIs<UpdateUserUseCase.Result.Updated>(updateUser(admin.id, other.id, other.email, other.name, setOf(Role.ADMINISTRATIVE), true))
         assertEquals(1, users.countActiveAdministrators())
     }
 
@@ -173,5 +173,36 @@ class UserManagementUseCasesTest {
         users.create(testUser(email = "b@alarmes24.pt", name = "Beatriz"), clock.now)
 
         assertEquals(listOf("Admin", "Beatriz", "zé"), ListUsersUseCase(users)().map { it.name })
+    }
+
+    // Several profiles
+
+    @Test
+    fun create_acceptsSeveralProfiles_andNeedsAtLeastOne() {
+        val both = setOf(Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN)
+
+        val created = assertIs<CreateUserUseCase.Result.Created>(createUser("ana@alarmes24.pt", "Ana", both, nif = "501964843"))
+
+        assertEquals(both, users.findById(created.user.id)!!.roles)
+        assertEquals(Role.TECHNICIAN_IN_CHARGE, created.user.role)
+        assertEquals(CreateUserUseCase.Result.MissingRoles, createUser("b@alarmes24.pt", "B", emptySet()))
+        // The NIF is required as soon as the profiles include technician in charge
+        assertEquals(CreateUserUseCase.Result.InvalidTaxNumber, createUser("c@alarmes24.pt", "C", both))
+    }
+
+    @Test
+    fun update_lastAdministratorCannotLoseTheProfile_evenWhenKeepingOthers() {
+        val result = updateUser(
+            actorId = UUID.randomUUID(), userId = admin.id, email = admin.email, name = admin.name,
+            roles = setOf(Role.COORDINATOR_TECHNICIAN), active = true,
+        )
+
+        assertEquals(UpdateUserUseCase.Result.LastAdministrator, result)
+        // Another administrator makes it possible; holding the profile among several is enough
+        users.create(testUser(email = "admin2@alarmes24.pt", role = Role.ADMINISTRATOR), clock.now)
+        assertIs<UpdateUserUseCase.Result.Updated>(
+            updateUser(UUID.randomUUID(), admin.id, admin.email, admin.name, setOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN), true),
+        )
+        assertEquals(2, users.countActiveAdministrators())
     }
 }

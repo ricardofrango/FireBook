@@ -58,7 +58,7 @@ class PostgresRepositoriesTest {
         assertEquals(1, users.countActiveAdministrators())
 
         val changed = user.copy(
-            email = "ana.m@alarmes24.pt", name = "Ana M", role = Role.ADMINISTRATOR, active = false,
+            email = "ana.m@alarmes24.pt", name = "Ana M", roles = setOf(Role.ADMINISTRATOR), active = false,
             passwordHash = "new-hash", mustChangePassword = false,
         )
         users.update(changed, now + Duration.ofMinutes(1))

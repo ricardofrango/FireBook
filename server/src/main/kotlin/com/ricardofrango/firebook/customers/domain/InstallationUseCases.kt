@@ -39,7 +39,7 @@ val TECHNICIAN_ROLES = setOf(Role.COORDINATOR_TECHNICIAN, Role.TECHNICIAN_IN_CHA
 
 /** Active coordinators and maintenance technicians, by name: the choices for an installation's usual technician. */
 class ListTechniciansUseCase(private val users: UserRepository) {
-    operator fun invoke(): List<User> = users.findAll().filter { it.active && it.role in TECHNICIAN_ROLES }
+    operator fun invoke(): List<User> = users.findAll().filter { it.active && it.holdsAny(TECHNICIAN_ROLES) }
 }
 
 class GetInstallationUseCase(private val installations: InstallationRepository, private val customers: CustomerRepository) {
@@ -121,7 +121,7 @@ private fun InstallationInput.validated(users: UserRepository, today: LocalDate,
     if (plannedMonth != null && plannedMonth !in 1..12) throw InvalidInput(InputError.INVALID_MONTH)
     if (usualTechnicianId != null && usualTechnicianId != keepTechnician) {
         val technician = users.findById(usualTechnicianId)
-        if (technician == null || !technician.active || technician.role !in TECHNICIAN_ROLES) throw InvalidInput(InputError.INVALID_TECHNICIAN)
+        if (technician == null || !technician.active || !technician.holdsAny(TECHNICIAN_ROLES)) throw InvalidInput(InputError.INVALID_TECHNICIAN)
     }
     return copy(
         name = name.required(InputError.INVALID_NAME, MAX_NAME_LENGTH),

@@ -34,7 +34,7 @@ class InMemoryUserRepository : UserRepository {
     }
     override fun findAll() = users.values.sortedBy { it.name.lowercase() }
     override fun count() = users.size.toLong()
-    override fun countActiveAdministrators() = users.values.count { it.role == Role.ADMINISTRATOR && it.active }.toLong()
+    override fun countActiveAdministrators() = users.values.count { Role.ADMINISTRATOR in it.roles && it.active }.toLong()
 
     fun deactivate(id: UUID) {
         users[id] = users.getValue(id).copy(active = false)
