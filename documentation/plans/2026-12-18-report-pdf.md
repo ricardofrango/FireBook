@@ -232,3 +232,46 @@ Prerequisite: the three Claude Design prompts in the spec have been run; follow 
 - [ ] **Step 2:** Run the full check: `./gradlew :server:test :app:shared:testAndroidHostTest :app:shared:compileKotlinWasmJs` → BUILD SUCCESSFUL.
 - [ ] **Step 3: Commit** `docs: maintenance reports (MVP-012)`.
 - [ ] **Step 4:** Tell the user which stg variables to set in Railway: `REPORT_TECHNICAL_LEAD_NAME`, `REPORT_TECHNICAL_LEAD_NIF` (the series defaults to `PROV`), and that MVP-012 stays In Progress until decisions 5, 7 and 9 and the client's files arrive.
+
+---
+
+## Addendum (2026-12-21): technician in charge and saved signatures
+
+Spec: the spec's "Addendum (2026-12-21)" section. Same branch and PR.
+
+### Task 11: Profile, NIF, saved signature (server and core)
+
+**Files:** `core/.../auth/Role.kt` (+ `RoleTest`), the users API DTOs in `core/.../users/`, `server/src/main/resources/db/migration/V12__technician_in_charge_and_signatures.sql`, the users and auth routes/use cases/repositories in `server/`, every server role set that lists `COORDINATOR_TECHNICIAN` (`InstallationUseCases.TECHNICIAN_ROLES`, `CustomersRoutes`, `VisitsRoutes` VISIT/VALIDATION roles, `ExtinguishersRoutes`).
+- `Role.TECHNICIAN_IN_CHARGE("technician_in_charge")`, everywhere the coordinator is allowed.
+- V12: the users role CHECK accepts `technician_in_charge`; `users.nif TEXT`, `users.signature TEXT`; `maintenance_visits.technician_in_charge_id UUID REFERENCES users`, `maintenance_visits.coordinator_id UUID REFERENCES users`.
+- User create/update carry `nif` (required for a technician in charge, check digit validated; reuse an existing NIF validator if there is one).
+- `GET /me` adds `hasSignature` and `signature`; `PUT /me/signature {signature}` (validated like visit signatures); `GET /signers` → `{techniciansInCharge: [...], coordinators: [...]}` of active users with a saved signature (`id`, `name`, `signature`), every signed-in profile.
+- Tests: role permissions for the new profile (validate a visit), NIF required/validated, save and read own signature, signers lists only active users of the profile with a signature.
+
+### Task 12: Visits and report use the chosen signers (server)
+
+**Files:** `core/.../visits/api/VisitsApi.kt` (`SubmitVisitRequest`, `VisitSignaturesDto`, `OfflinePackageResponse`), visits domain/data/routes, `OfflinePackageUseCase`, `reports/domain/*` (snapshot, IssueReportUseCase, ReportFiles), `reports/pdf/ReportRenderer.kt`, `config/ServerConfig.kt`, `application.conf`, `Application.kt`.
+- Submit carries `technicianInChargeId?` and `coordinatorId?`; `signatures.technician` becomes optional and defaults to the technician's saved signature (`400` if neither). Each id must be an active user of that profile with a saved signature (`400 invalid_signer`). Offline replays (client ids) keep working.
+- Offline package includes the signers.
+- Snapshot at validation: technician in charge name, NIF, signature path (Termo); coordinator name and signature from the chosen coordinator, else the visit's old on-site values. Renderer draws the Termo signature from the path with `SignatureDrawing`.
+- Remove `TechnicalLeadConfig`, its env vars, the company signature file, `signatureSha256` and the per-report copy (keep snapshots without the new fields decoding).
+- Tests: submit with/without saved technician signature; invalid signer → 400; snapshot freezes signer data (change name/signature after validation → report unchanged); old visit with on-site coordinator signature still renders it; Termo shows the technician in charge's name and NIF.
+
+### Task 13: App: profile, NIF, "A minha assinatura"
+
+**Files:** app users/user form, role labels and strings (`role_technician_in_charge` = "Técnico responsável"), every app role set listing `COORDINATOR_TECHNICIAN` (`AppViewModel`, `HomeUiState`, `HomeViewModel`, `DueExtinguishersViewModel`), a new `presentation/signature/MySignatureScreen.kt` + view model + UI state, menu entry for every profile, auth repository for `/me` signature.
+- The user form offers the new profile and a NIF field (required for technician in charge).
+- "A minha assinatura": shows the saved signature or "Ainda não guardou a sua assinatura."; "Assinar" / "Assinar novamente" opens the full-screen pad; "Guardar".
+- Tests: view model save/replace/error; user form NIF validation.
+
+### Task 14: App: concluding a visit with saved signatures
+
+**Files:** `presentation/visit/VisitConclude*`, the visits repository and offline store/outbox, offline package download and local storage of signers.
+- Technician signature: the saved one is shown and used; the pad only if none.
+- "Técnico responsável" and "Técnico coordenador": auto-chosen when one, a choice when several, a note when none ("Nenhum técnico responsável com assinatura guardada." / "Nenhum técnico coordenador com assinatura guardada."). The coordinator pad and name field are removed.
+- Works offline from the package's signers; the outbox sends the ids.
+- Tests: one signer auto-chosen; several → must choose; none → note and conclusion allowed; saved technician signature used; offline submit carries ids.
+
+### Task 15: Docs
+
+`documentation/TECHNICAL.md` (profiles, signers, `/me/signature`, `/signers`, V12, removed env vars), `REQUIREMENTS_EN.md` and `REQUIREMENTS_PT.md` (section 3 profiles: technician in charge with ANEPC; saved signatures), `ISSUES_TO_FIX.md` MVP-012 (open items: signature/name now from users), `PROCESS_FLOWS.md` (conclusion step), `application.conf`.
