@@ -211,3 +211,13 @@ Approved by the user on 2026-12-21. It replaces section 6's technical lead from 
 - Removed: `REPORT_TECHNICAL_LEAD_NAME`, `REPORT_TECHNICAL_LEAD_NIF`, the bucket file `company/technical-lead-signature.png` and the per-report signature copy.
 
 **Older visits.** A visit concluded before this change keeps its on-site coordinator signature and name; it has no technician in charge, so its Termo shows blank lines.
+
+### Several profiles per user (2026-12-21)
+
+Approved by the user on 2026-12-21: a person can hold several profiles at once (for example technician in charge and maintenance technician).
+- A user has a set of profiles (`roles`, at least one), chosen by an administrator in the user form (checkboxes). Existing users are migrated with their current single profile.
+- Permissions are the union of the user's profiles: a route or screen allowed to any of them is allowed.
+- The access token carries the list of profiles. A token issued before the change (single `role` claim) is still accepted until it expires.
+- The API returns `roles`, and keeps `role` (the first profile, in the order of the `Role` enum) so installed app versions keep working; requests that send only `role` are read as a one-profile set.
+- Signers: the technicians in charge are the active users holding that profile with a saved signature; same for coordinators. A person holding both profiles can be chosen for both lines.
+- At least one active administrator must remain (the existing rule, now "holding the administrator profile").

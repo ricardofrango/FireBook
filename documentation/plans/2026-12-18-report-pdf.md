@@ -275,3 +275,13 @@ Spec: the spec's "Addendum (2026-12-21)" section. Same branch and PR.
 ### Task 15: Docs
 
 `documentation/TECHNICAL.md` (profiles, signers, `/me/signature`, `/signers`, V12, removed env vars), `REQUIREMENTS_EN.md` and `REQUIREMENTS_PT.md` (section 3 profiles: technician in charge with ANEPC; saved signatures), `ISSUES_TO_FIX.md` MVP-012 (open items: signature/name now from users), `PROCESS_FLOWS.md` (conclusion step), `application.conf`.
+
+### Task 11b: Several profiles per user (server and core)
+
+**Files:** `core/.../auth/Role.kt` and user/auth DTOs, `server/src/main/resources/db/migration/V13__user_roles.sql`, users repository/use cases/routes, `auth/security/JwtService.kt` and `auth/routes/RoleAuthorization.kt`, every server check that reads a single role, `GET /signers`.
+- V13: `user_roles(user_id, role)` (PK both, CHECK on the role ids, FK users) filled from `users.role`; then drop `users.role` (or keep it unused only if dropping breaks something — say why).
+- Token claim `roles` (array); a token with only `role` still authorises.
+- DTOs: `roles: Set<Role>` plus `role` (first in enum order) for old apps; create/update accept `roles`, falling back to `role`.
+- Authorization: allowed if any of the user's roles is allowed. Last-active-administrator rule uses "holds ADMINISTRATOR".
+- NIF required when the roles include technician in charge.
+- Tests: migration keeps every user's profile; user with {technician in charge, maintenance technician} can do both; old single-role token still works; old-style request with `role` only; cannot remove the last administrator profile; signers include a user holding both profiles in both lists.
