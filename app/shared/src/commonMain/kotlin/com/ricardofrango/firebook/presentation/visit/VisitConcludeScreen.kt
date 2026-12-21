@@ -416,7 +416,7 @@ private fun SignatureThumbnail(path: String, description: String, state: String,
  * looks the same in the thumbnail and on the review: it is as wide as the screen allows.
  */
 @Composable
-private fun SignatureDialog(title: String, path: String, onPathChange: (String) -> Unit, onDone: () -> Unit) {
+internal fun SignatureDialog(title: String, path: String, onPathChange: (String) -> Unit, onDone: () -> Unit) {
     Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         LockLandscape()
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

@@ -2,8 +2,8 @@ package com.ricardofrango.firebook.presentation.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.domain.AuthUser
+import com.ricardofrango.firebook.auth.domain.TECHNICIAN_PROFILES
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.GetCurrentUserUseCase
 import com.ricardofrango.firebook.common.LoadResult
@@ -50,7 +50,7 @@ class HomeViewModel(
                 // The app is already returning to login
                 CurrentUserResult.SignedOut -> return@launch
             }
-            val technician = signedIn.role in TECHNICIAN_ROLES
+            val technician = signedIn.holdsAny(TECHNICIAN_PROFILES)
             val onlyMine = mine ?: technician
             val choice = if (onlyMine) TechnicianChoice.Is(signedIn.id) else TechnicianChoice.Any
             when (val result = getPlanningSummaryUseCase(choice)) {
@@ -75,9 +75,5 @@ class HomeViewModel(
     /** Without a connection: the offline home when the device has the package, otherwise the error. */
     private suspend fun showOfflineOr(error: HomeError) {
         _uiState.value = offlineHome.load()?.let { HomeUiState.Offline(it) } ?: HomeUiState.Error(error)
-    }
-
-    private companion object {
-        val TECHNICIAN_ROLES = setOf(Role.COORDINATOR_TECHNICIAN, Role.MAINTENANCE_TECHNICIAN)
     }
 }

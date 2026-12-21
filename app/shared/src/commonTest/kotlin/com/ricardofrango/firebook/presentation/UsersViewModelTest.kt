@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 
 class UsersViewModelTest : ViewModelTest() {
 
-    private val auth = FakeAuthRepository().apply { signIn(testUser.copy(id = "admin", role = Role.ADMINISTRATOR)) }
+    private val auth = FakeAuthRepository().apply { signIn(testUser.copy(id = "admin", roles = setOf(Role.ADMINISTRATOR))) }
     private val repository = FakeUsersRepository()
     private val admin = managedUser("admin", name = "Ana Mendes", email = "ana@alarmes24.pt", role = Role.ADMINISTRATOR)
     private val bruno = managedUser("2", name = "Bruno Carvalho", email = "bruno@alarmes24.pt")
@@ -83,6 +83,21 @@ class UsersViewModelTest : ViewModelTest() {
         val content = assertIs<UsersUiState.Content>(viewModel.uiState.value)
         assertTrue(content.users.isEmpty())
         assertTrue(content.hasOtherUsers)
+    }
+
+    @Test
+    fun profileFilter_findsAUserByAnyOfTheirProfiles() = runTest(dispatcher) {
+        val diogo = managedUser("4", roles = setOf(Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN))
+        repository.listResult = UsersResult.Success(listOf(admin, diogo))
+        val viewModel = viewModel()
+
+        viewModel.onRoleFilterChanged(Role.MAINTENANCE_TECHNICIAN)
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(diogo), assertIs<UsersUiState.Content>(viewModel.uiState.value).users)
+
+        viewModel.onRoleFilterChanged(Role.TECHNICIAN_IN_CHARGE)
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(diogo), assertIs<UsersUiState.Content>(viewModel.uiState.value).users)
     }
 
     @Test

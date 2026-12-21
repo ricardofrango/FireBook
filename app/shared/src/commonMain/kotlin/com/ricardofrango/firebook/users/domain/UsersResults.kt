@@ -16,6 +16,12 @@ sealed interface CreateUserResult {
     data object MissingName : CreateUserResult
     data object InvalidEmail : CreateUserResult
     data object MissingRole : CreateUserResult
+
+    /** A technician in charge needs a NIF. */
+    data object MissingNif : CreateUserResult
+
+    /** The NIF does not have 9 digits or fails the check digit. */
+    data object InvalidNif : CreateUserResult
     data object EmailInUse : CreateUserResult
     data object NoConnection : CreateUserResult
     data object UnexpectedError : CreateUserResult
@@ -26,6 +32,9 @@ sealed interface UpdateUserResult {
     data class Success(val user: ManagedUser) : UpdateUserResult
     data object MissingName : UpdateUserResult
     data object InvalidEmail : UpdateUserResult
+    data object MissingRole : UpdateUserResult
+    data object MissingNif : UpdateUserResult
+    data object InvalidNif : UpdateUserResult
     data object EmailInUse : UpdateUserResult
 
     /** Administrators cannot change their own profile or deactivate themselves. */

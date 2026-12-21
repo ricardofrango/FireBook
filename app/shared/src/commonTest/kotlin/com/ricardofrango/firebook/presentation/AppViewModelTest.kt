@@ -49,7 +49,7 @@ class AppViewModelTest : ViewModelTest() {
     @Test
     fun administratorsGetTheirMenus() = runTest(dispatcher) {
         val viewModel = viewModel()
-        repository.signIn(testUser.copy(role = Role.ADMINISTRATOR))
+        repository.signIn(testUser.copy(roles = setOf(Role.ADMINISTRATOR)))
         testScheduler.advanceUntilIdle()
 
         assertEquals(AppUiState.SignedIn(isAdministrator = true, canManageCustomers = true, canManageExtinguishers = true, canDoMaintenance = true, canValidateVisits = true), viewModel.uiState.value)
@@ -58,17 +58,44 @@ class AppViewModelTest : ViewModelTest() {
     @Test
     fun onlyTheOfficeProfilesManageCustomers_onlyCoordinatorsManageExtinguishers_andTheOfficeDoesNoMaintenance() = runTest(dispatcher) {
         val viewModel = viewModel()
-        repository.signIn(testUser.copy(role = Role.MAINTENANCE_TECHNICIAN))
+        repository.signIn(testUser.copy(roles = setOf(Role.MAINTENANCE_TECHNICIAN)))
         testScheduler.advanceUntilIdle()
         assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = false, canDoMaintenance = true), viewModel.uiState.value)
 
-        repository.signedInUser.value = testUser.copy(role = Role.ADMINISTRATIVE)
+        repository.signedInUser.value = testUser.copy(roles = setOf(Role.ADMINISTRATIVE))
         testScheduler.advanceUntilIdle()
         assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = true, canManageExtinguishers = false), viewModel.uiState.value)
 
-        repository.signedInUser.value = testUser.copy(role = Role.COORDINATOR_TECHNICIAN)
+        repository.signedInUser.value = testUser.copy(roles = setOf(Role.COORDINATOR_TECHNICIAN))
         testScheduler.advanceUntilIdle()
         assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = true, canManageExtinguishers = true, canDoMaintenance = true, canValidateVisits = true), viewModel.uiState.value)
+    }
+
+    @Test
+    fun technicianInCharge_hasTheCoordinatorsPermissions() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        repository.signIn(testUser.copy(roles = setOf(Role.TECHNICIAN_IN_CHARGE)))
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = true, canManageExtinguishers = true, canDoMaintenance = true, canValidateVisits = true), viewModel.uiState.value)
+    }
+
+    @Test
+    fun severalProfiles_allowWhatAnyOfThemAllows() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        repository.signIn(testUser.copy(roles = setOf(Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN)))
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = true, canManageExtinguishers = true, canDoMaintenance = true, canValidateVisits = true), viewModel.uiState.value)
+
+        // An administrative person who is also a maintenance technician: customers and visits, but no validation
+        repository.signedInUser.value = testUser.copy(roles = setOf(Role.ADMINISTRATIVE, Role.MAINTENANCE_TECHNICIAN))
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUiState.SignedIn(isAdministrator = false, canManageCustomers = true, canManageExtinguishers = false, canDoMaintenance = true, canValidateVisits = false), viewModel.uiState.value)
+
+        // The administrator menus come with the administrator profile, whatever else the user holds
+        repository.signedInUser.value = testUser.copy(roles = setOf(Role.MAINTENANCE_TECHNICIAN, Role.ADMINISTRATOR))
+        testScheduler.advanceUntilIdle()
+        assertEquals(true, (viewModel.uiState.value as AppUiState.SignedIn).isAdministrator)
     }
 
     @Test

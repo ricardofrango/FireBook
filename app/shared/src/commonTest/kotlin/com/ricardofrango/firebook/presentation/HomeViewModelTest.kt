@@ -70,13 +70,34 @@ class HomeViewModelTest : ViewModelTest() {
 
     @Test
     fun office_seesEverything() = runTest(dispatcher) {
-        repository.currentUserResult = CurrentUserResult.Success(testUser.copy(role = Role.ADMINISTRATIVE))
+        repository.currentUserResult = CurrentUserResult.Success(testUser.copy(roles = setOf(Role.ADMINISTRATIVE)))
         val viewModel = viewModel()
         testScheduler.advanceUntilIdle()
 
         val content = assertIs<HomeUiState.Content>(viewModel.uiState.value)
         assertFalse(content.canChooseMine)
         assertEquals(TechnicianChoice.Any, planning.summaries.single())
+    }
+
+    @Test
+    fun technicianInCharge_whoIsAlsoMaintenanceTechnician_validatesVisitsAndSeesOnlyTheirsFirst() = runTest(dispatcher) {
+        repository.currentUserResult = CurrentUserResult.Success(testUser.copy(roles = setOf(Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN)))
+        val viewModel = viewModel()
+        testScheduler.advanceUntilIdle()
+
+        val content = assertIs<HomeUiState.Content>(viewModel.uiState.value)
+        assertTrue(content.canValidateVisits)
+        assertTrue(content.canChooseMine)
+        assertEquals(TechnicianChoice.Is(testUser.id), planning.summaries.single())
+    }
+
+    @Test
+    fun maintenanceTechnician_aloneDoesNotValidateVisits() = runTest(dispatcher) {
+        repository.currentUserResult = CurrentUserResult.Success(testUser)
+        val viewModel = viewModel()
+        testScheduler.advanceUntilIdle()
+
+        assertFalse(assertIs<HomeUiState.Content>(viewModel.uiState.value).canValidateVisits)
     }
 
     @Test

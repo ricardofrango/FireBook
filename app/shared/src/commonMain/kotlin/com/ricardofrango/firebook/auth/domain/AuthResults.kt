@@ -58,6 +58,21 @@ sealed interface CurrentUserResult {
     data object UnexpectedError : CurrentUserResult
 }
 
+/** Outcome of saving the signed-in user's own signature. */
+sealed interface SaveSignatureResult {
+    data object Saved : SaveSignatureResult
+
+    /** There is nothing drawn. Checked before calling the server. */
+    data object Missing : SaveSignatureResult
+
+    /** The signature is longer than the server allows. */
+    data object TooLong : SaveSignatureResult
+
+    data object NoConnection : SaveSignatureResult
+
+    data object UnexpectedError : SaveSignatureResult
+}
+
 /** What logout did. The session ends on the device only after the server ended it ([LoggedOut]). */
 enum class LogoutResult {
     LoggedOut,

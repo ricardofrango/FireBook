@@ -35,11 +35,11 @@ class UsersRepositoryImpl(private val client: HttpClient) : UsersRepository {
             ?: UsersResult.UnexpectedError
     }
 
-    override suspend fun create(email: String, name: String, role: Role): CreateUserResult {
+    override suspend fun create(email: String, name: String, roles: Set<Role>, nif: String): CreateUserResult {
         val response = sendOrNull {
             client.post("users") {
                 contentType(ContentType.Application.Json)
-                setBody(CreateUserRequest(email, name, role))
+                setBody(CreateUserRequest(email, name, roles = roles, nif = nif.ifBlank { null }))
             }
         } ?: return CreateUserResult.NoConnection
         return when (response.status) {
@@ -50,16 +50,18 @@ class UsersRepositoryImpl(private val client: HttpClient) : UsersRepository {
                 ErrorCodes.INVALID_NAME -> CreateUserResult.MissingName
                 ErrorCodes.INVALID_EMAIL -> CreateUserResult.InvalidEmail
                 ErrorCodes.EMAIL_IN_USE -> CreateUserResult.EmailInUse
+                ErrorCodes.INVALID_TAX_NUMBER -> CreateUserResult.InvalidNif
                 else -> CreateUserResult.UnexpectedError
             }
         }
     }
 
-    override suspend fun update(id: String, email: String, name: String, role: Role, active: Boolean): UpdateUserResult {
+    override suspend fun update(id: String, email: String, name: String, roles: Set<Role>, active: Boolean, nif: String): UpdateUserResult {
         val response = sendOrNull {
             client.put("users/$id") {
                 contentType(ContentType.Application.Json)
-                setBody(UpdateUserRequest(email, name, role, active))
+                // An empty NIF is sent as is: the server clears the saved one (an absent field would keep it)
+                setBody(UpdateUserRequest(email, name, active = active, nif = nif, roles = roles))
             }
         } ?: return UpdateUserResult.NoConnection
         return when (response.status) {
@@ -69,6 +71,7 @@ class UsersRepositoryImpl(private val client: HttpClient) : UsersRepository {
                 ErrorCodes.INVALID_NAME -> UpdateUserResult.MissingName
                 ErrorCodes.INVALID_EMAIL -> UpdateUserResult.InvalidEmail
                 ErrorCodes.EMAIL_IN_USE -> UpdateUserResult.EmailInUse
+                ErrorCodes.INVALID_TAX_NUMBER -> UpdateUserResult.InvalidNif
                 ErrorCodes.OWN_ACCOUNT -> UpdateUserResult.OwnAccount
                 ErrorCodes.LAST_ADMINISTRATOR -> UpdateUserResult.LastAdministrator
                 ErrorCodes.NOT_FOUND -> UpdateUserResult.NotFound
@@ -98,7 +101,9 @@ private fun ManagedUserResponse.toDomain() = ManagedUser(
     id = id,
     email = email,
     name = name,
-    role = role,
+    // A server older than the several-profiles change sends only the single role
+    roles = roles.ifEmpty { setOf(role) },
     active = active,
     mustChangePassword = mustChangePassword,
+    nif = nif,
 )

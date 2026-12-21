@@ -8,9 +8,10 @@ import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.LoginResult
 import com.ricardofrango.firebook.auth.domain.LogoutResult
+import com.ricardofrango.firebook.auth.domain.SaveSignatureResult
 import kotlinx.coroutines.flow.MutableStateFlow
 
-val testUser = AuthUser(id = "user-1", email = "ana@example.com", name = "Ana Silva", role = Role.MAINTENANCE_TECHNICIAN)
+val testUser = AuthUser(id = "user-1", email = "ana@example.com", name = "Ana Silva", roles = setOf(Role.MAINTENANCE_TECHNICIAN))
 
 class InMemoryTokenStorage(var tokens: SessionTokens? = null) : TokenStorage {
     override fun read() = tokens
@@ -29,6 +30,8 @@ class FakeAuthRepository(
     val loginCalls = mutableListOf<Pair<String, String>>()
     val changePasswordCalls = mutableListOf<Pair<String, String>>()
     var logoutCalls = 0
+    var saveSignatureResult: SaveSignatureResult = SaveSignatureResult.Saved
+    val savedSignatures = mutableListOf<String>()
 
     override suspend fun login(email: String, password: String): LoginResult {
         loginCalls += email to password
@@ -47,6 +50,14 @@ class FakeAuthRepository(
             signedInUser.value = signedInUser.value?.copy(mustChangePassword = false)
         }
         return changePasswordResult
+    }
+
+    override suspend fun saveSignature(signature: String): SaveSignatureResult {
+        savedSignatures += signature
+        if (saveSignatureResult == SaveSignatureResult.Saved) {
+            signedInUser.value = signedInUser.value?.copy(hasSignature = true, signature = signature)
+        }
+        return saveSignatureResult
     }
 
     override suspend fun logout(): LogoutResult {

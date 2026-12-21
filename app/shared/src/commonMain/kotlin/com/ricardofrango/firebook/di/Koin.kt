@@ -6,6 +6,7 @@ import com.ricardofrango.firebook.credentials.PasswordSaveRequests
 import com.ricardofrango.firebook.auth.data.TokenStorage
 import com.ricardofrango.firebook.auth.domain.AuthRepository
 import com.ricardofrango.firebook.auth.domain.ChangePasswordUseCase
+import com.ricardofrango.firebook.auth.domain.SaveSignatureUseCase
 import com.ricardofrango.firebook.auth.domain.GetCurrentUserUseCase
 import com.ricardofrango.firebook.auth.domain.LoginUseCase
 import com.ricardofrango.firebook.auth.domain.LogoutUseCase
@@ -53,6 +54,7 @@ import com.ricardofrango.firebook.presentation.planning.PlanningViewModel
 import com.ricardofrango.firebook.network.createHttpClient
 import com.ricardofrango.firebook.presentation.app.AppViewModel
 import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordViewModel
+import com.ricardofrango.firebook.presentation.signature.MySignatureViewModel
 import com.ricardofrango.firebook.offline.NoOfflineHome
 import com.ricardofrango.firebook.offline.OfflineHomeSource
 import com.ricardofrango.firebook.presentation.home.HomeViewModel
@@ -115,6 +117,7 @@ private val useCaseModule = module {
     factory { ObserveSignedInUseCase(get()) }
     factory { ObserveSignedInUserUseCase(get()) }
     factory { ChangePasswordUseCase(get()) }
+    factory { SaveSignatureUseCase(get()) }
     factory { GetUsersUseCase(get()) }
     factory { CreateUserUseCase(get()) }
     factory { UpdateUserUseCase(get()) }
@@ -162,6 +165,7 @@ private val viewModelModule = module {
     viewModel { UsersViewModel(get(), get()) }
     viewModel { params -> UserFormViewModel(params.getOrNull(), get(), get(), get(), get()) }
     viewModel { ChangePasswordViewModel(get(), get(), get(), get(), get()) }
+    viewModel { MySignatureViewModel(get(), get()) }
     viewModel { CustomersViewModel(get()) }
     viewModel { params -> CustomerDetailsViewModel(params.get(), get()) }
     viewModel { params -> CustomerFormViewModel(params.getOrNull(), get()) }

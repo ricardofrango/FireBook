@@ -6,9 +6,11 @@ import com.ricardofrango.firebook.auth.Role
 interface UsersRepository {
     suspend fun list(): UsersResult
 
-    suspend fun create(email: String, name: String, role: Role): CreateUserResult
+    /** [nif] is empty when none was given. */
+    suspend fun create(email: String, name: String, roles: Set<Role>, nif: String): CreateUserResult
 
-    suspend fun update(id: String, email: String, name: String, role: Role, active: Boolean): UpdateUserResult
+    /** An empty [nif] clears the saved one. */
+    suspend fun update(id: String, email: String, name: String, roles: Set<Role>, active: Boolean, nif: String): UpdateUserResult
 
     suspend fun resetPassword(id: String): ResetPasswordResult
 }

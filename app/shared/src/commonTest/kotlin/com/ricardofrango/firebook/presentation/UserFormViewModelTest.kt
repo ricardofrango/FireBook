@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 
 class UserFormViewModelTest : ViewModelTest() {
 
-    private val auth = FakeAuthRepository().apply { signIn(testUser.copy(id = "admin", role = Role.ADMINISTRATOR)) }
+    private val auth = FakeAuthRepository().apply { signIn(testUser.copy(id = "admin", roles = setOf(Role.ADMINISTRATOR))) }
     private val repository = FakeUsersRepository()
     private val bruno = managedUser("2", name = "Bruno Carvalho", email = "bruno@alarmes24.pt")
 
@@ -48,7 +48,7 @@ class UserFormViewModelTest : ViewModelTest() {
     fun create_showsTheTemporaryPasswordOnce() = runTest(dispatcher) {
         val viewModel = viewModel()
 
-        viewModel.create("Joana Pires", "joana@alarmes24.pt", Role.ADMINISTRATIVE)
+        viewModel.create("Joana Pires", "joana@alarmes24.pt", setOf(Role.ADMINISTRATIVE), "")
         assertEquals(UserFormUiState.Saving, viewModel.uiState.value)
         testScheduler.advanceUntilIdle()
 
@@ -60,7 +60,7 @@ class UserFormViewModelTest : ViewModelTest() {
     fun create_errorsAreShown_andClearedOnInput() = runTest(dispatcher) {
         val viewModel = viewModel()
 
-        viewModel.create("", "joana@alarmes24.pt", Role.ADMINISTRATIVE)
+        viewModel.create("", "joana@alarmes24.pt", setOf(Role.ADMINISTRATIVE), "")
         testScheduler.advanceUntilIdle()
         assertEquals(UserFormUiState.Error(UserFormError.MISSING_NAME), viewModel.uiState.value)
 
@@ -68,12 +68,12 @@ class UserFormViewModelTest : ViewModelTest() {
         assertEquals(UserFormUiState.Idle, viewModel.uiState.value)
 
         repository.createResult = CreateUserResult.EmailInUse
-        viewModel.create("Joana", "bruno@alarmes24.pt", Role.ADMINISTRATIVE)
+        viewModel.create("Joana", "bruno@alarmes24.pt", setOf(Role.ADMINISTRATIVE), "")
         testScheduler.advanceUntilIdle()
         assertEquals(UserFormUiState.Error(UserFormError.EMAIL_IN_USE), viewModel.uiState.value)
 
         repository.createResult = CreateUserResult.NoConnection
-        viewModel.create("Joana", "joana@alarmes24.pt", null)
+        viewModel.create("Joana", "joana@alarmes24.pt", emptySet(), "")
         testScheduler.advanceUntilIdle()
         assertEquals(UserFormUiState.Error(UserFormError.MISSING_ROLE), viewModel.uiState.value)
     }
@@ -82,8 +82,8 @@ class UserFormViewModelTest : ViewModelTest() {
     fun secondSubmitWhileSaving_isIgnored() = runTest(dispatcher) {
         val viewModel = viewModel()
 
-        viewModel.create("Joana", "joana@alarmes24.pt", Role.ADMINISTRATIVE)
-        viewModel.create("Joana", "joana@alarmes24.pt", Role.ADMINISTRATIVE)
+        viewModel.create("Joana", "joana@alarmes24.pt", setOf(Role.ADMINISTRATIVE), "")
+        viewModel.create("Joana", "joana@alarmes24.pt", setOf(Role.ADMINISTRATIVE), "")
         testScheduler.advanceUntilIdle()
 
         assertEquals(1, repository.created.size)
@@ -93,11 +93,11 @@ class UserFormViewModelTest : ViewModelTest() {
     fun save_closesTheForm() = runTest(dispatcher) {
         val viewModel = viewModel(bruno)
 
-        viewModel.save("Bruno C.", bruno.email, Role.COORDINATOR_TECHNICIAN, active = false)
+        viewModel.save("Bruno C.", bruno.email, setOf(Role.COORDINATOR_TECHNICIAN), active = false, nif = "")
         testScheduler.advanceUntilIdle()
 
         assertEquals(UserFormUiState.Saved, viewModel.uiState.value)
-        assertEquals(bruno.copy(name = "Bruno C.", role = Role.COORDINATOR_TECHNICIAN, active = false), repository.updated.single())
+        assertEquals(bruno.copy(name = "Bruno C.", roles = setOf(Role.COORDINATOR_TECHNICIAN), active = false), repository.updated.single())
     }
 
     @Test
@@ -105,14 +105,82 @@ class UserFormViewModelTest : ViewModelTest() {
         val viewModel = viewModel(bruno)
 
         repository.updateResult = UpdateUserResult.LastAdministrator
-        viewModel.save(bruno.name, bruno.email, Role.ADMINISTRATIVE, active = true)
+        viewModel.save(bruno.name, bruno.email, setOf(Role.ADMINISTRATIVE), active = true, nif = "")
         testScheduler.advanceUntilIdle()
         assertEquals(UserFormUiState.Error(UserFormError.LAST_ADMINISTRATOR), viewModel.uiState.value)
 
         repository.updateResult = UpdateUserResult.NotFound
-        viewModel.save(bruno.name, bruno.email, bruno.role, active = true)
+        viewModel.save(bruno.name, bruno.email, bruno.roles, active = true, nif = "")
         testScheduler.advanceUntilIdle()
         assertEquals(UserFormUiState.Error(UserFormError.NOT_FOUND), viewModel.uiState.value)
+    }
+
+    @Test
+    fun create_needsAtLeastOneProfile() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.create("Joana", "joana@alarmes24.pt", emptySet(), "")
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(UserFormUiState.Error(UserFormError.MISSING_ROLE), viewModel.uiState.value)
+        assertTrue(repository.created.isEmpty())
+    }
+
+    @Test
+    fun create_aTechnicianInCharge_needsAValidNif() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        val profiles = setOf(Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN)
+
+        viewModel.create("Joana", "joana@alarmes24.pt", profiles, "")
+        testScheduler.advanceUntilIdle()
+        assertEquals(UserFormUiState.Error(UserFormError.MISSING_NIF), viewModel.uiState.value)
+
+        viewModel.onInputChanged()
+        viewModel.create("Joana", "joana@alarmes24.pt", profiles, "123456788")
+        testScheduler.advanceUntilIdle()
+        assertEquals(UserFormUiState.Error(UserFormError.INVALID_NIF), viewModel.uiState.value)
+        assertTrue(repository.created.isEmpty())
+
+        viewModel.onInputChanged()
+        viewModel.create("Joana", "joana@alarmes24.pt", profiles, "123456789")
+        testScheduler.advanceUntilIdle()
+        assertEquals(UserFormUiState.TemporaryPassword("temporary-1", reset = false), viewModel.uiState.value)
+        assertEquals(profiles, repository.created.single().roles)
+        assertEquals("123456789", repository.created.single().nif)
+    }
+
+    @Test
+    fun create_theNifIsOptionalForOtherProfiles() = runTest(dispatcher) {
+        val viewModel = viewModel()
+
+        viewModel.create("Joana", "joana@alarmes24.pt", setOf(Role.ADMINISTRATIVE, Role.COORDINATOR_TECHNICIAN), "")
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(UserFormUiState.TemporaryPassword("temporary-1", reset = false), viewModel.uiState.value)
+    }
+
+    @Test
+    fun save_withTheNifEmptied_sendsItEmptyToClearIt() = runTest(dispatcher) {
+        val withNif = managedUser("2", name = "Bruno Carvalho", email = "bruno@alarmes24.pt", nif = "123456789")
+        val viewModel = viewModel(withNif)
+
+        viewModel.save(withNif.name, withNif.email, withNif.roles, active = true, nif = "")
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(UserFormUiState.Saved, viewModel.uiState.value)
+        assertEquals(listOf(""), repository.updatedNifs)
+        assertEquals(null, repository.updated.single().nif)
+    }
+
+    @Test
+    fun save_theNifIsRequiredWhileTechnicianInChargeStaysTicked() = runTest(dispatcher) {
+        val viewModel = viewModel(bruno)
+
+        viewModel.save(bruno.name, bruno.email, setOf(Role.TECHNICIAN_IN_CHARGE), active = true, nif = " ")
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(UserFormUiState.Error(UserFormError.MISSING_NIF), viewModel.uiState.value)
+        assertTrue(repository.updated.isEmpty())
     }
 
     @Test

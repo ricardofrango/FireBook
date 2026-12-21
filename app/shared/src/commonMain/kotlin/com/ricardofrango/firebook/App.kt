@@ -14,6 +14,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.toRoute
 import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordScreen
+import com.ricardofrango.firebook.presentation.signature.MySignatureScreen
 import com.ricardofrango.firebook.presentation.main.MainShell
 import com.ricardofrango.firebook.presentation.main.MainTab
 import com.ricardofrango.firebook.presentation.main.NavTransitions
@@ -143,6 +144,10 @@ private data class UserFormRoute(val userId: String? = null)
 @Serializable
 @SerialName("alterar-palavra-passe")
 private data object ChangePasswordRoute
+
+@Serializable
+@SerialName("a-minha-assinatura")
+private data object MySignatureRoute
 
 @Serializable
 @SerialName("clientes")
@@ -338,6 +343,7 @@ private fun SignedInNavigation(
     val logoutBlocked by accountViewModel.logoutBlocked.collectAsStateWithLifecycle()
     val logoutError by accountViewModel.logoutError.collectAsStateWithLifecycle()
     val onChangePassword = { navController.navigate(ChangePasswordRoute) }
+    val onMySignature = { navController.navigate(MySignatureRoute) }
     // Changes made offline wait on the device: logout is refused until they are sent
     logoutBlocked?.let { blocked ->
         LogoutBlockedDialog(blocked, onSendNow = { accountViewModel.sendNow() }, onDismiss = accountViewModel::dismissLogoutBlocked)
@@ -348,7 +354,7 @@ private fun SignedInNavigation(
         selectedTab = selectedTab,
         tabs = tabs,
         onSelect = onSelect,
-        account = { AccountButton(account, onChangePassword, accountViewModel::logout) },
+        account = { AccountButton(account, onChangePassword, onMySignature, accountViewModel::logout) },
     ) {
         val wide = LocalWideLayout.current
         val transitions = remember(wide) {
@@ -386,6 +392,7 @@ private fun SignedInNavigation(
                                 onOpenValidation = { navController.navigate(VisitValidationRoute) },
                                 onOpenInstallation = { navController.navigate(InstallationRoute(it)) },
                                 onChangePassword = onChangePassword,
+                                onMySignature = onMySignature,
                                 onLogout = accountViewModel::logout,
                                 onStartOfflineVisit = { navController.navigate(VisitStartRoute(it)) },
                             ),
@@ -437,6 +444,7 @@ private fun SignedInNavigation(
                 }
                 composable<SyncRoute> { OfflineSyncScreenSlot(onBack = { navController.popBackStack() }) }
             composable<ChangePasswordRoute> { ChangePasswordScreen(forced = false, onBack = { navController.popBackStack() }) }
+                composable<MySignatureRoute> { MySignatureScreen(onBack = { navController.popBackStack() }) }
                 composable<CustomersRoute> {
                     TabScreen(MainTab.CUSTOMERS, tabs, onSelect) {
                         CustomersScreen(

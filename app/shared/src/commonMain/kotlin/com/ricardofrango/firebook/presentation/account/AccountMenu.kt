@@ -24,21 +24,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ricardofrango.firebook.auth.domain.AuthUser
-import com.ricardofrango.firebook.presentation.common.label
+import com.ricardofrango.firebook.presentation.common.joinedLabels
 import com.ricardofrango.firebook.presentation.components.InitialsAvatar
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.account_menu
 import firebook.app.shared.generated.resources.change_password_title
 import firebook.app.shared.generated.resources.home_logout
+import firebook.app.shared.generated.resources.my_signature_title
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The user's initials, opening the account menu: their name and profile, "Alterar palavra-passe", and "Terminar
+ * The user's initials, opening the account menu: their name and profile, "Alterar palavra-passe", "A minha assinatura", and "Terminar
  * sessão". In the toolbar on phones and at the bottom of the rail on wide screens.
  */
 @Composable
-fun AccountButton(user: AuthUser?, onChangePassword: () -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier) {
+fun AccountButton(user: AuthUser?, onChangePassword: () -> Unit, onMySignature: () -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
         IconButton(onClick = { open = true }, enabled = user != null) {
@@ -58,7 +59,7 @@ fun AccountButton(user: AuthUser?, onChangePassword: () -> Unit, onLogout: () ->
                     InitialsAvatar(user.name)
                     Column {
                         Text(user.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                        Text(stringResource(user.role.label()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(user.roles.joinedLabels(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -69,6 +70,15 @@ fun AccountButton(user: AuthUser?, onChangePassword: () -> Unit, onLogout: () ->
                 onClick = {
                     open = false
                     onChangePassword()
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.my_signature_title), style = MaterialTheme.typography.bodyLarge) },
+                leadingIcon = { Icon(FireBookIcons.Edit, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                onClick = {
+                    open = false
+                    onMySignature()
                 },
                 modifier = Modifier.heightIn(min = 48.dp),
             )

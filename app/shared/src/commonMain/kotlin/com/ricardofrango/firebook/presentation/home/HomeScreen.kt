@@ -106,6 +106,7 @@ class HomeActions(
     val onOpenValidation: () -> Unit = {},
     val onOpenInstallation: (installationId: String) -> Unit,
     val onChangePassword: () -> Unit,
+    val onMySignature: () -> Unit,
     val onLogout: () -> Unit,
     /** Starts a visit of an installation of the offline package, from the device (no connection needed). */
     val onStartOfflineVisit: (installationId: String) -> Unit = {},
@@ -131,7 +132,7 @@ fun HomeContent(uiState: HomeUiState, account: AuthUser?, actions: HomeActions, 
                 FireBookLogo(markSize = 32.dp, markCornerRadius = 10.dp, fontSize = 20.sp, lineHeight = 28.sp)
                 Box(modifier = Modifier.weight(1f))
                 OfflineSyncChipSlot()
-                AccountButton(account, actions.onChangePassword, actions.onLogout)
+                AccountButton(account, actions.onChangePassword, actions.onMySignature, actions.onLogout)
             }
         }
         if (uiState == HomeUiState.Loading || (uiState as? HomeUiState.Content)?.refreshing == true) {

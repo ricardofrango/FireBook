@@ -24,6 +24,12 @@ interface AuthRepository {
     suspend fun changePassword(currentPassword: String, newPassword: String): ChangePasswordResult
 
     /**
+     * Saves [signature] (SVG path data in a 600×200 box) as the signed-in user's own signature, replacing the saved
+     * one. Needs a connection. On success the signed-in user carries it.
+     */
+    suspend fun saveSignature(signature: String): SaveSignatureResult
+
+    /**
      * Ends the session on the server, then removes the stored session from the device. Logout needs a connection: when
      * the server cannot be reached or refuses, nothing is removed and the user stays signed in.
      */

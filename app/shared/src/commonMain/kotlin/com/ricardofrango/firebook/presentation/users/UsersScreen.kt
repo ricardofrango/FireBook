@@ -37,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ricardofrango.firebook.auth.Role
+import com.ricardofrango.firebook.presentation.common.joinedLabels
 import com.ricardofrango.firebook.presentation.common.label
 import com.ricardofrango.firebook.presentation.components.Chip
 import com.ricardofrango.firebook.presentation.components.FireBookSelectField
@@ -247,7 +248,7 @@ private fun UserListRow(user: ManagedUser, onClick: () -> Unit) {
                 }
                 Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
-                    Text(stringResource(user.role.label()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(user.roles.joinedLabels(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (user.mustChangePassword) TemporaryPasswordTag()
                 }
             }
@@ -270,7 +271,7 @@ private fun UserTableRow(user: ManagedUser, onClick: () -> Unit) {
                 }
             }
             Text(user.email, style = MaterialTheme.typography.bodyLarge, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(EMAIL_WEIGHT))
-            Text(stringResource(user.role.label()), style = MaterialTheme.typography.bodyLarge, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(ROLE_WEIGHT))
+            Text(user.roles.joinedLabels(), style = MaterialTheme.typography.bodyLarge, color = textColor, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(ROLE_WEIGHT))
             Box(modifier = Modifier.weight(STATUS_WEIGHT)) { StatusChip(user.active) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -418,10 +419,10 @@ private const val ROLE_WEIGHT = 2.2f
 private const val STATUS_WEIGHT = 1f
 
 private val previewUsers = listOf(
-    ManagedUser("1", "ana.mendes@alarmes24.pt", "Ana Mendes", Role.ADMINISTRATOR, active = true, mustChangePassword = false),
-    ManagedUser("2", "bruno.carvalho@alarmes24.pt", "Bruno Carvalho", Role.MAINTENANCE_TECHNICIAN, active = true, mustChangePassword = false),
-    ManagedUser("3", "carla.ribeiro@alarmes24.pt", "Carla Ribeiro", Role.COORDINATOR_TECHNICIAN, active = true, mustChangePassword = true),
-    ManagedUser("4", "diogo.faria@alarmes24.pt", "Diogo Faria", Role.ADMINISTRATIVE, active = false, mustChangePassword = false),
+    ManagedUser("1", "ana.mendes@alarmes24.pt", "Ana Mendes", setOf(Role.ADMINISTRATOR), active = true, mustChangePassword = false),
+    ManagedUser("2", "bruno.carvalho@alarmes24.pt", "Bruno Carvalho", setOf(Role.MAINTENANCE_TECHNICIAN), active = true, mustChangePassword = false),
+    ManagedUser("3", "carla.ribeiro@alarmes24.pt", "Carla Ribeiro", setOf(Role.COORDINATOR_TECHNICIAN), active = true, mustChangePassword = true),
+    ManagedUser("4", "diogo.faria@alarmes24.pt", "Diogo Faria", setOf(Role.ADMINISTRATIVE), active = false, mustChangePassword = false),
 )
 
 @Preview

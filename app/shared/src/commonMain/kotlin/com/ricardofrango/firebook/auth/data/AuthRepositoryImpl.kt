@@ -5,6 +5,7 @@ import com.ricardofrango.firebook.auth.api.ChangePasswordRequest
 import com.ricardofrango.firebook.auth.api.ErrorCodes
 import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.api.LoginRequest
+import com.ricardofrango.firebook.auth.api.SaveSignatureRequest
 import com.ricardofrango.firebook.auth.api.UserResponse
 import com.ricardofrango.firebook.auth.domain.AuthRepository
 import com.ricardofrango.firebook.auth.domain.AuthUser
@@ -12,6 +13,7 @@ import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.LoginResult
 import com.ricardofrango.firebook.auth.domain.LogoutResult
+import com.ricardofrango.firebook.auth.domain.SaveSignatureResult
 import com.ricardofrango.firebook.config.AppConfig
 import com.ricardofrango.firebook.network.bodyOrNull
 import com.ricardofrango.firebook.network.sendOrNull
@@ -21,6 +23,7 @@ import io.ktor.client.plugins.auth.authProvider
 import io.ktor.client.plugins.auth.providers.BearerAuthProvider
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -104,6 +107,28 @@ class AuthRepositoryImpl(
         }
     }
 
+    override suspend fun saveSignature(signature: String): SaveSignatureResult {
+        val generation = sessionStore.currentGeneration()
+        val response = sendOrNull {
+            client.put("auth/me/signature") {
+                contentType(ContentType.Application.Json)
+                setBody(SaveSignatureRequest(signature))
+            }
+        } ?: return SaveSignatureResult.NoConnection
+        return when (response.status) {
+            HttpStatusCode.NoContent -> {
+                signedInUser.value?.let { sessionStore.setUser(it.copy(hasSignature = true, signature = signature), generation) }
+                SaveSignatureResult.Saved
+            }
+            HttpStatusCode.BadRequest -> when (response.bodyOrNull<ErrorResponse>()?.code) {
+                ErrorCodes.MISSING_SIGNATURE -> SaveSignatureResult.Missing
+                ErrorCodes.SIGNATURE_TOO_LONG -> SaveSignatureResult.TooLong
+                else -> SaveSignatureResult.UnexpectedError
+            }
+            else -> SaveSignatureResult.UnexpectedError
+        }
+    }
+
     override suspend fun logout(): LogoutResult {
         if (isSignedIn.value && config.isApiConfigured) {
             // Logout needs the server (it ends the session there, and later the device's data such as push tokens):
@@ -125,5 +150,13 @@ class AuthRepositoryImpl(
     }
 }
 
-private fun UserResponse.toDomain() =
-    AuthUser(id = id, email = email, name = name, role = role, mustChangePassword = mustChangePassword)
+private fun UserResponse.toDomain() = AuthUser(
+    id = id,
+    email = email,
+    name = name,
+    // A server older than the several-profiles change sends only the single role
+    roles = roles.ifEmpty { setOf(role) },
+    mustChangePassword = mustChangePassword,
+    hasSignature = hasSignature,
+    signature = signature,
+)

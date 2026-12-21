@@ -31,27 +31,33 @@ class UserFormViewModel(
     private val _uiState = MutableStateFlow<UserFormUiState>(UserFormUiState.Idle)
     val uiState: StateFlow<UserFormUiState> = _uiState.asStateFlow()
 
-    /** Editing their own account: the profile and the active switch are locked, and the password cannot be reset here. */
+    /** Editing their own account: the profiles and the active switch are locked, and the password cannot be reset here. */
     val isOwnAccount: Boolean = editing != null && editing.id == observeSignedInUserUseCase().value?.id
 
-    fun create(name: String, email: String, role: Role?) = launchRequest {
-        _uiState.value = when (val result = createUserUseCase(name, email, role)) {
+    fun create(name: String, email: String, roles: Set<Role>, nif: String) = launchRequest {
+        _uiState.value = when (val result = createUserUseCase(name, email, roles, nif)) {
             is CreateUserResult.Success -> UserFormUiState.TemporaryPassword(result.temporaryPassword, reset = false)
             CreateUserResult.MissingName -> UserFormUiState.Error(UserFormError.MISSING_NAME)
             CreateUserResult.InvalidEmail -> UserFormUiState.Error(UserFormError.INVALID_EMAIL)
             CreateUserResult.MissingRole -> UserFormUiState.Error(UserFormError.MISSING_ROLE)
+            CreateUserResult.MissingNif -> UserFormUiState.Error(UserFormError.MISSING_NIF)
+            CreateUserResult.InvalidNif -> UserFormUiState.Error(UserFormError.INVALID_NIF)
             CreateUserResult.EmailInUse -> UserFormUiState.Error(UserFormError.EMAIL_IN_USE)
             CreateUserResult.NoConnection -> UserFormUiState.Error(UserFormError.NO_CONNECTION)
             CreateUserResult.UnexpectedError -> UserFormUiState.Error(UserFormError.UNEXPECTED)
         }
     }
 
-    fun save(name: String, email: String, role: Role, active: Boolean) = launchRequest {
+    /** Saves the edits. An empty [nif] clears the saved one. */
+    fun save(name: String, email: String, roles: Set<Role>, active: Boolean, nif: String) = launchRequest {
         val user = editing ?: return@launchRequest
-        _uiState.value = when (updateUserUseCase(user.id, name, email, role, active)) {
+        _uiState.value = when (updateUserUseCase(user.id, name, email, roles, active, nif)) {
             is UpdateUserResult.Success -> UserFormUiState.Saved
             UpdateUserResult.MissingName -> UserFormUiState.Error(UserFormError.MISSING_NAME)
             UpdateUserResult.InvalidEmail -> UserFormUiState.Error(UserFormError.INVALID_EMAIL)
+            UpdateUserResult.MissingRole -> UserFormUiState.Error(UserFormError.MISSING_ROLE)
+            UpdateUserResult.MissingNif -> UserFormUiState.Error(UserFormError.MISSING_NIF)
+            UpdateUserResult.InvalidNif -> UserFormUiState.Error(UserFormError.INVALID_NIF)
             UpdateUserResult.EmailInUse -> UserFormUiState.Error(UserFormError.EMAIL_IN_USE)
             UpdateUserResult.OwnAccount -> UserFormUiState.Error(UserFormError.OWN_ACCOUNT)
             UpdateUserResult.LastAdministrator -> UserFormUiState.Error(UserFormError.LAST_ADMINISTRATOR)
