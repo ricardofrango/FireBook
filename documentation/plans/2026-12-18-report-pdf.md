@@ -285,3 +285,13 @@ Spec: the spec's "Addendum (2026-12-21)" section. Same branch and PR.
 - Authorization: allowed if any of the user's roles is allowed. Last-active-administrator rule uses "holds ADMINISTRATOR".
 - NIF required when the roles include technician in charge.
 - Tests: migration keeps every user's profile; user with {technician in charge, maintenance technician} can do both; old single-role token still works; old-style request with `role` only; cannot remove the last administrator profile; signers include a user holding both profiles in both lists.
+
+### Task 16: "A minha conta" screen (app)
+
+Decided by the user on 2026-12-21: an account screen replaces the avatar's pop-up menu and absorbs "A minha assinatura". Design: the user's Claude Design canvas "FireBook — A minha conta" (phone and wide layouts; 8 phone states, 2 wide states), copied for the implementer to the plan workspace.
+
+**Files:** `presentation/account/` (new `AccountScreen.kt`, `AccountViewModel` reuse or new, `AccountUiState.kt`; `AccountMenu.kt` becomes the avatar button that opens the screen), `presentation/signature/` (folded into the account screen; the route may stay as a deep link or be removed), `presentation/theme/Theme.kt` (theme choice), `App.kt` (route), `strings.xml`.
+- Sections, in order: header (avatar initials, name, email, NIF if any, profile chips, "Estes dados são alterados por um administrador."); "Assinatura" (preview / empty state, "Assinar" / "Assinar novamente", saving, error, offline); "Segurança" → "Alterar palavra-passe"; "Dados offline" (technician profiles only: last download, changes waiting with link to "Alterações pendentes", "Atualizar dados offline" with progress, offline note); "Aparência" (Sistema / Claro / Escuro, persisted on the device); "Sobre" (version, environment); "Terminar sessão" (keeps the existing pending-changes warning: "Enviar agora" / "Terminar sessão mesmo assim" / "Cancelar").
+- Phone: single column with a back bar. Wide (web, tablet, unfolded foldable): two columns beside the navigation rail.
+- Reuse existing view models/use cases for offline data (PrepareViewModel / SyncViewModel / PendingChanges) and logout (LogoutGuard); no new server API.
+- Tests: view model states (signature saved/none/saving/error/offline; offline section only for technician profiles; theme choice persisted and applied; logout with pending changes shows the warning).
