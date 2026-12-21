@@ -13,6 +13,7 @@ import org.apache.pdfbox.pdmodel.font.PDFont
 import org.apache.pdfbox.pdmodel.font.PDType0Font
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject
 import org.apache.pdfbox.util.Matrix
+import java.awt.Color
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.time.Instant
@@ -22,8 +23,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Draws the maintenance report (the company's AL24 template) from a [ReportSnapshot] alone: landscape A4, the
- * "Termo de Responsabilidade" then the equipment pages, the whole set first as ORIGINAL and then as CÓPIA. The same
+ * Draws the maintenance report like the company's template, from a [ReportSnapshot] alone: the "Termo de
+ * Responsabilidade" on a portrait A4 page, then the equipment pages on landscape A4, the whole set first as ORIGINAL and
+ * then as CÓPIA. The header, footer and certification are the client's images in `resources/report/`. The same
  * snapshot always gives the same bytes: no clock, no randomness, metadata from the snapshot.
  */
 class ReportRenderer(val version: Int = 1) {
@@ -37,15 +39,19 @@ class ReportRenderer(val version: Int = 1) {
             regular = PDType0Font.load(document, resource("fonts/inter_regular.ttf").inputStream(), true),
             bold = PDType0Font.load(document, resource("fonts/inter_bold.ttf").inputStream(), true),
         )
-        val logo = PDImageXObject.createFromByteArray(document, resource("logo.png"), "logo")
-        // An unreadable image leaves the blank line to sign, rather than no report
+        val images = Images(
+            header = PDImageXObject.createFromByteArray(document, resource("header.png"), "header"),
+            footer = PDImageXObject.createFromByteArray(document, resource("footer.png"), "footer"),
+            certification = PDImageXObject.createFromByteArray(document, resource("certification.jpg"), "certification"),
+        )
+        // An unreadable image leaves the space to sign by hand, rather than no report
         val signature = leadSignature?.let { runCatching { PDImageXObject.createFromByteArray(document, it, "lead-signature") }.getOrNull() }
         val pages = snapshot.rows.chunked(ROWS_PER_PAGE).ifEmpty { listOf(emptyList()) }
 
         for (copy in Copy.entries) {
-            draw(document, fonts) { termoPage(snapshot, copy, logo, signature) }
+            draw(document, fonts, PORTRAIT) { termoPage(snapshot, copy, images, signature) }
             pages.forEachIndexed { index, rows ->
-                draw(document, fonts) { equipmentPage(snapshot, copy, logo, rows, index + 1, pages.size) }
+                draw(document, fonts, LANDSCAPE) { equipmentPage(snapshot, copy, images, rows, index + 1, pages.size) }
             }
         }
 
@@ -66,52 +72,99 @@ class ReportRenderer(val version: Int = 1) {
         ByteArrayOutputStream().also { document.save(it) }.toByteArray()
     }
 
-    private fun draw(document: PDDocument, fonts: Fonts, block: Page.() -> Unit) {
-        val page = PDPage(PDRectangle(PDRectangle.A4.height, PDRectangle.A4.width))
+    private fun draw(document: PDDocument, fonts: Fonts, size: PDRectangle, block: Page.() -> Unit) {
+        val page = PDPage(size)
         document.addPage(page)
-        PDPageContentStream(document, page).use { Page(it, fonts).block() }
+        PDPageContentStream(document, page).use { Page(it, fonts, size.width, size.height).block() }
     }
 
     private fun resource(name: String): ByteArray =
         checkNotNull(ReportRenderer::class.java.getResourceAsStream("/report/$name")) { "Missing report resource $name" }.use { it.readBytes() }
 
-    // Page 1 of each set
+    // Page 1 of each set: the Termo, portrait
 
-    private fun Page.termoPage(snapshot: ReportSnapshot, copy: Copy, logo: PDImageXObject, signature: PDImageXObject?) {
+    private fun Page.termoPage(snapshot: ReportSnapshot, copy: Copy, images: Images, signature: PDImageXObject?) {
         provisionalMark(snapshot)
-        image(logo, MARGIN, MARGIN, LOGO_WIDTH, LOGO_HEIGHT)
-        copyBox(snapshot, copy, pageLabel = null)
+        val imageWidth = width - 2 * TERMO_IMAGE_MARGIN
+        val imageHeight = imageWidth * images.header.height / images.header.width
+        image(images.header, TERMO_IMAGE_MARGIN, 8f, imageWidth, imageHeight)
+        val footerHeight = imageWidth * images.footer.height / images.footer.width
+        val footerTop = height - footerHeight - 6f
+        image(images.footer, TERMO_IMAGE_MARGIN, footerTop, imageWidth, footerHeight)
+
+        // ORIGINAL or CÓPIA and the number, in a small box under the header's right end
+        val boxRight = width - TERMO_IMAGE_MARGIN
+        val boxWidth = 190f
+        val boxTop = 8f + imageHeight + 4f
+        val boxHeight = if (snapshot.official) 26f else 34f
+        rect(boxRight - boxWidth, boxTop, boxWidth, boxHeight, 0.6f)
+        val boxCenter = boxRight - boxWidth / 2
+        centered(copy.label, fonts.bold, 10f, boxCenter, boxTop + 11f)
+        centered(fit(printable("Nº ${snapshot.number}", fonts.bold), fonts.bold, 8f, boxWidth - 6f), fonts.bold, 8f, boxCenter, boxTop + 21f)
+        provisionalLine(snapshot, boxCenter, boxTop + 30f, boxWidth - 6f)
 
         val (title, subtitle, body) = termo(snapshot)
-        val left = 110f
-        val width = PAGE_WIDTH - 2 * left
-        centered(title, fonts.bold, 15f, PAGE_WIDTH / 2, 92f)
-        var baseline = 108f
-        wrap(printable(subtitle, fonts.regular), fonts.regular, 9f, width, 3).forEach {
-            centered(it, fonts.regular, 9f, PAGE_WIDTH / 2, baseline)
-            baseline += 12f
+        val left = TERMO_LEFT
+        val textWidth = width - TERMO_LEFT - TERMO_RIGHT
+        var baseline = boxTop + boxHeight + 22f
+        centered(fit(printable(title, fonts.bold), fonts.bold, 22f, textWidth), fonts.bold, 22f, width / 2, baseline)
+        baseline += 26f
+        wrap(printable(subtitle, fonts.bold), fonts.bold, 8.6f, textWidth, 2).forEach {
+            centered(it, fonts.bold, 8.6f, width / 2, baseline)
+            baseline += 11f
         }
-        provisionalLine(snapshot, PAGE_WIDTH / 2, baseline + 2f)
-        baseline += 18f
-        for (paragraph in body) {
+        baseline += 26f
+
+        val caption = body.last()
+        var previousBlank = false
+        for (paragraph in body.dropLast(1)) {
             if (paragraph.isBlank()) {
-                baseline += 8f
+                baseline += if (previousBlank) 0f else 18f
+                previousBlank = true
                 continue
             }
-            wrap(printable(paragraph, fonts.regular), fonts.regular, TERMO_SIZE, width, 12).forEach {
-                text(it, fonts.regular, TERMO_SIZE, left, baseline)
-                baseline += TERMO_LEADING
+            previousBlank = false
+            val runs = printable(boldRuns(paragraph))
+            when {
+                // "• Meios de 1ª Intervenção (Extintores);"
+                paragraph.startsWith("• ") -> {
+                    baseline += 4f
+                    text("•", fonts.regular, TERMO_SIZE, left + 18f, baseline)
+                    wrapRuns(printable(boldRuns(paragraph.removePrefix("• "))), fonts.regular, fonts.bold, TERMO_SIZE, textWidth - 44f, 2).forEach {
+                        words(it, left + 44f, baseline, TERMO_SIZE, justifyTo = null)
+                        baseline += TERMO_LEADING
+                    }
+                    baseline += 6f
+                }
+                // "Identificação do edifício/recinto: …", a bold label and its value
+                runs.first().bold -> {
+                    wrapRuns(runs, fonts.regular, fonts.bold, FIELD_LINE_SIZE, textWidth, 2).forEach {
+                        words(it, left, baseline, FIELD_LINE_SIZE, justifyTo = null)
+                        baseline += 15f
+                    }
+                    baseline += 7f
+                }
+                else -> {
+                    val lines = wrapRuns(runs, fonts.regular, fonts.bold, TERMO_SIZE, textWidth, 14)
+                    lines.forEachIndexed { index, line ->
+                        words(line, left, baseline, TERMO_SIZE, justifyTo = if (index < lines.lastIndex) textWidth else null)
+                        baseline += TERMO_LEADING
+                    }
+                    baseline += 6f
+                }
             }
         }
-        // The lead's signature under "O responsável técnico", or a line to sign by hand
-        val signatureTop = baseline + 2f
+
+        // "O responsável técnico" on the right, the lead's signature under it, or room to sign by hand
+        val captionLeft = left + textWidth * 0.55f
+        // Lower when there is room, as the template; beside "Castelo Branco, …" when the text is long, to keep room to sign
+        baseline = minOf(maxOf(baseline + 18f, footerTop - 110f), footerTop - 78f)
+        text(fit(printable(caption, fonts.regular), fonts.regular, TERMO_SIZE, textWidth * 0.45f), fonts.regular, TERMO_SIZE, captionLeft, baseline)
         if (signature != null) {
-            val scale = minOf(180f / signature.width, 60f / signature.height)
-            image(signature, left, signatureTop, signature.width * scale, signature.height * scale)
-        } else {
-            line(left, signatureTop + 40f, left + 180f, signatureTop + 40f, 0.6f)
+            val room = footerTop - baseline - 10f
+            val scale = minOf(170f / signature.width, minOf(70f, room) / signature.height)
+            image(signature, captionLeft, baseline + 6f, signature.width * scale, signature.height * scale)
         }
-        templateFooter(snapshot)
     }
 
     /** The title, subtitle and paragraphs of the Termo, with the snapshot's values in place of `{…}`. */
@@ -131,69 +184,83 @@ class ReportRenderer(val version: Int = 1) {
             "issueDate" to snapshot.issueDate,
         )
         val lines = resource("termo.txt").toString(Charsets.UTF_8).lines().map { line ->
-            // A missing value leaves a blank to fill in by hand
+            // A missing value leaves a blank to fill in by hand; `**` in a value would not read as bold
             PLACEHOLDER.replace(line) { match ->
                 val value = values[match.groupValues[1]] ?: error("Unknown placeholder ${match.value} in termo.txt")
-                value.ifBlank { BLANK }
+                value.replace("**", "* *").ifBlank { BLANK }
             }
         }
         return Triple(lines[0], lines[1], lines.drop(2).dropLastWhile { it.isBlank() })
     }
 
-    // Equipment pages
+    private fun Page.printable(runs: List<Run>) = runs.map { it.copy(text = printable(it.text, if (it.bold) fonts.bold else fonts.regular)) }
 
-    private fun Page.equipmentPage(snapshot: ReportSnapshot, copy: Copy, logo: PDImageXObject, rows: List<ReportRow>, page: Int, pages: Int) {
-        provisionalMark(snapshot)
-        header(snapshot, logo)
-        copyBox(snapshot, copy, pageLabel = "Pág. $page/$pages")
-        customerBox(snapshot)
-        grid(rows)
-        footer(snapshot)
-        templateFooter(snapshot)
-    }
-
-    private fun Page.header(snapshot: ReportSnapshot, logo: PDImageXObject) {
-        image(logo, MARGIN, MARGIN, LOGO_WIDTH, LOGO_HEIGHT)
-        val company = snapshot.company
-        val left = MARGIN + LOGO_WIDTH + 8f
-        val width = TITLE_LEFT - left - 6f
-        text(fit(printable(company.name, fonts.bold), fonts.bold, 7.5f, width), fonts.bold, 7.5f, left, 28f)
-        listOf(
-            "Sede: ${company.headOffice}" + company.headOfficePhone.prefixed(" · Tel. "),
-            "Filial: ${company.branch}" + company.branchPhone.prefixed(" · Tel. "),
-            "NIF ${company.nif} · Registo ANEPC nº ${company.anepc}",
-            "Certificação ${company.standard}",
-        ).forEachIndexed { index, line ->
-            text(fit(printable(line, fonts.regular), fonts.regular, 5.5f, width), fonts.regular, 5.5f, left, 37f + index * 7f)
+    /** One line of words from [x]; spread to [justifyTo] points when given, otherwise one space apart. */
+    private fun Page.words(line: List<List<Run>>, x: Float, baseline: Float, size: Float, justifyTo: Float?) {
+        val space = textWidth(" ", fonts.regular, size)
+        val gap = if (justifyTo == null || line.size < 2) space else {
+            val natural = line.sumOf { wordWidth(it, fonts.regular, fonts.bold, size).toDouble() }.toFloat()
+            maxOf(space, (justifyTo - natural) / (line.size - 1))
         }
-
-        val center = (TITLE_LEFT + COPY_BOX_LEFT) / 2
-        centered("RELATÓRIO DE MANUTENÇÃO DE EXTINTORES", fonts.bold, 11f, center, 34f)
-        centered(printable("(segundo o ${snapshot.company.standard})", fonts.regular), fonts.regular, 8f, center, 45f)
-        provisionalLine(snapshot, center, 57f)
+        var left = x
+        line.forEach { word ->
+            word.forEach { run ->
+                val font = if (run.bold) fonts.bold else fonts.regular
+                text(run.text, font, size, left, baseline)
+                left += textWidth(run.text, font, size)
+            }
+            left += gap
+        }
     }
 
-    /** ORIGINAL or CÓPIA, the number and, on equipment pages, the page number. */
-    private fun Page.copyBox(snapshot: ReportSnapshot, copy: Copy, pageLabel: String?) {
-        val width = PAGE_WIDTH - MARGIN - COPY_BOX_LEFT
-        val center = COPY_BOX_LEFT + width / 2
-        rect(COPY_BOX_LEFT, MARGIN, width, LOGO_HEIGHT, 0.8f)
-        centered(copy.label, fonts.bold, 13f, center, 35f)
-        centered(fit(printable("Nº ${snapshot.number}", fonts.bold), fonts.bold, 8.5f, width - 6f), fonts.bold, 8.5f, center, 47f)
-        if (pageLabel != null) centered(pageLabel, fonts.regular, 7f, center, 58f)
+    // Equipment pages, landscape
+
+    private fun Page.equipmentPage(snapshot: ReportSnapshot, copy: Copy, images: Images, rows: List<ReportRow>, page: Int, pages: Int) {
+        provisionalMark(snapshot)
+        header(snapshot, copy, images)
+        grid(rows)
+        footer(snapshot, images, page, pages)
     }
 
-    private fun Page.customerBox(snapshot: ReportSnapshot) {
-        val top = 68f
-        rect(MARGIN, top, CONTENT_WIDTH, 24f, 0.5f)
-        val first = top + 9f
-        field("Cliente:", snapshot.customer.name, MARGIN + 4f, first, 300f)
-        field("NIPC:", snapshot.customer.nif, MARGIN + 312f, first, 90f)
-        field("Nº cliente:", snapshot.customer.number, MARGIN + 410f, first, 80f)
-        field("Data da intervenção:", snapshot.visitDate, MARGIN + 498f, first, 120f)
-        field("Registo ANEPC nº", snapshot.company.anepc, MARGIN + 630f, first, CONTENT_WIDTH - 634f)
+    private fun Page.header(snapshot: ReportSnapshot, copy: Copy, images: Images) {
+        val headerWidth = HEADER_HEIGHT * images.header.width / images.header.height
+        image(images.header, MARGIN, HEADER_TOP, headerWidth, HEADER_HEIGHT)
+
+        // "Nome do Cliente" and "Morada Intervenção", as the template
+        val boxLeft = MARGIN + headerWidth + 10f
+        val boxWidth = width - MARGIN - boxLeft
         val site = listOf(snapshot.site.name, snapshot.site.address).filter { it.isNotBlank() }.joinToString(" — ")
-        field("Local da intervenção:", site, MARGIN + 4f, top + 19f, CONTENT_WIDTH - 8f)
+        listOf("Nome do Cliente:" to snapshot.customer.name, "Morada Intervenção" to site).forEachIndexed { index, (label, value) ->
+            val top = HEADER_TOP + index * CLIENT_ROW_HEIGHT
+            rect(boxLeft, top, CLIENT_LABEL_WIDTH, CLIENT_ROW_HEIGHT, 0.6f)
+            rect(boxLeft + CLIENT_LABEL_WIDTH, top, boxWidth - CLIENT_LABEL_WIDTH, CLIENT_ROW_HEIGHT, 0.6f)
+            text(label, fonts.bold, 8f, boxLeft + 4f, top + CLIENT_ROW_HEIGHT / 2 + 2.8f)
+            val lines = wrap(printable(value, fonts.regular), fonts.regular, 7.5f, boxWidth - CLIENT_LABEL_WIDTH - 8f, 2)
+            val first = top + CLIENT_ROW_HEIGHT / 2 + 2.6f - (lines.size - 1) * 4.5f
+            lines.forEachIndexed { line, it -> text(it, fonts.regular, 7.5f, boxLeft + CLIENT_LABEL_WIDTH + 4f, first + line * 9f) }
+        }
+        // What the template has no place for, read as part of the header
+        val infoBaseline = HEADER_TOP + 2 * CLIENT_ROW_HEIGHT + 10f
+        val fields = listOf(
+            Triple("Nº cliente:", snapshot.customer.number, 70f),
+            Triple("NIPC:", snapshot.customer.nif, 72f),
+            Triple("Data da intervenção:", snapshot.visitDate, 112f),
+        )
+        var x = boxLeft
+        fields.forEach { (label, value, fieldWidth) ->
+            field(label, value, x, infoBaseline, fieldWidth)
+            x += fieldWidth + 6f
+        }
+        field("Oficina:", snapshot.workshop, x, infoBaseline, width - MARGIN - x)
+
+        val strip = HEADER_TOP + HEADER_HEIGHT + 12f
+        val title = "RELATÓRIO DE MANUTENÇÃO DE EXTINTORES"
+        text(title, fonts.bold, 9f, MARGIN, strip)
+        val number = fit(printable("Nº ${snapshot.number}", fonts.bold), fonts.bold, 9f, 150f)
+        val numberLeft = MARGIN + textWidth(title, fonts.bold, 9f) + 14f
+        text(number, fonts.bold, 9f, numberLeft, strip)
+        rightAligned(copy.label, fonts.bold, 11f, width - MARGIN, strip + 0.5f)
+        provisionalLine(snapshot, width / 2 + 120f, strip, 260f)
     }
 
     /** A bold label and its value on one line, cut to [width]. */
@@ -204,32 +271,48 @@ class ReportRenderer(val version: Int = 1) {
     }
 
     private fun Page.grid(rows: List<ReportRow>) {
-        // Column headings
+        // The two group headings over the identification and the check columns
         var x = MARGIN
+        GROUPS.forEach { (heading, columns) ->
+            val groupWidth = columns.sumOf { it.width.toDouble() }.toFloat()
+            if (heading != null) {
+                rect(x, GRID_TOP, groupWidth, GROUP_HEIGHT, 1f)
+                centered(heading, fonts.bold, 9f, x + groupWidth / 2, GRID_TOP + GROUP_HEIGHT / 2 + 3.2f)
+            }
+            x += groupWidth
+        }
+        // Column headings
+        val headingsTop = GRID_TOP + GROUP_HEIGHT
+        x = MARGIN
         COLUMNS.forEach { column ->
-            rect(x, GRID_TOP, column.width, HEADING_HEIGHT, 0.5f)
+            rect(x, headingsTop, column.width, HEADING_HEIGHT, 0.5f)
             // As large as lets every word of the heading fit whole
             val room = column.width - 2f
             val size = generateSequence(HEADING_SIZE) { it - 0.2f }.takeWhile { it >= MIN_CELL_SIZE }
                 .firstOrNull { size -> column.heading.split(' ').all { textWidth(it, fonts.bold, size) <= room } } ?: MIN_CELL_SIZE
-            val leading = size * 1.17f
+            val leading = size * 1.15f
             val lines = wrap(column.heading, fonts.bold, size, room, 3)
-            val first = GRID_TOP + (HEADING_HEIGHT - lines.size * leading) / 2 + size
+            val first = headingsTop + (HEADING_HEIGHT - lines.size * leading) / 2 + size * 0.85f
             lines.forEachIndexed { index, line -> centered(line, fonts.bold, size, x + column.width / 2, first + index * leading) }
             x += column.width
         }
-        // One block per extinguisher: the row of cells, then its "Localização" and "Observação" lines
+        // One block per extinguisher: the row of cells, then its "Localização" and "Observação" line
+        val rowsTop = headingsTop + HEADING_HEIGHT
         rows.forEachIndexed { index, row ->
-            val top = GRID_TOP + HEADING_HEIGHT + index * ROW_BLOCK_HEIGHT
+            val top = rowsTop + index * ROW_BLOCK_HEIGHT
             x = MARGIN
             COLUMNS.forEach { column ->
                 rect(x, top, column.width, ROW_HEIGHT, 0.4f)
                 cell(column.value(row), x, top, column.width, ROW_HEIGHT)
                 x += column.width
             }
-            noteLine("Localização:", row.location, top + ROW_HEIGHT)
-            noteLine("Observação:", row.observation, top + ROW_HEIGHT + NOTE_HEIGHT)
+            val noteTop = top + ROW_HEIGHT
+            rect(MARGIN, noteTop, CONTENT_WIDTH, NOTE_HEIGHT, 0.4f)
+            note("Localização:", row.location, MARGIN, noteTop, LOCATION_WIDTH)
+            note("Observação:", row.observation, MARGIN + LOCATION_WIDTH, noteTop, CONTENT_WIDTH - LOCATION_WIDTH)
         }
+        // The table's outline, as the template draws it
+        rect(MARGIN, headingsTop, CONTENT_WIDTH, HEADING_HEIGHT + ROWS_PER_PAGE * ROW_BLOCK_HEIGHT, 1f)
     }
 
     /** A cell's value, centred: on one line if it fits, a single long word made smaller, otherwise on two lines. */
@@ -250,82 +333,79 @@ class ReportRenderer(val version: Int = 1) {
         lines.forEachIndexed { index, line -> centered(line, fonts.regular, CELL_SIZE, center, first + index * CELL_LEADING) }
     }
 
-    private fun Page.noteLine(label: String, value: String, top: Float) {
-        rect(MARGIN, top, CONTENT_WIDTH, NOTE_HEIGHT, 0.3f)
-        val baseline = top + NOTE_HEIGHT / 2 + NOTE_SIZE * 0.35f
-        text(label, fonts.bold, NOTE_SIZE, MARGIN + CELL_PADDING, baseline)
-        val left = MARGIN + CELL_PADDING + textWidth(label, fonts.bold, NOTE_SIZE) + 3f
-        text(fit(printable(value, fonts.regular), fonts.regular, NOTE_SIZE, MARGIN + CONTENT_WIDTH - CELL_PADDING - left), fonts.regular, NOTE_SIZE, left, baseline)
+    /** A bold label and its value in up to two lines, inside [width] from [x]. */
+    private fun Page.note(label: String, value: String, x: Float, top: Float, width: Float) {
+        val first = top + NOTE_HEIGHT / 2 - NOTE_LEADING / 2 + NOTE_SIZE * 0.35f
+        text(label, fonts.bold, NOTE_SIZE, x + CELL_PADDING + 1f, first)
+        val left = x + CELL_PADDING + 1f + textWidth(label, fonts.bold, NOTE_SIZE) + 3f
+        wrap(printable(value, fonts.regular), fonts.regular, NOTE_SIZE, x + width - CELL_PADDING - left, 2).forEachIndexed { index, line ->
+            text(line, fonts.regular, NOTE_SIZE, left, first + index * NOTE_LEADING)
+        }
     }
 
-    private fun Page.footer(snapshot: ReportSnapshot) {
-        // The legend of every code in the grid
-        rect(MARGIN, LEGEND_TOP, CONTENT_WIDTH, LEGEND_HEIGHT, 0.5f)
-        text("Legenda", fonts.bold, LEGEND_SIZE, MARGIN + 3f, LEGEND_TOP + 7f)
-        var baseline = LEGEND_TOP + 7f
-        LEGEND.forEach { (heading, entries) ->
-            val left = MARGIN + 40f
-            text(heading, fonts.bold, LEGEND_SIZE, left, baseline)
-            val textLeft = left + 66f
-            wrap(entries, fonts.regular, LEGEND_SIZE, MARGIN + CONTENT_WIDTH - 3f - textLeft, 2).forEach {
-                text(it, fonts.regular, LEGEND_SIZE, textLeft, baseline)
-                baseline += LEGEND_LEADING
-            }
+    private fun Page.footer(snapshot: ReportSnapshot, images: Images, page: Int, pages: Int) {
+        // "Legenda: …", every code in the grid
+        val legendTop = GRID_TOP + GROUP_HEIGHT + HEADING_HEIGHT + ROWS_PER_PAGE * ROW_BLOCK_HEIGHT
+        val legend = listOf(Run("Legenda:", true)) + LEGEND.map { (heading, entries) -> Run(" $heading: $entries.", false) }
+        var baseline = legendTop + 8f
+        wrapRuns(legend, fonts.regular, fonts.bold, LEGEND_SIZE, CONTENT_WIDTH - 6f, 4).forEach {
+            words(it, MARGIN + 3f, baseline, LEGEND_SIZE, justifyTo = null)
+            baseline += LEGEND_LEADING
         }
 
-        // General remarks and the workshop
-        val boxTop = LEGEND_TOP + LEGEND_HEIGHT + 3f
-        val remarksWidth = CONTENT_WIDTH * 0.62f
-        labelledBox("Observações", snapshot.generalObservations, MARGIN, boxTop, remarksWidth, REMARKS_HEIGHT)
-        labelledBox("Oficina", snapshot.workshop, MARGIN + remarksWidth + 3f, boxTop, CONTENT_WIDTH - remarksWidth - 3f, REMARKS_HEIGHT)
+        // General remarks on yellow, as the template, and the certification under them
+        val remarksTop = BOTTOM_TOP
+        val remarksWidth = CONTENT_WIDTH * 2 / 3
+        stream.saveGraphicsState()
+        stream.setNonStrokingColor(REMARKS_FILL)
+        stream.addRect(MARGIN, height - remarksTop - REMARKS_HEIGHT, remarksWidth, REMARKS_HEIGHT)
+        stream.fill()
+        stream.restoreGraphicsState()
+        rect(MARGIN, remarksTop, remarksWidth, REMARKS_HEIGHT, 0.5f)
+        text("Observações:", fonts.bold, 9f, MARGIN + 6f, remarksTop + 11f)
+        wrap(printable(snapshot.generalObservations, fonts.regular), fonts.regular, 6.5f, remarksWidth - 12f, 3).forEachIndexed { index, line ->
+            text(line, fonts.regular, 6.5f, MARGIN + 6f, remarksTop + 20f + index * 7.5f)
+        }
+        val certificationHeight = 40f
+        image(images.certification, MARGIN, remarksTop + REMARKS_HEIGHT + 3f, certificationHeight * images.certification.width / images.certification.height, certificationHeight)
 
-        // The three signatures
-        val signaturesTop = boxTop + REMARKS_HEIGHT + 3f
-        val gap = 3f
-        val width = (CONTENT_WIDTH - 2 * gap) / 3
+        // The three signatures, stacked over their rules as the template: the drawing on the left, the name and the title
+        // on the right
+        val left = MARGIN + remarksWidth + 16f
         val signatures = snapshot.signatures
         listOf(
             Triple("Cliente", signatures.customer, signatures.customerName),
             Triple("Técnico de Manutenção", signatures.technician, signatures.technicianName),
             Triple("Técnico Coordenador de Manutenção", signatures.coordinator.orEmpty(), signatures.coordinatorName.orEmpty()),
         ).forEachIndexed { index, (title, path, name) ->
-            val left = MARGIN + index * (width + gap)
-            rect(left, signaturesTop, width, SIGNATURE_CELL_HEIGHT, 0.5f)
-            text(title, fonts.bold, 6f, left + 3f, signaturesTop + 7.5f)
-            val drawTop = signaturesTop + 10f
-            val drawHeight = SIGNATURE_CELL_HEIGHT - 20f
-            stream.drawSignature(path, left + 3f, PAGE_HEIGHT - drawTop - drawHeight, width - 6f, drawHeight)
-            val nameBaseline = signaturesTop + SIGNATURE_CELL_HEIGHT - 3.5f
-            line(left + 3f, nameBaseline - 6.5f, left + width - 3f, nameBaseline - 6.5f, 0.3f)
-            text(fit(printable(name, fonts.regular), fonts.regular, 6f, width - 6f), fonts.regular, 6f, left + 3f, nameBaseline)
+            val rule = BOTTOM_TOP + (index + 1) * SIGNATURE_SLOT
+            val drawHeight = SIGNATURE_SLOT - 4f
+            val textLeft = left + drawHeight * 3 + 6f
+            rightAligned(title, fonts.bold, 7f, width - MARGIN, rule - 3f)
+            rightAligned(fit(printable(name, fonts.regular), fonts.regular, 6.5f, width - MARGIN - textLeft), fonts.regular, 6.5f, width - MARGIN, rule - 12f)
+            stream.drawSignature(path, left, height - (rule - 1.5f), drawHeight * 3, drawHeight)
+            line(left, rule, width - MARGIN, rule, if (index == 2) 1.2f else 0.8f)
         }
-    }
 
-    /** A box with a bold label, then [value] wrapped in the lines that fit; empty values leave the box empty. */
-    private fun Page.labelledBox(label: String, value: String, x: Float, top: Float, width: Float, height: Float) {
-        rect(x, top, width, height, 0.5f)
-        text(label, fonts.bold, 6f, x + 3f, top + 7.5f)
-        val maxLines = ((height - 10f) / 7f).toInt()
-        wrap(printable(value, fonts.regular), fonts.regular, 6f, width - 6f, maxLines).forEachIndexed { index, line ->
-            text(line, fonts.regular, 6f, x + 3f, top + 15f + index * 7f)
-        }
-    }
-
-    private fun Page.templateFooter(snapshot: ReportSnapshot) {
-        text(printable(snapshot.templateCode, fonts.regular), fonts.regular, 5.5f, MARGIN, PAGE_HEIGHT - 10f)
-        rightAligned(printable(snapshot.company.name, fonts.regular), fonts.regular, 5.5f, PAGE_WIDTH - MARGIN, PAGE_HEIGHT - 10f)
+        // "N.º ANEPC", the issue date and the page, as the template's last line
+        val last = height - 12f
+        text(printable(snapshot.templateCode, fonts.regular), fonts.regular, 6f, MARGIN, last)
+        rightAligned("Pág. $page/$pages", fonts.bold, 8f, width - MARGIN, last)
+        rightAligned("DATA: ${snapshot.issueDate}", fonts.regular, 8f, width - MARGIN - 70f, last)
+        rightAligned(printable("N.º ANEPC: ${snapshot.company.anepc}", fonts.regular), fonts.regular, 8f, width - MARGIN - 180f, last)
     }
 
     /** The light diagonal "PROVISÓRIO" across a page of the non-official series, under everything else. */
     private fun Page.provisionalMark(snapshot: ReportSnapshot) {
         if (snapshot.official) return
-        val size = 110f
-        val angle = Math.toRadians(28.0)
-        val width = textWidth(WATERMARK, fonts.bold, size)
+        val angle = Math.toRadians(WATERMARK_ANGLE)
+        // As large as fits across the page at that angle, at most 110 pt
+        val size = minOf(110f, 0.9f * width / (textWidth(WATERMARK, fonts.bold, 1f) * cos(angle).toFloat()))
+        val textWidth = textWidth(WATERMARK, fonts.bold, size)
         val capHeight = size * 0.7f
         // Start so that the word's centre is the page's centre
-        val startX = PAGE_WIDTH / 2 - (cos(angle) * width / 2 - sin(angle) * capHeight / 2).toFloat()
-        val startY = PAGE_HEIGHT / 2 - (sin(angle) * width / 2 + cos(angle) * capHeight / 2).toFloat()
+        val startX = width / 2 - (cos(angle) * textWidth / 2 - sin(angle) * capHeight / 2).toFloat()
+        val startY = height / 2 - (sin(angle) * textWidth / 2 + cos(angle) * capHeight / 2).toFloat()
         stream.saveGraphicsState()
         stream.setNonStrokingColor(0.88f)
         stream.beginText()
@@ -336,21 +416,24 @@ class ReportRenderer(val version: Int = 1) {
         stream.restoreGraphicsState()
     }
 
-    private fun Page.provisionalLine(snapshot: ReportSnapshot, center: Float, baseline: Float) {
-        if (!snapshot.official) centered(PROVISIONAL_LINE, fonts.bold, 6.5f, center, baseline)
+    private fun Page.provisionalLine(snapshot: ReportSnapshot, center: Float, baseline: Float, room: Float) {
+        if (!snapshot.official) centered(fit(PROVISIONAL_LINE, fonts.bold, 6.5f, room), fonts.bold, 6.5f, center, baseline)
     }
 
     private enum class Copy(val label: String) { ORIGINAL("ORIGINAL"), COPY("CÓPIA") }
 
     private class Fonts(val regular: PDFont, val bold: PDFont)
 
-    /** Drawing on one page, with y measured from the top of the page. Text must already be [printable]. */
-    private class Page(val stream: PDPageContentStream, val fonts: Fonts) {
+    /** The client's images, each embedded once and drawn on every page that shows it. */
+    private class Images(val header: PDImageXObject, val footer: PDImageXObject, val certification: PDImageXObject)
+
+    /** Drawing on one page of [width] × [height], with y measured from the top of the page. Text must already be [printable]. */
+    private class Page(val stream: PDPageContentStream, val fonts: Fonts, val width: Float, val height: Float) {
         fun text(text: String, font: PDFont, size: Float, x: Float, baseline: Float) {
             if (text.isEmpty()) return
             stream.beginText()
             stream.setFont(font, size)
-            stream.newLineAtOffset(x, PAGE_HEIGHT - baseline)
+            stream.newLineAtOffset(x, height - baseline)
             stream.showText(text)
             stream.endText()
         }
@@ -363,19 +446,19 @@ class ReportRenderer(val version: Int = 1) {
 
         fun rect(x: Float, top: Float, width: Float, height: Float, lineWidth: Float) {
             stream.setLineWidth(lineWidth)
-            stream.addRect(x, PAGE_HEIGHT - top - height, width, height)
+            stream.addRect(x, this.height - top - height, width, height)
             stream.stroke()
         }
 
         fun line(x1: Float, top1: Float, x2: Float, top2: Float, lineWidth: Float) {
             stream.setLineWidth(lineWidth)
-            stream.moveTo(x1, PAGE_HEIGHT - top1)
-            stream.lineTo(x2, PAGE_HEIGHT - top2)
+            stream.moveTo(x1, height - top1)
+            stream.lineTo(x2, height - top2)
             stream.stroke()
         }
 
         fun image(image: PDImageXObject, x: Float, top: Float, width: Float, height: Float) =
-            stream.drawImage(image, x, PAGE_HEIGHT - top - height, width, height)
+            stream.drawImage(image, x, this.height - top - height, width, height)
     }
 
     /** A grid column: its heading, its width in points and the row's value. */
@@ -384,42 +467,53 @@ class ReportRenderer(val version: Int = 1) {
     private companion object {
         const val ROWS_PER_PAGE = 11
 
-        val PAGE_WIDTH = PDRectangle.A4.height
-        val PAGE_HEIGHT = PDRectangle.A4.width
-        const val MARGIN = 20f
-        val CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN
+        val PORTRAIT = PDRectangle.A4
+        val LANDSCAPE = PDRectangle(PDRectangle.A4.height, PDRectangle.A4.width)
 
-        const val LOGO_WIDTH = 66f
-        const val LOGO_HEIGHT = 44f
-        const val TITLE_LEFT = 380f
-        val COPY_BOX_LEFT = PAGE_WIDTH - MARGIN - 150f
-        const val FIELD_SIZE = 6.5f
-
-        const val TERMO_SIZE = 10f
-        const val TERMO_LEADING = 14f
+        // The Termo
+        const val TERMO_IMAGE_MARGIN = 36f
+        const val TERMO_LEFT = 64f
+        const val TERMO_RIGHT = 50f
+        const val TERMO_SIZE = 10.5f
+        const val TERMO_LEADING = 15f
+        const val FIELD_LINE_SIZE = 11.5f
         const val BLANK = "____________________"
         val PLACEHOLDER = Regex("\\{([A-Za-z.]+)}")
 
-        const val GRID_TOP = 96f
-        const val HEADING_HEIGHT = 22f
-        const val HEADING_SIZE = 4.8f
+        // Equipment pages
+        const val MARGIN = 20f
+        val CONTENT_WIDTH = LANDSCAPE.width - 2 * MARGIN
+        const val HEADER_TOP = 10f
+        const val HEADER_HEIGHT = 64f
+        const val CLIENT_ROW_HEIGHT = 22f
+        const val CLIENT_LABEL_WIDTH = 88f
+        const val FIELD_SIZE = 6.8f
+
+        const val GRID_TOP = 94f
+        const val GROUP_HEIGHT = 14f
+        const val HEADING_HEIGHT = 24f
+        const val HEADING_SIZE = 5.6f
         const val ROW_HEIGHT = 14f
-        const val NOTE_HEIGHT = 7.5f
-        const val ROW_BLOCK_HEIGHT = ROW_HEIGHT + 2 * NOTE_HEIGHT
+        const val NOTE_HEIGHT = 16f
+        const val ROW_BLOCK_HEIGHT = ROW_HEIGHT + NOTE_HEIGHT
         const val CELL_SIZE = 5.5f
         const val MIN_CELL_SIZE = 4.25f
         const val CELL_LEADING = 6.2f
         const val CELL_PADDING = 1.5f
-        const val NOTE_SIZE = 5f
+        const val NOTE_SIZE = 6f
+        const val NOTE_LEADING = 6.8f
+        val LOCATION_WIDTH = CONTENT_WIDTH * 0.4f
 
-        val LEGEND_TOP = GRID_TOP + HEADING_HEIGHT + ROWS_PER_PAGE * ROW_BLOCK_HEIGHT + 4f
-        const val LEGEND_HEIGHT = 30f
-        const val LEGEND_SIZE = 5f
-        const val LEGEND_LEADING = 6f
-        const val REMARKS_HEIGHT = 25f
-        const val SIGNATURE_CELL_HEIGHT = 60f
+        const val LEGEND_SIZE = 5.2f
+        const val LEGEND_LEADING = 6.2f
+        val BOTTOM_TOP = GRID_TOP + GROUP_HEIGHT + HEADING_HEIGHT + ROWS_PER_PAGE * ROW_BLOCK_HEIGHT + 4 * LEGEND_LEADING + 6f
+        const val REMARKS_HEIGHT = 40f
+        val SIGNATURE_SLOT = (LANDSCAPE.height - 22f - BOTTOM_TOP) / 3
+        /** The template's light yellow, ≈ #F9E4A2. */
+        val REMARKS_FILL = Color(0xF9, 0xE4, 0xA2)
 
         const val WATERMARK = "PROVISÓRIO"
+        const val WATERMARK_ANGLE = 28.0
         const val PROVISIONAL_LINE = "Numeração provisória: documento sem validade legal"
 
         val LEGEND = listOf(
@@ -437,35 +531,34 @@ class ReportRenderer(val version: Int = 1) {
             ).joinToString("; "),
         )
 
-        val COLUMNS: List<Column> = run {
+        /** The columns by group: "Identificação", "Verificou", and the last ones, which have no group heading. */
+        val GROUPS: List<Pair<String?, List<Column>>> = run {
+            val identification = listOf(
+                Column("Nº identificação", 34f) { it.identification },
+                Column("Nº Cadastro", 34f) { it.registry },
+                Column("Data de fab.", 36f) { it.manufacturedOn },
+                Column("Nº Série", 46f) { it.serial },
+                Column("Marca Extintor", 42f) { it.brand },
+                Column("Tipo Extintor", 42f) { it.type },
+                Column("Cap. Kg", 22f) { it.capacity },
+                Column("Última P.Hidráulica", 38f) { it.lastHydraulicTest },
+                Column("Último Carregamento", 38f) { it.lastCharge },
+                Column("Lote Pó Químico", 38f) { it.powderBatch },
+                Column("Estado Extintor", 30f) { it.status },
+                Column("Pres. Ench.", 22f) { it.pressure },
+            )
             val checks = listOf<Pair<String, (ReportRow) -> String>>(
                 "CV" to { it.cv }, "MD" to { it.md }, "PQ" to { it.pq }, "VM" to { it.vm }, "TP" to { it.tp },
                 "SU" to { it.su }, "IF" to { it.`if` }, "BA" to { it.ba }, "ES" to { it.es }, "SE" to { it.se },
                 "TC" to { it.tc }, "CE" to { it.ce }, "ME" to { it.me },
             ).map { (code, value) -> Column(code, 14f, value) }
-            val before = listOf(
-                Column("Nº identificação", 30f) { it.identification },
-                Column("Nº cadastro", 30f) { it.registry },
-                Column("Data de fabrico", 34f) { it.manufacturedOn },
-                Column("Nº série", 46f) { it.serial },
-                Column("Marca", 40f) { it.brand },
-                Column("Tipo", 40f) { it.type },
-                Column("Cap.", 20f) { it.capacity },
-                Column("Última P. hidráulica", 34f) { it.lastHydraulicTest },
-                Column("Último carregamento", 34f) { it.lastCharge },
-                Column("Lote pó químico", 36f) { it.powderBatch },
-                Column("Estado", 28f) { it.status },
-                Column("Pres. ench. (bar)", 22f) { it.pressure },
-            )
-            val weight = Column("Peso final (kg)", 22f) { it.finalWeight }
-            val parts = Column("Peças subst.", 64f) { it.replacedParts }
-            val result = Column("Resultado final", 26f) { it.result }
-            val used = (before + checks + listOf(weight, parts, result)).sumOf { it.width.toDouble() }.toFloat()
-            val operation = Column("Operação efetuada", CONTENT_WIDTH - used) { it.operation }
-            before + checks + listOf(weight, parts, operation, result)
+            val weight = Column("Peso Final", 24f) { it.finalWeight }
+            val parts = Column("Peças Subst.", 64f) { it.replacedParts }
+            val result = Column("Resultado Final", 28f) { it.result }
+            val used = (identification + checks + listOf(weight, parts, result)).sumOf { it.width.toDouble() }.toFloat()
+            val operation = Column("Operação Efectuada", CONTENT_WIDTH - used) { it.operation }
+            listOf("Identificação" to identification, "Verificou" to checks, null to listOf(weight, parts, operation, result))
         }
+        val COLUMNS: List<Column> = GROUPS.flatMap { it.second }
     }
 }
-
-/** [prefix] and this, or nothing when this is blank. */
-private fun String.prefixed(prefix: String) = if (isBlank()) "" else prefix + this

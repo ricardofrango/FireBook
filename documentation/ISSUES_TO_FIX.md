@@ -152,8 +152,8 @@ Build these in order. Each item depends on the ones before it, so do not start a
 ### [MVP-012] Maintenance report PDF: generate, store and send
 **Status**: In Progress (2026-12-18/19, spec `documentation/specs/2026-12-18-report-pdf-design.md`, plan `documentation/plans/2026-12-18-report-pdf.md`). PR: https://github.com/ricardofrango/FireBook/pull/48. Generating, numbering (provisional series `PROV`), storing and opening the PDF on Android, iOS and the web are built; email sending waits for decision 9. Still open:
 - Client decisions: 5 (official numbering and ATCUD; then a new series code, never `PROV`, see TECHNICAL.md, Maintenance reports), 7 (ORIGINAL/CÓPIA), 9 (email provider; sending is not built);
-- The client's files: logo (a placeholder is used) and the technical lead's signature (bucket `company/technical-lead-signature.png`), and the technical lead's name and NIF in `REPORT_TECHNICAL_LEAD_NAME` / `REPORT_TECHNICAL_LEAD_NIF`;
-- To confirm against the `.doc` template: the template code and revision, the certifying entity next to NP 4413, 11 or 12 rows per page, the Termo sentence "nomeadamente sistema de deteção de incêndio", litre capacities under "Cap.";
+- The client's files: the technical lead's signature (bucket `company/technical-lead-signature.png`), and the technical lead's name and NIF in `REPORT_TECHNICAL_LEAD_NAME` / `REPORT_TECHNICAL_LEAD_NIF`;
+- To confirm against the `.doc` template: the template code and revision, 11 or 12 rows per page, the Termo sentence "nomeadamente sistema de deteção de incêndio", litre capacities under "Cap.";
 - Gaps in the data: the rejection reason is not printed on REJ rows; the general observations box is always empty (a visit has no remarks field); the quick-outcome codes NE, IN, RO and SB are ours, not the client's; the coordinator's name is printed only if typed on site, otherwise a blank line (consider making it required in the app);
 - The Claude Design screens for the report are not applied yet.
 **Depends on**: MVP-009, MVP-010 (the report's signatures are already collected when a visit is concluded; the consent form, FEAT-004, is a separate document)

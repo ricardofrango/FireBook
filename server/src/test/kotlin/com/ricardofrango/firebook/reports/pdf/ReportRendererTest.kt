@@ -7,6 +7,7 @@ import com.ricardofrango.firebook.reports.domain.ReportSnapshot
 import com.ricardofrango.firebook.reports.domain.SignaturesSnapshot
 import com.ricardofrango.firebook.reports.domain.SiteSnapshot
 import org.apache.pdfbox.Loader
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject
 import org.apache.pdfbox.text.PDFTextStripper
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -186,9 +187,47 @@ class ReportRendererTest {
         assertFalse("Carla Coordenadora" in pages[1])
         Loader.loadPDF(pdf).use { document ->
             val termoImages = document.getPage(0).resources.xObjectNames.count()
-            // The logo and the lead's signature
-            assertEquals(2, termoImages)
+            // The header, the footer and the lead's signature
+            assertEquals(3, termoImages)
         }
+    }
+
+    @Test
+    fun render_termoPageIsPortrait_equipmentPagesLandscape() {
+        Loader.loadPDF(renderer.render(sampleSnapshot(rows = 12), null)).use { document ->
+            document.pages.forEachIndexed { index, page ->
+                val box = page.mediaBox
+                val termo = index == 0 || index == 3
+                assertEquals(if (termo) 595f else 842f, box.width, 1f, "page ${index + 1} width")
+                assertEquals(if (termo) 842f else 595f, box.height, 1f, "page ${index + 1} height")
+            }
+        }
+    }
+
+    @Test
+    fun render_usesTheClientImages() {
+        Loader.loadPDF(renderer.render(sampleSnapshot(rows = 12), null)).use { document ->
+            val sizes = { index: Int ->
+                val resources = document.getPage(index).resources
+                resources.xObjectNames.map { resources.getXObject(it) }.filterIsInstance<PDImageXObject>().map { it.width to it.height }.toSet()
+            }
+            // The header and the footer on the Termo; the header and the certification on the equipment pages
+            assertEquals(setOf(1920 to 350), sizes(0))
+            assertEquals(2, document.getPage(0).resources.xObjectNames.count(), "the Termo draws the header and the footer")
+            listOf(1, 2, 4, 5).forEach { assertEquals(setOf(1920 to 350, 118 to 116), sizes(it), "page ${it + 1}") }
+        }
+    }
+
+    @Test
+    fun render_equipmentTable_labelledLikeTheTemplate() {
+        val page = render(sampleSnapshot(rows = 3))[1]
+        listOf(
+            "Nome do Cliente:", "Morada Intervenção", "Identificação", "Verificou", "Nº identificação", "Nº Cadastro", "Data de fab.",
+            "Nº Série", "Marca Extintor", "Tipo Extintor", "Cap. Kg", "Última P.Hidráulica", "Último Carregamento", "Lote Pó Químico",
+            "Estado Extintor", "Pres. Ench.", "Peso Final", "Peças Subst.", "Operação Efectuada", "Resultado Final",
+            "N.º ANEPC: 3452651", "DATA: 18/12/2026", "Nº cliente: 1042", "NIPC: 501234567",
+        ).forEach { assertTrue(it in page, "the equipment page misses \"$it\"") }
+        assertTrue("6,0 L" in page, "litres keep their unit")
     }
 
     @Test

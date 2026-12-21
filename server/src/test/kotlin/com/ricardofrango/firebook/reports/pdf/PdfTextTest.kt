@@ -10,6 +10,7 @@ import kotlin.test.assertTrue
 class PdfTextTest {
     private val document = PDDocument()
     private val font = PDType0Font.load(document, javaClass.getResourceAsStream("/report/fonts/inter_regular.ttf")!!, true)
+    private val bold = PDType0Font.load(document, javaClass.getResourceAsStream("/report/fonts/inter_bold.ttf")!!, true)
 
     @AfterTest
     fun close() = document.close()
@@ -58,5 +59,34 @@ class PdfTextTest {
     fun printable_replacesLineBreaks_andDropsWhatTheFontCannotDraw() {
         assertEquals("a b c", printable("a\nb\tc\u0007", font))
         assertEquals("ok ", printable("ok \u4E2D", font))
+    }
+
+    @Test
+    fun boldRuns_splitsAtTheMarkers() {
+        assertEquals(
+            listOf(Run("Eu ", false), Run("Maria", true), Run(", registada na ", false), Run("ANEPC sob o nº 1", true)),
+            boldRuns("Eu **Maria**, registada na **ANEPC sob o nº 1**"),
+        )
+        assertEquals(listOf(Run("sem marcas", false)), boldRuns("sem marcas"))
+    }
+
+    @Test
+    fun wrapRuns_keepsPunctuationWithTheBoldWord() {
+        val lines = wrapRuns(boldRuns("Eu **Maria Responsável**, contribuinte"), font, bold, 10f, 500f, 3)
+        assertEquals(1, lines.size)
+        assertEquals(
+            listOf(listOf(Run("Eu", false)), listOf(Run("Maria", true)), listOf(Run("Responsável", true), Run(",", false)), listOf(Run("contribuinte", false))),
+            lines.single(),
+        )
+    }
+
+    @Test
+    fun wrapRuns_breaksAtSpaces_andCutsWithEllipsis() {
+        val text = "**nome** palavra ".repeat(40)
+        val lines = wrapRuns(boldRuns(text), font, bold, 10f, 150f, 3)
+        assertEquals(3, lines.size)
+        lines.forEach { assertTrue(lineWidth(it, font, bold, 10f) <= 150f, "a line is wider than the width") }
+        assertTrue(lines.last().last().last().text.endsWith("…"))
+        assertEquals(emptyList(), wrapRuns(boldRuns("   "), font, bold, 10f, 150f, 3))
     }
 }
