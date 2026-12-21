@@ -10,8 +10,8 @@ import com.ricardofrango.firebook.auth.Role
  * @property mustChangePassword True while the user has a temporary password from an administrator. The app
  * shows only the change password screen until they choose their own.
  * @property hasSignature True when the user saved their own signature ("A minha assinatura").
- * @property signature The saved signature as SVG path data (600×200 box). Known only after the server answered; not
- * kept with the stored session.
+ * @property signature The saved signature as SVG path data (600×200 box). Kept with the stored session, so it is known
+ * after a restart with no connection.
  */
 data class AuthUser(
     val id: String,

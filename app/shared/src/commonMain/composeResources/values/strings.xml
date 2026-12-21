@@ -762,6 +762,7 @@
     <string name="visit_error_missing_number">Introduza o número do extintor.</string>
     <string name="visit_error_incomplete">Ainda há extintores por verificar.</string>
     <string name="visit_error_missing_signature">Faltam assinaturas obrigatórias.</string>
+    <string name="visit_error_invalid_signer">Quem foi escolhido para assinar já não pode assinar. Escolha de novo o técnico responsável e o técnico coordenador.</string>
 
     <string name="visit_conclude_blocked">Não é possível concluir: %1$s.</string>
     <string name="visit_blocked_unverified_one">1 extintor por verificar</string>
@@ -794,7 +795,12 @@
     <string name="visit_summary_conditions">Condições: %1$s</string>
     <string name="visit_signatures">Assinaturas</string>
     <string name="visit_signature_technician">Técnico de Manutenção</string>
-    <string name="visit_signature_coordinator">Técnico Coordenador de Manutenção (opcional)</string>
+    <string name="visit_signature_technician_in_charge">Técnico responsável</string>
+    <string name="visit_signature_coordinator_technician">Técnico coordenador</string>
+    <string name="visit_signature_saved">Assinatura guardada</string>
+    <string name="visit_signer_choose">Escolha quem assina</string>
+    <string name="visit_signer_none_technician_in_charge">Nenhum técnico responsável com assinatura guardada.</string>
+    <string name="visit_signer_none_coordinator">Nenhum técnico coordenador com assinatura guardada.</string>
     <string name="visit_signature_customer">Cliente ou representante</string>
     <string name="visit_signature_name">Nome</string>
     <string name="visit_signature_name_hint">Nome de quem assina</string>
@@ -804,7 +810,7 @@
     <string name="visit_signature_clear">Limpar</string>
     <string name="visit_signature_open">Toque para assinar</string>
     <string name="visit_submit">Submeter para validação</string>
-    <string name="visit_submit_missing">Para submeter: assinatura do técnico de manutenção, nome e assinatura do cliente.</string>
+    <string name="visit_submit_missing">Para submeter: assinatura do técnico de manutenção, nome e assinatura do cliente, e quem assina como técnico responsável e técnico coordenador.</string>
     <string name="visit_state_title">Estado da manutenção</string>
     <string name="visit_submitted_title">Manutenção submetida</string>
     <string name="visit_awaiting_validation">A aguardar validação</string>
@@ -895,6 +901,8 @@
     <string name="sync_duplicate_number">Já existe um extintor com este número nesta instalação. O extintor acrescentado sem ligação não pode ser enviado.</string>
     <string name="sync_duplicate_serial">Já existe um extintor com este número de série. O extintor acrescentado sem ligação não pode ser enviado.</string>
     <string name="sync_remove_added">Remover este extintor</string>
+    <string name="sync_signers_refused">O técnico responsável ou o técnico coordenador escolhido já não pode assinar. Conclua a manutenção de novo e escolha quem assina.</string>
+    <string name="sync_conclude_again">Concluir de novo</string>
     <string name="sync_remove_added_message">O extintor acrescentado sem ligação e os registos feitos nele serão removidos deste dispositivo. As restantes alterações da manutenção serão enviadas.</string>
     <string name="sync_remove_added_replaces_another">Este extintor substitui outro nesta manutenção e não pode ser removido. Peça ao escritório para corrigir o número ou o número de série repetido e depois toque em «Tentar novamente».</string>
     <string name="sync_held_for_technician">%1$d alterações aguardam o técnico que as registou</string>

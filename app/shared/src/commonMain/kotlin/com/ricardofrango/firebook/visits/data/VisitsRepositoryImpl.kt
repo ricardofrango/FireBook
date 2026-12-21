@@ -8,6 +8,7 @@ import com.ricardofrango.firebook.customers.domain.UserRef
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
 import com.ricardofrango.firebook.network.bodyOrNull
 import com.ricardofrango.firebook.network.sendOrNull
+import com.ricardofrango.firebook.users.api.SignersResponse
 import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
 import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
 import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryItemDto
@@ -35,6 +36,8 @@ import com.ricardofrango.firebook.visits.domain.PreviousRecord
 import com.ricardofrango.firebook.visits.domain.Rejection
 import com.ricardofrango.firebook.visits.domain.Report
 import com.ricardofrango.firebook.visits.domain.RejectionReason
+import com.ricardofrango.firebook.visits.domain.Signer
+import com.ricardofrango.firebook.visits.domain.Signers
 import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitBlocker
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
@@ -46,6 +49,7 @@ import com.ricardofrango.firebook.visits.domain.VisitInstallation
 import com.ricardofrango.firebook.visits.domain.VisitPreparation
 import com.ricardofrango.firebook.visits.domain.VisitRecord
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.VisitSubmission
 import com.ricardofrango.firebook.visits.domain.VisitSummary
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import com.ricardofrango.firebook.visits.domain.Workshop
@@ -94,11 +98,11 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
     override suspend fun moveExtinguisher(visitId: String, extinguisherId: String): AddToVisitResult =
         added { client.post("visits/$visitId/extinguishers/$extinguisherId/move") }
 
-    override suspend fun submit(visitId: String, signatures: VisitSignatures) = change {
-        client.post("visits/$visitId/submit") {
-            json(SubmitVisitRequest(VisitSignaturesDto(signatures.technician, signatures.coordinator, signatures.coordinatorName, signatures.customer, signatures.customerName)))
-        }
+    override suspend fun submit(visitId: String, submission: VisitSubmission) = change {
+        client.post("visits/$visitId/submit") { json(submission.toRequest()) }
     }
+
+    override suspend fun signers(): LoadResult<Signers> = load<SignersResponse, Signers>({ client.get("signers") }) { it.toDomain() }
 
     override suspend fun awaitingValidation(): LoadResult<List<VisitSummary>> =
         load<VisitListResponse, List<VisitSummary>>({ client.get("visits") { parameter("status", "submitted") } }) { response ->
@@ -157,6 +161,7 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
         ErrorCodes.INVALID_REPLACEMENT -> VisitError.INVALID_REPLACEMENT
         ErrorCodes.VISIT_INCOMPLETE -> VisitError.INCOMPLETE
         ErrorCodes.MISSING_SIGNATURE -> VisitError.MISSING_SIGNATURE
+        ErrorCodes.INVALID_SIGNER -> VisitError.INVALID_SIGNER
         ErrorCodes.VISIT_NOT_SUBMITTED -> VisitError.NOT_SUBMITTED
         ErrorCodes.MISSING_REASON -> VisitError.MISSING_REASON
         ErrorCodes.EXTINGUISHER_NUMBER_IN_USE -> VisitError.NUMBER_IN_USE
@@ -182,6 +187,25 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
 }
 
 private fun String?.toDate(): CalendarDate? = this?.let(CalendarDate::parseIso)
+
+/**
+ * The request for [VisitSubmission]: the technician's saved signature is left out, so the server uses the one it
+ * holds. The on-site coordinator signature and name are no longer sent.
+ */
+internal fun VisitSubmission.toRequest() = SubmitVisitRequest(
+    signatures = VisitSignaturesDto(
+        technician = technicianSignature.trim().takeUnless { savedTechnicianSignature },
+        customer = customerSignature.trim(),
+        customerName = customerName.trim(),
+    ),
+    technicianInChargeId = technicianInChargeId,
+    coordinatorId = coordinatorId,
+)
+
+internal fun SignersResponse.toDomain() = Signers(
+    techniciansInCharge = techniciansInCharge.map { Signer(it.id, it.name, it.signature) },
+    coordinators = coordinators.map { Signer(it.id, it.name, it.signature) },
+)
 
 private fun VisitInstallationDto.toDomain() = VisitInstallation(id, name, customerId, customerName, customerNumber)
 

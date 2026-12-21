@@ -181,6 +181,9 @@ data class VisitResponse(
     val validatedBy: UserRefDto? = null,
     /** Set once the visit is submitted. */
     val signatures: VisitSignaturesDto? = null,
+    /** Chosen when the visit was submitted ([SubmitVisitRequest]); null when none was, or before then. */
+    val technicianInChargeId: String? = null,
+    val coordinatorId: String? = null,
     val extinguishers: List<VisitExtinguisherDto>,
     val blockers: List<VisitBlockerDto>,
     val rejectionReasons: List<RejectionReasonDto>,

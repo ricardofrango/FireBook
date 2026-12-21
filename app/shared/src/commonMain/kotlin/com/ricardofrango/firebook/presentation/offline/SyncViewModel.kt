@@ -177,6 +177,14 @@ class SyncViewModel(
         }
     }
 
+    /**
+     * "Concluir de novo" after a submission refused for its signatures: puts the visit back in progress on the device,
+     * then [open]s its conclusion so the technician chooses who signs again. Nothing happens once the state moved on.
+     */
+    fun concludeAgain(visitId: String, open: (visitId: String) -> Unit): Job = viewModelScope.launch {
+        if (engine.concludeAgain(visitId)) open(visitId)
+    }
+
     /** "Tentar novamente" after a failure: a sync pass. */
     fun retry(): Job = sendNow()
 }

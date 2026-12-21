@@ -5,7 +5,8 @@ CREATE TABLE package_meta (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     downloaded_at TEXT NOT NULL,
     workshops TEXT NOT NULL,
-    rejection_reasons TEXT NOT NULL
+    rejection_reasons TEXT NOT NULL,
+    signers TEXT
 );
 
 CREATE TABLE package_installation (
@@ -58,8 +59,8 @@ selectPackageMeta:
 SELECT * FROM package_meta WHERE id = 1;
 
 upsertPackageMeta:
-INSERT OR REPLACE INTO package_meta(id, downloaded_at, workshops, rejection_reasons)
-VALUES (1, :downloaded_at, :workshops, :rejection_reasons);
+INSERT OR REPLACE INTO package_meta(id, downloaded_at, workshops, rejection_reasons, signers)
+VALUES (1, :downloaded_at, :workshops, :rejection_reasons, :signers);
 
 deletePackageMeta:
 DELETE FROM package_meta;

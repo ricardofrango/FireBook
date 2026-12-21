@@ -1,5 +1,6 @@
 package com.ricardofrango.firebook
 
+import com.ricardofrango.firebook.presentation.offline.LocalOpenVisitConclusion
 import com.ricardofrango.firebook.presentation.visit.VisitConcludeViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -365,7 +366,10 @@ private fun SignedInNavigation(
                     (wide && (from.isSidePanel() || to.isSidePanel()))
             }
         }
-        CompositionLocalProvider(LocalOpenSync provides { navController.navigate(SyncRoute) }) {
+        CompositionLocalProvider(
+            LocalOpenSync provides { navController.navigate(SyncRoute) },
+            LocalOpenVisitConclusion provides { visitId -> navController.navigate(VisitConcludeRoute(visitId)) },
+        ) {
             NavHost(
                 navController = navController,
                 startDestination = HomeRoute,

@@ -30,6 +30,11 @@ data class StoredUser(
     val email: String = "",
     /** Every profile's id. Empty for a session stored before users could hold several: [role] is then the only one. */
     val roles: List<String> = emptyList(),
+    /**
+     * The user's saved signature (SVG path data), so a visit is concluded with it after a restart with no connection.
+     * Null when they have none, or for a session stored before it was kept.
+     */
+    val signature: String? = null,
 )
 
 /**

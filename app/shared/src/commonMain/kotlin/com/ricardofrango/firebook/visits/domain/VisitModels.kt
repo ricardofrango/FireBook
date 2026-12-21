@@ -184,6 +184,26 @@ data class VisitSignatures(
     }
 }
 
+/**
+ * What concluding a visit sends: the maintenance technician's signature (drawn, or their saved one when
+ * [savedTechnicianSignature]: the server then uses the saved one), the customer's signature and name, and who was
+ * chosen to sign as technician in charge and as coordinator (null when no one could be).
+ */
+data class VisitSubmission(
+    val technicianSignature: String,
+    val savedTechnicianSignature: Boolean,
+    val customerSignature: String,
+    val customerName: String,
+    val technicianInChargeId: String? = null,
+    val coordinatorId: String? = null,
+)
+
+/** An active user with a saved signature (SVG path data), offered to sign a visit as technician in charge or coordinator. */
+data class Signer(val id: String, val name: String, val signature: String)
+
+/** Who can be chosen when concluding a visit; a person holding both profiles is in both lists. */
+data class Signers(val techniciansInCharge: List<Signer>, val coordinators: List<Signer>)
+
 /** An extinguisher registered on site, from the "Adicionar extintor" sheet. */
 data class NewVisitExtinguisher(
     val number: String,
@@ -221,6 +241,9 @@ enum class VisitError {
     INVALID_REPLACEMENT,
     INCOMPLETE,
     MISSING_SIGNATURE,
+
+    /** The chosen technician in charge or coordinator can no longer sign (deactivated, or no saved signature). */
+    INVALID_SIGNER,
 
     /** Validated already, or not submitted yet: it cannot be corrected or validated. */
     NOT_SUBMITTED,

@@ -168,4 +168,24 @@ class SessionStoreTest {
 
         assertEquals(setOf(Role.ADMINISTRATOR), SessionStore(storage).user.value?.roles)
     }
+
+    @Test
+    fun savedSignature_isStoredWithTheSession_andKnownAfterARestartWithNoNetwork() {
+        val storage = InMemoryTokenStorage()
+        SessionStore(storage).save(SessionTokens("access", "refresh"), testUser.copy(hasSignature = true, signature = "M1 1 L2 2"))
+
+        val restarted = SessionStore(storage).user.value
+        assertEquals(true, restarted?.hasSignature)
+        assertEquals("M1 1 L2 2", restarted?.signature)
+    }
+
+    @Test
+    fun sessionStoredBeforeTheSignatureWasKept_restoresWithNone() {
+        val json = """{"accessToken":"a","refreshToken":"r","user":{"id":"u1","name":"Ana","role":"maintenance_technician"}}"""
+        val tokens = com.ricardofrango.firebook.network.ApiJson.decodeFromString(SessionTokens.serializer(), json)
+
+        val user = SessionStore(InMemoryTokenStorage(tokens)).user.value
+        assertEquals(false, user?.hasSignature)
+        assertNull(user?.signature)
+    }
 }

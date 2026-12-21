@@ -21,6 +21,7 @@ import com.ricardofrango.firebook.presentation.components.SecondaryButton
 import firebook.app.shared.generated.resources.Res
 import firebook.app.shared.generated.resources.action_close
 import firebook.app.shared.generated.resources.loading
+import firebook.app.shared.generated.resources.sync_conclude_again
 import firebook.app.shared.generated.resources.sync_conflict_in_other_installation
 import firebook.app.shared.generated.resources.sync_conflict_message
 import firebook.app.shared.generated.resources.sync_conflict_not_in_progress
@@ -38,6 +39,7 @@ import firebook.app.shared.generated.resources.sync_remove_added_message
 import firebook.app.shared.generated.resources.sync_remove_added_replaces_another
 import firebook.app.shared.generated.resources.sync_keep_mine
 import firebook.app.shared.generated.resources.sync_retry
+import firebook.app.shared.generated.resources.sync_signers_refused
 import firebook.app.shared.generated.resources.sync_use_server
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -45,10 +47,11 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * What the sync needs from the user: a conflict (keep mine, or see the server's version after a confirmation) or a
  * failure (try again; for an extinguisher added on the device and refused as a duplicate, remove it after a
- * confirmation). Shows nothing for any other state.
+ * confirmation; for a submission refused for its signers, conclude the visit again). Shows nothing for any other state.
  */
 @Composable
 fun ConflictScreen(viewModel: SyncViewModel, state: SyncUiState, modifier: Modifier = Modifier) {
+    val openConclusion = LocalOpenVisitConclusion.current
     ConflictContent(
         state = state,
         onKeepMine = viewModel::keepMine,
@@ -63,6 +66,7 @@ fun ConflictScreen(viewModel: SyncViewModel, state: SyncUiState, modifier: Modif
         onConfirmRemoveAdded = { viewModel.confirmRemoveAdded() },
         onCancelRemoveAdded = viewModel::cancelRemoveAdded,
         onDismissRemoveAddedRefused = viewModel::dismissRemoveAddedRefused,
+        onConcludeAgain = { viewModel.concludeAgain(it, openConclusion) },
         modifier = modifier,
     )
 }
@@ -82,6 +86,7 @@ fun ConflictContent(
     onConfirmRemoveAdded: () -> Unit,
     onCancelRemoveAdded: () -> Unit,
     onDismissRemoveAddedRefused: () -> Unit,
+    onConcludeAgain: (visitId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sync = state.sync
@@ -104,8 +109,9 @@ fun ConflictContent(
                 FailureReason.DUPLICATE_SERIAL -> Res.string.sync_duplicate_serial
                 else -> null
             }
+            val explained = duplicate ?: Res.string.sync_signers_refused.takeIf { sync.reason == FailureReason.SIGNERS_REFUSED }
             Text(
-                duplicate?.let { stringResource(it) } ?: sync.message,
+                explained?.let { stringResource(it) } ?: sync.message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -113,6 +119,16 @@ fun ConflictContent(
             // Only for a visit the server no longer has: retrying cannot help, and the user may drop it
             if (sync.reason == FailureReason.VISIT_GONE) {
                 SecondaryButton(stringResource(Res.string.sync_discard_local_confirm), onClick = { onDiscardLocal(sync.visitId) }, modifier = Modifier.fillMaxWidth())
+            }
+            // A signer who can no longer sign is refused on every retry: the technician concludes again and chooses
+            if (sync.reason == FailureReason.SIGNERS_REFUSED) {
+                PrimaryButton(
+                    stringResource(Res.string.sync_conclude_again),
+                    onClick = { onConcludeAgain(sync.visitId) },
+                    loading = false,
+                    loadingDescription = stringResource(Res.string.loading),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             // A duplicate is refused on every retry: the user may remove only that extinguisher and its records
             val added = sync.extinguisherId

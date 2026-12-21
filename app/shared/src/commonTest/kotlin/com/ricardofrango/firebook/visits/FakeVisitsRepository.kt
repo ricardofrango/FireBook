@@ -11,6 +11,7 @@ import com.ricardofrango.firebook.visits.domain.PlannedExtinguisher
 import com.ricardofrango.firebook.visits.domain.PreviousRecord
 import com.ricardofrango.firebook.visits.domain.RejectionReason
 import com.ricardofrango.firebook.visits.domain.Report
+import com.ricardofrango.firebook.visits.domain.Signers
 import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitBlocker
 import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
@@ -22,7 +23,7 @@ import com.ricardofrango.firebook.visits.domain.VisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.VisitInstallation
 import com.ricardofrango.firebook.visits.domain.VisitPreparation
 import com.ricardofrango.firebook.visits.domain.VisitRecord
-import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.VisitSubmission
 import com.ricardofrango.firebook.visits.domain.VisitSummary
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import com.ricardofrango.firebook.visits.domain.Workshop
@@ -101,7 +102,8 @@ class FakeVisitsRepository : VisitsRepository {
     val saved = mutableListOf<Pair<String, VisitRecord>>()
     val added = mutableListOf<NewVisitExtinguisher>()
     val moved = mutableListOf<String>()
-    val submitted = mutableListOf<VisitSignatures>()
+    val submitted = mutableListOf<VisitSubmission>()
+    var signersResult: LoadResult<Signers> = LoadResult.Loaded(Signers(emptyList(), emptyList()))
     var awaiting: LoadResult<List<VisitSummary>> = LoadResult.Loaded(listOf(testVisitSummary()))
     var validated = 0
     var history: LoadResult<List<ExtinguisherHistoryItem>> = LoadResult.Loaded(emptyList())
@@ -148,9 +150,11 @@ class FakeVisitsRepository : VisitsRepository {
         return AddToVisitResult.Added(visit)
     }
 
-    override suspend fun submit(visitId: String, signatures: VisitSignatures): VisitChangeResult {
+    override suspend fun signers(): LoadResult<Signers> = signersResult
+
+    override suspend fun submit(visitId: String, submission: VisitSubmission): VisitChangeResult {
         failure()?.let { return it }
-        submitted += signatures
+        submitted += submission
         visit = visit.copy(status = VisitStatus.SUBMITTED, submittedAt = Instant.parse("2026-11-11T12:00:00Z"))
         return VisitChangeResult.Changed(visit)
     }

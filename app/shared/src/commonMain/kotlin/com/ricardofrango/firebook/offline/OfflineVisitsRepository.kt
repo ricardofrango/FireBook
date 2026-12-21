@@ -19,16 +19,18 @@ import com.ricardofrango.firebook.visits.api.VisitResponse
 import com.ricardofrango.firebook.visits.api.VisitSignaturesDto
 import com.ricardofrango.firebook.visits.data.toDomain
 import com.ricardofrango.firebook.visits.data.toDto
+import com.ricardofrango.firebook.visits.data.toRequest
 import com.ricardofrango.firebook.visits.domain.AddToVisitResult
 import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
 import com.ricardofrango.firebook.visits.domain.NewVisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.Report
+import com.ricardofrango.firebook.visits.domain.Signers
 import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
 import com.ricardofrango.firebook.visits.domain.VisitError
 import com.ricardofrango.firebook.visits.domain.VisitPreparation
 import com.ricardofrango.firebook.visits.domain.VisitRecord
-import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.VisitSubmission
 import com.ricardofrango.firebook.visits.domain.VisitSummary
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import com.ricardofrango.firebook.visits.extinguisherStatus
@@ -204,33 +206,41 @@ class OfflineVisitsRepository(
     override suspend fun moveExtinguisher(visitId: String, extinguisherId: String): AddToVisitResult =
         online.moveExtinguisher(visitId, extinguisherId)
 
-    override suspend fun submit(visitId: String, signatures: VisitSignatures): VisitChangeResult = writes.withLock {
+    override suspend fun submit(visitId: String, submission: VisitSubmission): VisitChangeResult = writes.withLock {
         io {
             val visit = localVisit(visitId) ?: return@io null
             val user = currentUser() ?: return@io VisitChangeResult.Failed(VisitError.USER_UNKNOWN)
-            // The same rules as the server: trimmed signatures, a resend of the same submission changes nothing
-            val cleaned = VisitSignaturesDto(
-                technician = signatures.technician.trim(), coordinator = signatures.coordinator.clean(),
-                coordinatorName = signatures.coordinatorName.clean(), customer = signatures.customer.trim(),
-                customerName = signatures.customerName.trim(),
-            )
+            // The same rules as the server: trimmed signatures, a resend of the same submission changes nothing. The
+            // device keeps the technician's signature used, saved or drawn; the request leaves a saved one out.
+            val request = submission.toRequest()
+            val signatures = request.signatures.copy(technician = submission.technicianSignature.trim())
             if (visit.status != VisitStatus.IN_PROGRESS) {
-                return@io if (visit.signatures == cleaned) VisitChangeResult.Changed(visit.toDomain()) else VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS)
+                return@io if (visit.isSubmissionOf(request, signatures)) VisitChangeResult.Changed(visit.toDomain()) else VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS)
             }
             if (heldForAnother(visitId, user.id)) return@io VisitChangeResult.Failed(VisitError.OTHER_TECHNICIAN)
             if (visit.blockers.isNotEmpty()) return@io VisitChangeResult.Failed(VisitError.INCOMPLETE)
-            if (cleaned.technician.isNullOrEmpty() || cleaned.customer.isEmpty() || cleaned.customerName.isEmpty()) {
+            if (signatures.technician.isNullOrEmpty() || signatures.customer.isEmpty() || signatures.customerName.isEmpty()) {
                 return@io VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE)
             }
-            val changed = visit.copy(status = VisitStatus.SUBMITTED, submittedAt = clock.now().toString(), signatures = cleaned)
+            val changed = visit.copy(
+                status = VisitStatus.SUBMITTED, submittedAt = clock.now().toString(), signatures = signatures,
+                technicianInChargeId = request.technicianInChargeId, coordinatorId = request.coordinatorId,
+            )
             store.saveAndEnqueue(
                 changed,
-                OutboxChange(ChangeKind.SUBMIT, visitId, "POST", "visits/$visitId/submit", encode(SubmitVisitRequest.serializer(), SubmitVisitRequest(cleaned)), ifMatch = null),
+                OutboxChange(ChangeKind.SUBMIT, visitId, "POST", "visits/$visitId/submit", encode(SubmitVisitRequest.serializer(), request), ifMatch = null),
                 owner = user.id,
             )
             VisitChangeResult.Changed(changed.toDomain())
         }
-    } ?: online.submit(visitId, signatures)
+    } ?: online.submit(visitId, submission)
+
+    /**
+     * From the package when the device holds one with its signers, so they can be chosen with no connection; the
+     * server checks them when the submission is sent. Otherwise the server's.
+     */
+    override suspend fun signers(): LoadResult<Signers> =
+        io { store.signers() }?.let { LoadResult.Loaded(it.toDomain()) } ?: online.signers()
 
     override suspend fun awaitingValidation(): LoadResult<List<VisitSummary>> = online.awaitingValidation()
 
@@ -320,7 +330,16 @@ class OfflineVisitsRepository(
 
     private fun <T> encode(serializer: kotlinx.serialization.KSerializer<T>, value: T): String = ApiJson.encodeToString(serializer, value)
 
-    private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
+    /**
+     * True when the visit was submitted with [request]: the same signatures ([signatures], with the technician's used)
+     * and the same signers. As on the server, a request leaving the technician's signature out matches whichever saved
+     * signature was used.
+     */
+    private fun VisitResponse.isSubmissionOf(request: SubmitVisitRequest, signatures: VisitSignaturesDto): Boolean {
+        val stored = this.signatures ?: return false
+        val sent = if (request.signatures.technician == null) signatures.copy(technician = stored.technician) else signatures
+        return sent == stored && technicianInChargeId == request.technicianInChargeId && coordinatorId == request.coordinatorId
+    }
 
     /** The store blocks on the database, so it runs off the caller's thread. */
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.Default) { block() }

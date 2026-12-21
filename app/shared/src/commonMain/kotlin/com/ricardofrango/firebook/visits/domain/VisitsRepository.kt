@@ -20,7 +20,10 @@ interface VisitsRepository {
     /** Moves [extinguisherId] from its installation into the visit's ("Mover para aqui"). */
     suspend fun moveExtinguisher(visitId: String, extinguisherId: String): AddToVisitResult
 
-    suspend fun submit(visitId: String, signatures: VisitSignatures): VisitChangeResult
+    suspend fun submit(visitId: String, submission: VisitSubmission): VisitChangeResult
+
+    /** Who can be chosen to sign a visit as technician in charge and as coordinator. */
+    suspend fun signers(): LoadResult<Signers>
 
     /** The visits submitted and not yet validated, oldest submission first. */
     suspend fun awaitingValidation(): LoadResult<List<VisitSummary>>

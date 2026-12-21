@@ -383,6 +383,22 @@ class SyncViewModelTest {
     }
 
     @Test
+    fun concludeAgain_afterARefusedSigner_reopensTheVisitAndOpensItsConclusion() = runTest {
+        enqueue(OutboxChange(ChangeKind.SUBMIT, "v1", "POST", "visits/v1/submit", """{"s":1}""", null))
+        server = { errorReply(HttpStatusCode.BadRequest, ErrorCodes.INVALID_SIGNER) }
+        engine.syncOnce()
+        val model = viewModel()
+        assertEquals(FailureReason.SIGNERS_REFUSED, (model.state.first { it.sync is SyncState.Failed }.sync as SyncState.Failed).reason)
+
+        val opened = mutableListOf<String>()
+        model.concludeAgain("v1") { opened += it }.join()
+
+        assertEquals(listOf("v1"), opened)
+        assertEquals(emptyList(), store.pending())
+        assertEquals(VisitStatus.IN_PROGRESS, store.visit("v1")?.status)
+    }
+
+    @Test
     fun discardDialog_countsTheChangesOfThatVisit() = runTest {
         conflictOn("v1")
         enqueue(save("v1", 1, 6.0), save("v2", 0, 7.0))

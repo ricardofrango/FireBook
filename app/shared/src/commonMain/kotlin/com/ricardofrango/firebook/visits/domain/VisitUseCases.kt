@@ -57,12 +57,17 @@ class AddVisitExtinguisherUseCase(private val repository: VisitsRepository) {
 
 /** Submits the visit for validation. The maintenance technician's and the customer's signatures and name are required. */
 class SubmitVisitUseCase(private val repository: VisitsRepository) {
-    suspend operator fun invoke(visitId: String, signatures: VisitSignatures): VisitChangeResult {
-        if (signatures.technician.isBlank() || signatures.customer.isBlank() || signatures.customerName.isBlank()) {
+    suspend operator fun invoke(visitId: String, submission: VisitSubmission): VisitChangeResult {
+        if (submission.technicianSignature.isBlank() || submission.customerSignature.isBlank() || submission.customerName.isBlank()) {
             return VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE)
         }
-        return repository.submit(visitId, signatures)
+        return repository.submit(visitId, submission)
     }
+}
+
+/** Who can be chosen to sign a visit as technician in charge and as coordinator. */
+class GetSignersUseCase(private val repository: VisitsRepository) {
+    suspend operator fun invoke(): LoadResult<Signers> = repository.signers()
 }
 
 /** "Tudo S": answers yes to every verification still unanswered, keeping the ones already answered. */

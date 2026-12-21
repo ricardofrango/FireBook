@@ -422,7 +422,11 @@ class VisitsRoutesTest {
         }
         assertEquals(VisitStatus.IN_PROGRESS, client.get("/visits/$visitId") { bearerAuth(admin) }.body<VisitResponse>().status)
 
-        assertEquals(HttpStatusCode.OK, submit(inCharge.id, coordinator.id).status)
+        val submitted = submit(inCharge.id, coordinator.id)
+        assertEquals(HttpStatusCode.OK, submitted.status)
+        // The visit says who was chosen, so the app can tell a resend of this submission from another
+        assertEquals(inCharge.id, submitted.body<VisitResponse>().technicianInChargeId)
+        assertEquals(coordinator.id, submitted.body<VisitResponse>().coordinatorId)
         // A resend of the same submission is accepted; one choosing someone else is not
         assertEquals(HttpStatusCode.OK, submit(inCharge.id, coordinator.id).status)
         assertEquals(ErrorCodes.VISIT_NOT_IN_PROGRESS, submit(inCharge.id, null).errorCode())

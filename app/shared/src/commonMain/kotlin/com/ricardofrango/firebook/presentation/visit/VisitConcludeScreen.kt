@@ -52,6 +52,7 @@ import com.ricardofrango.firebook.presentation.common.typeLine
 import com.ricardofrango.firebook.presentation.components.BackLink
 import com.ricardofrango.firebook.presentation.components.DetailsTopBar
 import com.ricardofrango.firebook.presentation.components.ErrorAlert
+import com.ricardofrango.firebook.presentation.components.FireBookSelectField
 import com.ricardofrango.firebook.presentation.components.FireBookTextField
 import com.ricardofrango.firebook.presentation.components.HintText
 import com.ricardofrango.firebook.presentation.components.IconBadge
@@ -65,6 +66,7 @@ import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import com.ricardofrango.firebook.visits.ConditionCode
 import com.ricardofrango.firebook.visits.VisitBlockerKind
 import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
+import com.ricardofrango.firebook.visits.domain.Signer
 import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
 import firebook.app.shared.generated.resources.Res
@@ -98,15 +100,20 @@ import firebook.app.shared.generated.resources.visit_error_not_found
 import firebook.app.shared.generated.resources.visit_installation_line
 import firebook.app.shared.generated.resources.visit_signature_area
 import firebook.app.shared.generated.resources.visit_signature_clear
-import firebook.app.shared.generated.resources.visit_signature_coordinator
+import firebook.app.shared.generated.resources.visit_signature_coordinator_technician
 import firebook.app.shared.generated.resources.visit_signature_customer
 import firebook.app.shared.generated.resources.visit_signature_empty
 import firebook.app.shared.generated.resources.visit_signature_name
 import firebook.app.shared.generated.resources.visit_signature_name_hint
 import firebook.app.shared.generated.resources.visit_signature_open
+import firebook.app.shared.generated.resources.visit_signature_saved
 import firebook.app.shared.generated.resources.visit_signature_signed
 import firebook.app.shared.generated.resources.visit_signature_technician
+import firebook.app.shared.generated.resources.visit_signature_technician_in_charge
 import firebook.app.shared.generated.resources.visit_signatures
+import firebook.app.shared.generated.resources.visit_signer_choose
+import firebook.app.shared.generated.resources.visit_signer_none_coordinator
+import firebook.app.shared.generated.resources.visit_signer_none_technician_in_charge
 import firebook.app.shared.generated.resources.visit_state_title
 import firebook.app.shared.generated.resources.visit_submit
 import firebook.app.shared.generated.resources.visit_submit_missing
@@ -327,20 +334,34 @@ internal fun ColumnScope.VisitOutcomeSummary(visit: Visit) {
 @Composable
 private fun ColumnScope.Signatures(state: VisitConcludeUiState.Content, viewModel: VisitConcludeViewModel) {
     val enabled = !state.submitting
-    SignatureBlock(
-        title = stringResource(Res.string.visit_signature_technician),
-        name = state.visit.technician.name,
-        onNameChange = null,
-        path = state.technicianSignature,
-        onPathChange = viewModel::setTechnicianSignature,
+    val technicianTitle = stringResource(Res.string.visit_signature_technician)
+    val saved = state.savedTechnicianSignature
+    if (saved != null) {
+        SavedSignatureBlock(technicianTitle, state.visit.technician.name, saved)
+    } else {
+        SignatureBlock(
+            title = technicianTitle,
+            name = state.visit.technician.name,
+            onNameChange = null,
+            path = state.technicianSignature,
+            onPathChange = viewModel::setTechnicianSignature,
+            enabled = enabled,
+        )
+    }
+    SignerBlock(
+        title = stringResource(Res.string.visit_signature_technician_in_charge),
+        signers = state.techniciansInCharge,
+        chosenId = state.technicianInChargeId,
+        onChoose = viewModel::chooseTechnicianInCharge,
+        none = stringResource(Res.string.visit_signer_none_technician_in_charge),
         enabled = enabled,
     )
-    SignatureBlock(
-        title = stringResource(Res.string.visit_signature_coordinator),
-        name = state.coordinatorName,
-        onNameChange = viewModel::setCoordinatorName,
-        path = state.coordinatorSignature,
-        onPathChange = viewModel::setCoordinatorSignature,
+    SignerBlock(
+        title = stringResource(Res.string.visit_signature_coordinator_technician),
+        signers = state.coordinators,
+        chosenId = state.coordinatorId,
+        onChoose = viewModel::chooseCoordinator,
+        none = stringResource(Res.string.visit_signer_none_coordinator),
         enabled = enabled,
     )
     SignatureBlock(
@@ -353,6 +374,61 @@ private fun ColumnScope.Signatures(state: VisitConcludeUiState.Content, viewMode
     )
     if (!state.canSubmit) HintText(stringResource(Res.string.visit_submit_missing))
     state.error?.let { ErrorAlert(stringResource(it.message()), icon = it.icon()) }
+}
+
+/** The technician's saved signature ("A minha assinatura"), shown as it will be used; it cannot be changed here. */
+@Composable
+private fun SavedSignatureBlock(title: String, name: String, path: String) {
+    VisitCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
+            Text(name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            ReadOnlySignature(path, title)
+            Text(stringResource(Res.string.visit_signature_saved), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * Who signs a line with their saved signature: with several [signers], a choice; with one, that one; with none, [none]
+ * (the line of the report stays blank). The chosen person's signature is shown.
+ */
+@Composable
+private fun SignerBlock(title: String, signers: List<Signer>, chosenId: String?, onChoose: (String) -> Unit, none: String, enabled: Boolean) {
+    val chosen = signers.firstOrNull { it.id == chosenId }
+    VisitCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
+            when {
+                signers.isEmpty() -> HintText(none)
+                signers.size == 1 -> Text(signers.single().name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                else -> FireBookSelectField(
+                    label = title,
+                    selected = chosen,
+                    options = signers,
+                    optionLabel = { it.name },
+                    onSelect = { onChoose(it.id) },
+                    placeholder = stringResource(Res.string.visit_signer_choose),
+                    enabled = enabled,
+                )
+            }
+            chosen?.let { ReadOnlySignature(it.signature, title) }
+        }
+    }
+}
+
+/** A saved signature as a small image, at most 240 dp wide, that cannot be drawn on. */
+@Composable
+private fun ReadOnlySignature(path: String, title: String) {
+    Box(modifier = Modifier.widthIn(max = 240.dp)) {
+        SignaturePad(
+            path = path,
+            onChange = {},
+            description = title,
+            state = stringResource(Res.string.visit_signature_saved),
+            enabled = false,
+        )
+    }
 }
 
 /** Who signs (fixed, or typed when [onNameChange] is set), the signature as a small image, and "Limpar". */

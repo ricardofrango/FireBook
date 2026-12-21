@@ -76,6 +76,7 @@ import com.ricardofrango.firebook.presentation.visit.VisitViewModel
 import com.ricardofrango.firebook.visits.data.VisitsRepositoryImpl
 import com.ricardofrango.firebook.visits.domain.AddVisitExtinguisherUseCase
 import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
+import com.ricardofrango.firebook.visits.domain.GetSignersUseCase
 import com.ricardofrango.firebook.visits.domain.ListVisitsAwaitingValidationUseCase
 import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
 import com.ricardofrango.firebook.visits.domain.GetExtinguisherHistoryUseCase
@@ -146,6 +147,7 @@ private val useCaseModule = module {
     factory { SaveVisitRecordUseCase(get()) }
     factory { AddVisitExtinguisherUseCase(get()) }
     factory { SubmitVisitUseCase(get()) }
+    factory { GetSignersUseCase(get()) }
     factory { GetExtinguisherHistoryUseCase(get()) }
     factory { ListInstallationReportsUseCase(get()) }
     factory { GetReportPdfUseCase(get()) }
@@ -181,7 +183,7 @@ private val viewModelModule = module {
     viewModel { params -> VisitRecordViewModel(params[0], params[1], get(), get(), get(), canCorrect = params[2]) }
     viewModel { VisitValidationViewModel(get()) }
     viewModel { params -> VisitReviewViewModel(params.get(), get(), get(), get()) }
-    viewModel { params -> VisitConcludeViewModel(params.get(), get(), get()) }
+    viewModel { params -> VisitConcludeViewModel(params.get(), get(), get(), get(), get()) }
 }
 
 /** The modules every platform loads, in order. */

@@ -7,6 +7,8 @@ import com.ricardofrango.firebook.customers.domain.UserRef
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
 import com.ricardofrango.firebook.network.ApiJson
 import com.ricardofrango.firebook.offline.db.FireBookDatabase
+import com.ricardofrango.firebook.users.api.SignerResponse
+import com.ricardofrango.firebook.users.api.SignersResponse
 import com.ricardofrango.firebook.visits.CheckCode
 import com.ricardofrango.firebook.visits.CheckValue
 import com.ricardofrango.firebook.visits.FakeVisitsRepository
@@ -21,11 +23,15 @@ import com.ricardofrango.firebook.visits.api.OfflinePackageResponse
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
 import com.ricardofrango.firebook.visits.api.PlannedExtinguisherDto
 import com.ricardofrango.firebook.visits.api.RejectionReasonDto
+import com.ricardofrango.firebook.visits.api.SubmitVisitRequest
 import com.ricardofrango.firebook.visits.api.VisitExtinguisherDto
 import com.ricardofrango.firebook.visits.api.VisitInstallationDto
 import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
 import com.ricardofrango.firebook.visits.api.VisitRecordDto
+import com.ricardofrango.firebook.visits.api.VisitSignaturesDto
 import com.ricardofrango.firebook.visits.api.WorkshopDto
+import com.ricardofrango.firebook.visits.domain.Signer
+import com.ricardofrango.firebook.visits.domain.Signers
 import com.ricardofrango.firebook.visits.domain.VisitBlocker
 import com.ricardofrango.firebook.visits.domain.AddToVisitResult
 import com.ricardofrango.firebook.visits.domain.NewVisitExtinguisher
@@ -34,6 +40,7 @@ import com.ricardofrango.firebook.visits.domain.VisitError
 import com.ricardofrango.firebook.visits.domain.VisitRecord
 import com.ricardofrango.firebook.visits.domain.VisitPreparation
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.VisitSubmission
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -64,7 +71,7 @@ class OfflineVisitsRepositoryTest {
         status = VisitExtinguisherStatus.PLANNED, record = VisitRecordDto(),
     )
 
-    private fun downloadPackage() = store.replacePackage(
+    private fun downloadPackage(signers: SignersResponse = SignersResponse(emptyList(), emptyList())) = store.replacePackage(
         OfflinePackageResponse(
             downloadedAt = "2026-07-01T08:00:00Z",
             installations = listOf(
@@ -80,12 +87,13 @@ class OfflineVisitsRepositoryTest {
             ),
             workshops = listOf(workshop),
             rejectionReasons = listOf(RejectionReasonDto("R1", "Corroido")),
+            signers = signers,
         ),
     )
 
     private val complete = VisitRecord(result = VisitResult.APPROVED, checks = CheckCode.entries.associateWith { CheckValue.YES })
 
-    private val signatures = VisitSignatures("M1 1", null, null, "M2 2", "Sr. Cliente")
+    private val signatures = VisitSubmission(technicianSignature = "M1 1", savedTechnicianSignature = false, customerSignature = "M2 2", customerName = "Sr. Cliente")
 
     private suspend fun openVisit(): String {
         downloadPackage()
@@ -203,8 +211,8 @@ class OfflineVisitsRepositoryTest {
         assertEquals(VisitChangeResult.Failed(VisitError.INCOMPLETE), repository.submit(visitId, signatures))
 
         repository.saveRecord(visitId, "e2", complete)
-        assertEquals(VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE), repository.submit(visitId, signatures.copy(customer = " ")))
-        assertEquals(VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE), repository.submit(visitId, signatures.copy(technician = "")))
+        assertEquals(VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE), repository.submit(visitId, signatures.copy(customerSignature = " ")))
+        assertEquals(VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE), repository.submit(visitId, signatures.copy(technicianSignature = "")))
 
         assertEquals(VisitStatus.IN_PROGRESS, store.visit(visitId)!!.status)
         assertEquals(emptyList(), store.pending().filter { it.change.kind == ChangeKind.SUBMIT })
@@ -221,7 +229,7 @@ class OfflineVisitsRepositoryTest {
 
         assertEquals(VisitStatus.SUBMITTED, submitted.status)
         assertEquals(now, submitted.submittedAt)
-        assertEquals(signatures, submitted.signatures)
+        assertEquals(VisitSignatures("M1 1", null, null, "M2 2", "Sr. Cliente"), submitted.signatures)
         assertEquals(
             listOf(ChangeKind.OPEN, ChangeKind.SAVE_RECORD, ChangeKind.SAVE_RECORD, ChangeKind.SUBMIT),
             store.pending().map { it.change.kind },
@@ -230,6 +238,55 @@ class OfflineVisitsRepositoryTest {
         assertEquals("POST", submit.method)
         assertEquals("visits/$visitId/submit", submit.path)
         assertEquals(VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS), repository.saveRecord(visitId, "e1", complete))
+    }
+
+    @Test
+    fun submit_withTheSavedSignatureAndChosenSigners_queuesTheIds_andLeavesTheSignatureToTheServer() = runTest {
+        val visitId = openVisit()
+        repository.saveRecord(visitId, "e1", complete)
+        repository.saveRecord(visitId, "e2", complete)
+        val submission = signatures.copy(technicianSignature = "M9 9", savedTechnicianSignature = true, technicianInChargeId = "t1", coordinatorId = "c1")
+
+        val submitted = assertIs<VisitChangeResult.Changed>(repository.submit(visitId, submission)).visit
+
+        // The device shows the signature used; the server takes the saved one
+        assertEquals("M9 9", submitted.signatures?.technician)
+        val request = ApiJson.decodeFromString(SubmitVisitRequest.serializer(), store.pending().last().change.body!!)
+        assertEquals(SubmitVisitRequest(VisitSignaturesDto(null, null, null, "M2 2", "Sr. Cliente"), "t1", "c1"), request)
+        assertEquals("t1", store.visit(visitId)?.technicianInChargeId)
+        assertEquals("c1", store.visit(visitId)?.coordinatorId)
+    }
+
+    @Test
+    fun submit_resent_isTheSameOnlyWithTheSameSigners() = runTest {
+        val visitId = openVisit()
+        repository.saveRecord(visitId, "e1", complete)
+        repository.saveRecord(visitId, "e2", complete)
+        val submission = signatures.copy(technicianInChargeId = "t1", coordinatorId = "c1")
+        assertIs<VisitChangeResult.Changed>(repository.submit(visitId, submission))
+
+        assertIs<VisitChangeResult.Changed>(repository.submit(visitId, submission))
+        assertEquals(VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS), repository.submit(visitId, submission.copy(coordinatorId = "c2")))
+        assertEquals(VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS), repository.submit(visitId, submission.copy(technicianInChargeId = null)))
+        assertEquals(1, store.pending().count { it.change.kind == ChangeKind.SUBMIT })
+    }
+
+    @Test
+    fun signers_offline_comeFromThePackage_evenAfterARestart() = runTest {
+        downloadPackage(SignersResponse(listOf(SignerResponse("t1", "Ana", "M5 5")), listOf(SignerResponse("c1", "Carla", "M7 7"))))
+        online.signersResult = LoadResult.NoConnection
+
+        // A restart: a new store and repository over the same database
+        val restarted = OfflineVisitsRepository(OfflineVisitStore(FireBookDatabase(driver), ApiJson), online, { technician }, clock, { "x" })
+
+        assertEquals(LoadResult.Loaded(Signers(listOf(Signer("t1", "Ana", "M5 5")), listOf(Signer("c1", "Carla", "M7 7")))), restarted.signers())
+    }
+
+    @Test
+    fun signers_withNoPackage_areTheServers() = runTest {
+        online.signersResult = LoadResult.Loaded(Signers(listOf(Signer("t1", "Ana", "M5 5")), emptyList()))
+
+        assertEquals(online.signersResult, repository.signers())
     }
 
     @Test
