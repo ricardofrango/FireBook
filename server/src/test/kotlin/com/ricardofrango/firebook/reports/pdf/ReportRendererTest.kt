@@ -1,18 +1,15 @@
 package com.ricardofrango.firebook.reports.pdf
 
 import com.ricardofrango.firebook.reports.domain.CustomerSnapshot
-import com.ricardofrango.firebook.reports.domain.LeadSnapshot
 import com.ricardofrango.firebook.reports.domain.ReportRow
 import com.ricardofrango.firebook.reports.domain.ReportSnapshot
 import com.ricardofrango.firebook.reports.domain.SignaturesSnapshot
 import com.ricardofrango.firebook.reports.domain.SiteSnapshot
+import com.ricardofrango.firebook.reports.domain.TechnicianInChargeSnapshot
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject
 import org.apache.pdfbox.text.PDFTextStripper
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
 import java.time.Instant
-import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -33,12 +30,12 @@ class ReportRendererTest {
         }
     }
 
-    private fun render(snapshot: ReportSnapshot, leadSignature: ByteArray? = null) = pages(renderer.render(snapshot, leadSignature))
+    private fun render(snapshot: ReportSnapshot) = pages(renderer.render(snapshot))
 
     @Test
     fun render_pageCount() {
         mapOf(1 to 4, 11 to 4, 12 to 6, 23 to 8).forEach { (rows, expected) ->
-            val count = Loader.loadPDF(renderer.render(sampleSnapshot(rows = rows), null)).use { it.numberOfPages }
+            val count = Loader.loadPDF(renderer.render(sampleSnapshot(rows = rows))).use { it.numberOfPages }
             assertEquals(expected, count, "$rows extinguishers")
         }
     }
@@ -80,7 +77,7 @@ class ReportRendererTest {
 
     @Test
     fun render_lastPage_fillsWithEmptyNumberedRows() {
-        val pdf = renderer.render(sampleSnapshot(rows = 12), null)
+        val pdf = renderer.render(sampleSnapshot(rows = 12))
         val pages = pages(pdf)
         listOf(pages[2], pages[5]).forEach { page ->
             assertEquals(11, Regex("Localização:").findAll(page).count())
@@ -112,19 +109,18 @@ class ReportRendererTest {
     @Test
     fun render_isDeterministic() {
         val snapshot = sampleSnapshot(rows = 23)
-        val signature = png()
-        assertContentEquals(renderer.render(snapshot, signature), ReportRenderer().render(snapshot, signature))
-        assertContentEquals(renderer.render(snapshot, null), renderer.render(snapshot, null))
+        assertContentEquals(renderer.render(snapshot), ReportRenderer().render(snapshot))
+        assertContentEquals(renderer.render(snapshot), renderer.render(snapshot))
     }
 
     @Test
     fun render_metadataFromTheSnapshot() {
-        Loader.loadPDF(renderer.render(sampleSnapshot(), null)).use { document ->
+        Loader.loadPDF(renderer.render(sampleSnapshot())).use { document ->
             assertEquals(Instant.parse("2026-12-18T15:30:00Z"), document.documentInformation.creationDate.toInstant())
             assertEquals(Instant.parse("2026-12-18T15:30:00Z"), document.documentInformation.modificationDate.toInstant())
             assertTrue(document.document.documentID != null)
         }
-        val idOf = { snapshot: ReportSnapshot -> Loader.loadPDF(renderer.render(snapshot, null)).use { it.document.documentID.toList().toString() } }
+        val idOf = { snapshot: ReportSnapshot -> Loader.loadPDF(renderer.render(snapshot)).use { it.document.documentID.toList().toString() } }
         assertFalse(idOf(sampleSnapshot(official = false)) == idOf(sampleSnapshot(official = true)))
     }
 
@@ -134,7 +130,7 @@ class ReportRendererTest {
             "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
         )
         val snapshot = sampleSnapshot(rows = 2).copy(
-            technicalLead = LeadSnapshot("", ""),
+            technicianInCharge = TechnicianInChargeSnapshot("", ""),
             customer = CustomerSnapshot("Cliente", "", "7"),
             site = SiteSnapshot("Loja", ""),
             workshop = "",
@@ -198,20 +194,26 @@ class ReportRendererTest {
     }
 
     @Test
-    fun render_withoutCoordinator_andWithLeadSignature() {
-        val pdf = renderer.render(sampleSnapshot(coordinator = false), png())
-        val pages = pages(pdf)
+    fun render_withoutCoordinator_leavesItsLineBlank() {
+        val pages = render(sampleSnapshot(coordinator = false))
         assertFalse("Carla Coordenadora" in pages[1])
-        Loader.loadPDF(pdf).use { document ->
-            val termoImages = document.getPage(0).resources.xObjectNames.count()
-            // The header, the footer and the lead's signature
-            assertEquals(3, termoImages)
+    }
+
+    @Test
+    fun render_termo_drawsTheTechnicianInChargesSignature() {
+        val signed = renderer.render(sampleSnapshot())
+        val unsigned = renderer.render(sampleSnapshot().let { it.copy(technicianInCharge = it.technicianInCharge.copy(signature = "")) })
+        // Strokes on the Termo (ORIGINAL and CÓPIA) only; drawn as lines, not as an image
+        listOf(0, 3).forEach { page ->
+            assertTrue(contentOf(signed, page).length > contentOf(unsigned, page).length, "page ${page + 1}")
+            assertEquals(2, Loader.loadPDF(signed).use { it.getPage(page).resources.xObjectNames.count() })
         }
+        assertEquals(contentOf(signed, 1), contentOf(unsigned, 1))
     }
 
     @Test
     fun render_termoPageIsPortrait_equipmentPagesLandscape() {
-        Loader.loadPDF(renderer.render(sampleSnapshot(rows = 12), null)).use { document ->
+        Loader.loadPDF(renderer.render(sampleSnapshot(rows = 12))).use { document ->
             document.pages.forEachIndexed { index, page ->
                 val box = page.mediaBox
                 val termo = index == 0 || index == 3
@@ -223,7 +225,7 @@ class ReportRendererTest {
 
     @Test
     fun render_usesTheClientImages() {
-        Loader.loadPDF(renderer.render(sampleSnapshot(rows = 12), null)).use { document ->
+        Loader.loadPDF(renderer.render(sampleSnapshot(rows = 12))).use { document ->
             val sizes = { index: Int ->
                 val resources = document.getPage(index).resources
                 resources.xObjectNames.map { resources.getXObject(it) }.filterIsInstance<PDImageXObject>().map { it.width to it.height }.toSet()
@@ -248,20 +250,13 @@ class ReportRendererTest {
     }
 
     @Test
-    fun render_unreadableLeadSignature_drawsTheBlankLine() {
-        val pages = render(sampleSnapshot(), leadSignature = byteArrayOf(1, 2, 3))
-        assertTrue("O responsável técnico" in pages[0])
+    fun render_termo_withoutTechnicianInCharge_leavesBlanks() {
+        val termo = render(sampleSnapshot().copy(technicianInCharge = TechnicianInChargeSnapshot("", "")))[0]
+        assertTrue("O responsável técnico" in termo)
+        assertFalse("Maria Responsável" in termo)
+        assertFalse("123456789" in termo)
     }
 
-    private fun png(): ByteArray {
-        val image = BufferedImage(300, 100, BufferedImage.TYPE_INT_RGB)
-        image.createGraphics().apply {
-            color = java.awt.Color.WHITE
-            fillRect(0, 0, 300, 100)
-            color = java.awt.Color.BLACK
-            drawLine(10, 80, 290, 20)
-            dispose()
-        }
-        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
-    }
+    /** The drawing operators of a page, to see whether a signature was drawn on it. */
+    private fun contentOf(pdf: ByteArray, page: Int) = Loader.loadPDF(pdf).use { it.getPage(page).contents.readAllBytes().decodeToString() }
 }

@@ -21,7 +21,10 @@ data class Workshop(val id: UUID, val kind: WorkshopKind, val name: String, val 
 
 data class RejectionReason(val code: String, val name: String, val component: String?, val blocking: Boolean)
 
-/** Signatures as SVG path data. The coordinator's is optional on site (to confirm with the client). */
+/**
+ * Signatures as SVG path data. The coordinator's and their typed name were signed on site only by visits concluded
+ * before the coordinator was chosen ([Visit.coordinatorId]).
+ */
 data class VisitSignatures(
     val technician: String,
     val coordinator: String?,
@@ -43,6 +46,10 @@ data class Visit(
     val submittedAt: Instant? = null,
     val submittedBy: UUID? = null,
     val signatures: VisitSignatures? = null,
+    /** Chosen at submission to sign the report as technician in charge; null leaves that line blank. */
+    val technicianInChargeId: UUID? = null,
+    /** Chosen at submission to sign the report as coordinator; null uses the on-site [VisitSignatures.coordinator], if any. */
+    val coordinatorId: UUID? = null,
     val validatedAt: Instant? = null,
     val validatedBy: UUID? = null,
     val updatedAt: Instant,

@@ -32,15 +32,18 @@ class SaveOwnSignatureUseCase(private val users: UserRepository, private val clo
     }
 }
 
+/** Whether this user can be chosen to sign a visit as [role]: active, holding that profile, with a saved signature. */
+fun User.canSignAs(role: Role): Boolean = active && role in roles && !signature.isNullOrBlank()
+
 /** Who can sign a visit as technician in charge and as coordinator: the active users of that profile with a saved signature. */
 class ListSignersUseCase(private val users: UserRepository) {
     data class Signers(val techniciansInCharge: List<User>, val coordinators: List<User>)
 
     operator fun invoke(): Signers {
-        val signers = users.findAll().filter { it.active && !it.signature.isNullOrBlank() }
+        val all = users.findAll()
         return Signers(
-            techniciansInCharge = signers.filter { Role.TECHNICIAN_IN_CHARGE in it.roles },
-            coordinators = signers.filter { Role.COORDINATOR_TECHNICIAN in it.roles },
+            techniciansInCharge = all.filter { it.canSignAs(Role.TECHNICIAN_IN_CHARGE) },
+            coordinators = all.filter { it.canSignAs(Role.COORDINATOR_TECHNICIAN) },
         )
     }
 }

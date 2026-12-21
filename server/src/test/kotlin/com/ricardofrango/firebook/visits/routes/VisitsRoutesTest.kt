@@ -6,6 +6,7 @@ import com.ricardofrango.firebook.auth.api.ChangePasswordRequest
 import com.ricardofrango.firebook.auth.api.ErrorCodes
 import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.api.LoginRequest
+import com.ricardofrango.firebook.auth.api.SaveSignatureRequest
 import com.ricardofrango.firebook.customers.api.AddressDto
 import com.ricardofrango.firebook.customers.api.CustomerRequest
 import com.ricardofrango.firebook.customers.api.CustomerResponse
@@ -21,6 +22,7 @@ import com.ricardofrango.firebook.extinguishers.api.ExtinguisherResponse
 import com.ricardofrango.firebook.module
 import com.ricardofrango.firebook.users.api.CreateUserRequest
 import com.ricardofrango.firebook.users.api.TemporaryPasswordResponse
+import com.ricardofrango.firebook.users.api.UpdateUserRequest
 import com.ricardofrango.firebook.visits.CheckCode
 import com.ricardofrango.firebook.visits.CheckValue
 import com.ricardofrango.firebook.visits.QuickOutcome
@@ -77,12 +79,16 @@ class VisitsRoutesTest {
 
     private suspend fun HttpClient.userToken(admin: String, role: Role): String = userToken(admin, setOf(role))
 
-    private suspend fun HttpClient.userToken(admin: String, roles: Set<Role>): String {
+    private suspend fun HttpClient.userToken(admin: String, roles: Set<Role>): String = user(admin, roles).token
+
+    private class SignedInUser(val token: String, val id: String, val email: String)
+
+    private suspend fun HttpClient.user(admin: String, roles: Set<Role>, name: String = "Ana Mendes"): SignedInUser {
         val email = "${UUID.randomUUID()}@alarmes24.pt"
         val created = post("/users") {
             bearerAuth(admin)
             contentType(ContentType.Application.Json)
-            setBody(CreateUserRequest(email, "Ana Mendes", roles = roles, nif = "501964843".takeIf { Role.TECHNICIAN_IN_CHARGE in roles }))
+            setBody(CreateUserRequest(email, name, roles = roles, nif = "501964843".takeIf { Role.TECHNICIAN_IN_CHARGE in roles }))
         }.body<TemporaryPasswordResponse>()
         val token = token(email, created.temporaryPassword)
         post("/auth/change-password") {
@@ -90,7 +96,28 @@ class VisitsRoutesTest {
             contentType(ContentType.Application.Json)
             setBody(ChangePasswordRequest(created.temporaryPassword, "user-password-123"))
         }
-        return token(email, "user-password-123")
+        return SignedInUser(token(email, "user-password-123"), created.user.id, email)
+    }
+
+    private suspend fun HttpClient.saveSignature(token: String, signature: String) = put("/auth/me/signature") {
+        bearerAuth(token)
+        contentType(ContentType.Application.Json)
+        setBody(SaveSignatureRequest(signature))
+    }
+
+    /** A visit whose extinguishers are all accounted for, ready to submit. */
+    private suspend fun HttpClient.readyVisit(admin: String, technician: String): String {
+        val (forno, _, ids) = setUp(admin)
+        val workshop = get("/installations/$forno/visit-preparation") { bearerAuth(admin) }.body<VisitPreparationResponse>().workshops[0].id
+        val visit = open(technician, forno, workshop).body<VisitResponse>()
+        ids.forEach { save(technician, visit.id, it, VisitRecordDto(outcome = QuickOutcome.INACCESSIBLE)) }
+        return visit.id
+    }
+
+    private suspend fun HttpClient.submit(token: String, visitId: String, request: SubmitVisitRequest) = post("/visits/$visitId/submit") {
+        bearerAuth(token)
+        contentType(ContentType.Application.Json)
+        setBody(request)
     }
 
     /** A bakery with two installations; the first has two extinguishers, the first of them due for a charge. */
@@ -327,6 +354,78 @@ class VisitsRoutesTest {
         assertEquals(HttpStatusCode.OK, submitted.status)
 
         assertEquals(HttpStatusCode.OK, client.post("/visits/${visit.id}/validate") { bearerAuth(both) }.status)
+    }
+
+    @Test
+    fun submit_withoutTheTechniciansSignature_usesTheirSavedOne() = visitsTest { client ->
+        val admin = client.token()
+        val technician = client.user(admin, setOf(Role.MAINTENANCE_TECHNICIAN))
+        val visitId = client.readyVisit(admin, technician.token)
+        val onSite = SubmitVisitRequest(VisitSignaturesDto(customer = "M5 5 L20 20", customerName = "Sofia Silva"))
+
+        // Neither drawn nor saved
+        assertEquals(ErrorCodes.MISSING_SIGNATURE, client.submit(technician.token, visitId, onSite).errorCode())
+
+        client.saveSignature(technician.token, "M1 1 L9 9")
+        val submitted = client.submit(technician.token, visitId, onSite)
+        assertEquals(HttpStatusCode.OK, submitted.status)
+        assertEquals("M1 1 L9 9", submitted.body<VisitResponse>().signatures?.technician)
+        // The device did not hear back and sends it again, after a new signature was saved
+        client.saveSignature(technician.token, "M2 2 L8 8")
+        assertEquals(HttpStatusCode.OK, client.submit(technician.token, visitId, onSite).status)
+    }
+
+    @Test
+    fun submit_aDrawnSignature_winsOverTheSavedOne() = visitsTest { client ->
+        val admin = client.token()
+        val technician = client.user(admin, setOf(Role.MAINTENANCE_TECHNICIAN))
+        client.saveSignature(technician.token, "M1 1 L9 9")
+        val visitId = client.readyVisit(admin, technician.token)
+
+        val submitted = client.submit(technician.token, visitId, SubmitVisitRequest(VisitSignaturesDto("M0 0 L10 10", customer = "M5 5 L20 20", customerName = "Sofia Silva")))
+
+        assertEquals("M0 0 L10 10", submitted.body<VisitResponse>().signatures?.technician)
+    }
+
+    @Test
+    fun submit_checksTheChosenSigners() = visitsTest { client ->
+        val admin = client.token()
+        val technician = client.user(admin, setOf(Role.MAINTENANCE_TECHNICIAN))
+        client.saveSignature(technician.token, "M1 1 L9 9")
+        val inCharge = client.user(admin, setOf(Role.TECHNICIAN_IN_CHARGE), "Rita Responsável")
+        client.saveSignature(inCharge.token, "M3 3 L7 7")
+        val coordinator = client.user(admin, setOf(Role.COORDINATOR_TECHNICIAN), "Carla Coordenadora")
+        client.saveSignature(coordinator.token, "M4 4 L6 6")
+        val unsigned = client.user(admin, setOf(Role.TECHNICIAN_IN_CHARGE))
+        val inactive = client.user(admin, setOf(Role.COORDINATOR_TECHNICIAN), "Gil Inativo")
+        client.saveSignature(inactive.token, "M4 4 L6 6")
+        client.put("/users/${inactive.id}") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody(UpdateUserRequest(inactive.email, "Gil Inativo", active = false, roles = setOf(Role.COORDINATOR_TECHNICIAN)))
+        }
+        val visitId = client.readyVisit(admin, technician.token)
+        val signatures = VisitSignaturesDto(customer = "M5 5 L20 20", customerName = "Sofia Silva")
+        suspend fun submit(inChargeId: String?, coordinatorId: String?) =
+            client.submit(technician.token, visitId, SubmitVisitRequest(signatures, technicianInChargeId = inChargeId, coordinatorId = coordinatorId))
+
+        listOf(
+            unsigned.id to null, // no saved signature
+            coordinator.id to null, // not a technician in charge
+            null to inCharge.id, // not a coordinator
+            null to inactive.id, // no longer active
+            UUID.randomUUID().toString() to null, // nobody
+            "not-an-id" to null,
+            null to "not-an-id",
+        ).forEach { (inChargeId, coordinatorId) ->
+            assertEquals(ErrorCodes.INVALID_SIGNER, submit(inChargeId, coordinatorId).errorCode(), "$inChargeId / $coordinatorId")
+        }
+        assertEquals(VisitStatus.IN_PROGRESS, client.get("/visits/$visitId") { bearerAuth(admin) }.body<VisitResponse>().status)
+
+        assertEquals(HttpStatusCode.OK, submit(inCharge.id, coordinator.id).status)
+        // A resend of the same submission is accepted; one choosing someone else is not
+        assertEquals(HttpStatusCode.OK, submit(inCharge.id, coordinator.id).status)
+        assertEquals(ErrorCodes.VISIT_NOT_IN_PROGRESS, submit(inCharge.id, null).errorCode())
     }
 
     @Test

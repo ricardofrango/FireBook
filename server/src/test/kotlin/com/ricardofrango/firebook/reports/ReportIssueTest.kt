@@ -4,7 +4,6 @@ import com.ricardofrango.firebook.auth.api.AuthResponse
 import com.ricardofrango.firebook.auth.api.LoginRequest
 import com.ricardofrango.firebook.config.DatabaseConfig
 import com.ricardofrango.firebook.config.ReportSeriesConfig
-import com.ricardofrango.firebook.config.TechnicalLeadConfig
 import com.ricardofrango.firebook.customers.api.AddressDto
 import com.ricardofrango.firebook.customers.api.CustomerRequest
 import com.ricardofrango.firebook.customers.api.CustomerResponse
@@ -26,10 +25,6 @@ import com.ricardofrango.firebook.extinguishers.data.PostgresExtinguisherReposit
 import com.ricardofrango.firebook.extinguishers.domain.ChangeExtinguisherStatusUseCase
 import com.ricardofrango.firebook.module
 import com.ricardofrango.firebook.reports.data.PostgresReportRepository
-import com.ricardofrango.firebook.extinguishers.domain.InMemoryFileStorage
-import com.ricardofrango.firebook.storage.FileStorage
-import com.ricardofrango.firebook.storage.StorageException
-import com.ricardofrango.firebook.storage.StoredFile
 import com.ricardofrango.firebook.reports.domain.IssueReportUseCase
 import com.ricardofrango.firebook.reports.domain.ReportRepository
 import com.ricardofrango.firebook.reports.domain.ReportSnapshot
@@ -48,6 +43,16 @@ import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
 import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
 import com.ricardofrango.firebook.visits.domain.VisitError
+import com.ricardofrango.firebook.auth.Role
+import com.ricardofrango.firebook.reports.domain.TechnicianInChargeSnapshot
+import com.ricardofrango.firebook.reports.pdf.ReportRenderer
+import com.ricardofrango.firebook.users.api.CreateUserRequest
+import com.ricardofrango.firebook.users.api.ManagedUserResponse
+import com.ricardofrango.firebook.users.api.TemporaryPasswordResponse
+import com.ricardofrango.firebook.users.api.UpdateUserRequest
+import org.apache.pdfbox.Loader
+import org.apache.pdfbox.text.PDFTextStripper
+import java.time.Instant
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.contentnegotiation.*
@@ -71,8 +76,6 @@ class ReportIssueTest {
                 database,
                 "firebook.auth.bootstrapAdmin.email" to ADMIN_EMAIL,
                 "firebook.auth.bootstrapAdmin.password" to ADMIN_PASSWORD,
-                "firebook.report.technicalLead.name" to "Rui Lopes",
-                "firebook.report.technicalLead.nif" to "123456789",
             )
         }
         application { module() }
@@ -111,8 +114,12 @@ class ReportIssueTest {
         return Site(customer.id, installation)
     }
 
-    /** A visit to a new site, submitted and waiting to be validated. */
-    private suspend fun HttpClient.submittedVisit(admin: String, site: Site): String {
+    /** A visit to a new site, submitted with [request] and waiting to be validated. */
+    private suspend fun HttpClient.submittedVisit(
+        admin: String,
+        site: Site,
+        request: SubmitVisitRequest = SubmitVisitRequest(VisitSignaturesDto(technician = "M0 0 L10 10", customer = "M5 5 L20 20", customerName = "Sofia Silva")),
+    ): String {
         val preparation = get("/installations/${site.installationId}/visit-preparation") { bearerAuth(admin) }.body<VisitPreparationResponse>()
         val visit = post("/installations/${site.installationId}/visits") {
             bearerAuth(admin)
@@ -125,11 +132,12 @@ class ReportIssueTest {
             contentType(ContentType.Application.Json)
             setBody(VisitRecordDto(outcome = QuickOutcome.INACCESSIBLE))
         }
-        post("/visits/${visit.id}/submit") {
+        val submitted = post("/visits/${visit.id}/submit") {
             bearerAuth(admin)
             contentType(ContentType.Application.Json)
-            setBody(SubmitVisitRequest(VisitSignaturesDto(technician = "M0 0 L10 10", customer = "M5 5 L20 20", customerName = "Sofia Silva")))
+            setBody(request)
         }
+        assertEquals(HttpStatusCode.OK, submitted.status)
         return visit.id
     }
 
@@ -152,6 +160,92 @@ class ReportIssueTest {
 
     private fun snapshotOf(report: VisitReport) = Json.decodeFromString<ReportSnapshot>(report.snapshotJson)
 
+    /** A user created by the administrator, with [signature] saved as their own. @return their ID */
+    private suspend fun HttpClient.signer(admin: String, name: String, roles: Set<Role>, nif: String? = null, signature: String): String {
+        val id = post("/users") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody(CreateUserRequest("${UUID.randomUUID()}@alarmes24.pt", name, roles = roles, nif = nif))
+        }.body<TemporaryPasswordResponse>().user.id
+        saveSignature(id, signature)
+        return id
+    }
+
+    // Only the user can save their own signature through the API; setting it here spares signing each of them in
+    private fun saveSignature(userId: String, signature: String) =
+        withDatabase { PostgresUserRepository(it).updateSignature(UUID.fromString(userId), signature, Instant.now()) }
+
+    private suspend fun HttpClient.editUser(admin: String, id: String, change: (UpdateUserRequest) -> UpdateUserRequest) {
+        val user = get("/users") { bearerAuth(admin) }.body<List<ManagedUserResponse>>().single { it.id == id }
+        val response = put("/users/$id") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody(change(UpdateUserRequest(user.email, user.name, active = user.active, nif = user.nif, roles = user.roles)))
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+    }
+
+    private fun termoOf(snapshot: ReportSnapshot) = Loader.loadPDF(ReportRenderer().render(snapshot)).use { document ->
+        PDFTextStripper().apply { endPage = 1 }.getText(document).replace(Regex("\\s+"), " ")
+    }
+
+    private fun equipmentPageOf(snapshot: ReportSnapshot) = Loader.loadPDF(ReportRenderer().render(snapshot)).use { document ->
+        PDFTextStripper().apply {
+            startPage = 2
+            endPage = 2
+        }.getText(document).replace(Regex("\\s+"), " ")
+    }
+
+    @Test
+    fun report_freezesTheChosenSigners_asTheyAreAtValidation() = reportTest { client ->
+        val admin = client.login()
+        val inCharge = client.signer(admin, "Rita Responsável", setOf(Role.TECHNICIAN_IN_CHARGE), nif = "501964843", signature = "M3 3 L7 7")
+        val coordinator = client.signer(admin, "Carla Coordenadora", setOf(Role.COORDINATOR_TECHNICIAN), signature = "M4 4 L6 6")
+        val visitId = client.submittedVisit(
+            admin, client.site(admin),
+            SubmitVisitRequest(
+                VisitSignaturesDto(technician = "M0 0 L10 10", customer = "M5 5 L20 20", customerName = "Sofia Silva"),
+                technicianInChargeId = inCharge, coordinatorId = coordinator,
+            ),
+        )
+        // Between submission and validation: a new signature, and the coordinator leaves; neither blocks validating
+        saveSignature(inCharge, "M9 9 L1 1")
+        client.editUser(admin, coordinator) { it.copy(active = false) }
+
+        assertEquals(HttpStatusCode.OK, client.validate(admin, visitId).status)
+
+        val issued = snapshotOf(assertNotNull(reportOf(visitId)))
+        assertEquals(TechnicianInChargeSnapshot("Rita Responsável", "501964843", "M9 9 L1 1"), issued.technicianInCharge)
+        assertEquals("M4 4 L6 6", issued.signatures.coordinator)
+        assertEquals("Carla Coordenadora", issued.signatures.coordinatorName)
+        assertTrue("Eu Rita Responsável, contribuinte n.º 501964843" in termoOf(issued), termoOf(issued))
+        assertTrue("Carla Coordenadora" in equipmentPageOf(issued))
+
+        // Later changes never alter the report
+        client.editUser(admin, inCharge) { it.copy(name = "Rita Nova", nif = "123456789") }
+        saveSignature(inCharge, "M5 5 L5 9")
+        assertEquals(issued, snapshotOf(assertNotNull(reportOf(visitId))))
+    }
+
+    @Test
+    fun report_ofAVisitSignedOnSiteByTheCoordinator_keepsThatSignature() = reportTest { client ->
+        val admin = client.login()
+        // As an app version from before the coordinator was chosen sends it
+        val visitId = client.submittedVisit(
+            admin, client.site(admin),
+            SubmitVisitRequest(VisitSignaturesDto("M0 0 L10 10", coordinator = "M1 1 L2 2", coordinatorName = "Carlos No Local", customer = "M5 5 L20 20", customerName = "Sofia Silva")),
+        )
+
+        client.validate(admin, visitId)
+
+        val issued = snapshotOf(assertNotNull(reportOf(visitId)))
+        assertEquals("M1 1 L2 2", issued.signatures.coordinator)
+        assertEquals("Carlos No Local", issued.signatures.coordinatorName)
+        assertEquals(TechnicianInChargeSnapshot("", "", ""), issued.technicianInCharge)
+        assertTrue("Carlos No Local" in equipmentPageOf(issued))
+        assertTrue("O responsável técnico" in termoOf(issued))
+    }
+
     @Test
     fun validating_issuesAReportWithTheNextNumber() = reportTest { client ->
         val admin = client.login()
@@ -167,7 +261,6 @@ class ReportIssueTest {
         val snapshot = snapshotOf(report)
         assertEquals("PROV $year/0001", snapshot.number)
         assertFalse(snapshot.official)
-        assertEquals("Rui Lopes", snapshot.technicalLead.name)
         assertEquals("Padaria Sol Nascente", snapshot.customer.name)
         assertEquals("Sofia Silva", snapshot.signatures.customerName)
         assertEquals(1, snapshot.rows.size)
@@ -227,7 +320,7 @@ class ReportIssueTest {
                 GetVisitUseCase(visits, getInstallation, extinguishers), visits, installations, extinguishers,
                 ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock), clock,
                 transactor = PostgresTransactor(exposed),
-                issueReport = IssueReportUseCase(failingReports, ReportSeriesConfig(), TechnicalLeadConfig(), users, InMemoryFileStorage(), clock),
+                issueReport = IssueReportUseCase(failingReports, ReportSeriesConfig(), users, clock),
             )
             val actor = users.findByEmail(ADMIN_EMAIL)!!.id
 
@@ -257,7 +350,7 @@ class ReportIssueTest {
                 GetVisitUseCase(visits, getInstallation, extinguishers), visits, installations, extinguishers,
                 ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock), clock,
                 transactor = PostgresTransactor(exposed),
-                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), TechnicalLeadConfig(), users, InMemoryFileStorage(), clock),
+                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), users, clock),
                 afterValidation = {
                     called = true
                     error("The bucket is down")
@@ -270,64 +363,6 @@ class ReportIssueTest {
             assertTrue(called)
             assertEquals(VisitStatus.VALIDATED, visits.findById(visitId)!!.status)
             assertNotNull(reports.findByVisit(visitId))
-        }
-    }
-
-    @Test
-    fun issue_succeeds_whenSignatureReadFails() = reportTest { client ->
-        val admin = client.login()
-        val visitId = UUID.fromString(client.submittedVisit(admin, client.site(admin)))
-
-        withDatabase { exposed ->
-            val visits = PostgresVisitRepository(exposed)
-            val installations = PostgresInstallationRepository(exposed)
-            val extinguishers = PostgresExtinguisherRepository(exposed)
-            val users = PostgresUserRepository(exposed)
-            val getInstallation = GetInstallationUseCase(installations, PostgresCustomerRepository(exposed))
-            val reports = PostgresReportRepository(exposed)
-            val clock = Clock.systemUTC()
-            val storage = object : FileStorage by InMemoryFileStorage() {
-                override fun get(key: String): StoredFile? = throw StorageException("down")
-            }
-            val validate = ValidateVisitUseCase(
-                GetVisitUseCase(visits, getInstallation, extinguishers), visits, installations, extinguishers,
-                ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock), clock,
-                transactor = PostgresTransactor(exposed),
-                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), TechnicalLeadConfig(), users, storage, clock),
-            )
-
-            val result = validate(users.findByEmail(ADMIN_EMAIL)!!.id, visitId)
-
-            assertEquals(VisitChangeResult.Changed, result)
-            assertNull(snapshotOf(reports.findByVisit(visitId)!!).technicalLead.signatureSha256)
-        }
-    }
-
-    @Test
-    fun issue_recordsTheHashOfTheLeadSignature() = reportTest { client ->
-        val admin = client.login()
-        val visitId = UUID.fromString(client.submittedVisit(admin, client.site(admin)))
-
-        withDatabase { exposed ->
-            val visits = PostgresVisitRepository(exposed)
-            val installations = PostgresInstallationRepository(exposed)
-            val extinguishers = PostgresExtinguisherRepository(exposed)
-            val users = PostgresUserRepository(exposed)
-            val getInstallation = GetInstallationUseCase(installations, PostgresCustomerRepository(exposed))
-            val reports = PostgresReportRepository(exposed)
-            val clock = Clock.systemUTC()
-            val storage = InMemoryFileStorage().also { it.put("company/technical-lead-signature.png", "sig".toByteArray(), "image/png") }
-            val validate = ValidateVisitUseCase(
-                GetVisitUseCase(visits, getInstallation, extinguishers), visits, installations, extinguishers,
-                ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock), clock,
-                transactor = PostgresTransactor(exposed),
-                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), TechnicalLeadConfig(), users, storage, clock),
-            )
-
-            val result = validate(users.findByEmail(ADMIN_EMAIL)!!.id, visitId)
-
-            assertEquals(VisitChangeResult.Changed, result)
-            assertEquals("a543997d84f12798350c09bdef2cdb171bf41ed3e4a5f808af2feb0c56263009", snapshotOf(reports.findByVisit(visitId)!!).technicalLead.signatureSha256)
         }
     }
 
@@ -349,7 +384,7 @@ class ReportIssueTest {
                 GetVisitUseCase(visits, getInstallation, extinguishers), visits, installations, extinguishers,
                 ChangeExtinguisherStatusUseCase(extinguishers, getInstallation, clock), clock,
                 transactor = PostgresTransactor(exposed),
-                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), TechnicalLeadConfig(), users, InMemoryFileStorage(), clock),
+                issueReport = IssueReportUseCase(reports, ReportSeriesConfig(), users, clock),
             )
             val actor = users.findByEmail(ADMIN_EMAIL)!!.id
             val ready = java.util.concurrent.CyclicBarrier(2)

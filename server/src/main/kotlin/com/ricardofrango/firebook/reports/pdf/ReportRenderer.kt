@@ -33,8 +33,8 @@ class ReportRenderer(val version: Int = 1) {
         require(version == 1) { "Unknown report layout version $version" }
     }
 
-    /** The PDF of [snapshot]; [leadSignature] is the technical lead's signature image (PNG or JPEG), if configured. */
-    fun render(snapshot: ReportSnapshot, leadSignature: ByteArray?): ByteArray = PDDocument().use { document ->
+    /** The PDF of [snapshot]. */
+    fun render(snapshot: ReportSnapshot): ByteArray = PDDocument().use { document ->
         val fonts = Fonts(
             regular = PDType0Font.load(document, resource("fonts/inter_regular.ttf").inputStream(), true),
             bold = PDType0Font.load(document, resource("fonts/inter_bold.ttf").inputStream(), true),
@@ -44,12 +44,10 @@ class ReportRenderer(val version: Int = 1) {
             footer = PDImageXObject.createFromByteArray(document, resource("footer.png"), "footer"),
             certification = PDImageXObject.createFromByteArray(document, resource("certification.jpg"), "certification"),
         )
-        // An unreadable image leaves the space to sign by hand, rather than no report
-        val signature = leadSignature?.let { runCatching { PDImageXObject.createFromByteArray(document, it, "lead-signature") }.getOrNull() }
         val pages = snapshot.rows.chunked(ROWS_PER_PAGE).ifEmpty { listOf(emptyList()) }
 
         for (copy in Copy.entries) {
-            draw(document, fonts, PORTRAIT) { termoPage(snapshot, copy, images, signature) }
+            draw(document, fonts, PORTRAIT) { termoPage(snapshot, copy, images) }
             pages.forEachIndexed { index, rows ->
                 draw(document, fonts, LANDSCAPE) { equipmentPage(snapshot, copy, images, rows, index + 1, pages.size) }
             }
@@ -83,7 +81,7 @@ class ReportRenderer(val version: Int = 1) {
 
     // Page 1 of each set: the Termo, portrait
 
-    private fun Page.termoPage(snapshot: ReportSnapshot, copy: Copy, images: Images, signature: PDImageXObject?) {
+    private fun Page.termoPage(snapshot: ReportSnapshot, copy: Copy, images: Images) {
         provisionalMark(snapshot)
         val imageWidth = width - 2 * TERMO_IMAGE_MARGIN
         val imageHeight = imageWidth * images.header.height / images.header.width
@@ -155,16 +153,13 @@ class ReportRenderer(val version: Int = 1) {
             }
         }
 
-        // "O responsável técnico" on the right, the lead's signature under it, or room to sign by hand
+        // "O responsável técnico" on the right, the technician in charge's signature under it, or room to sign by hand
         val captionLeft = left + textWidth * 0.55f
         // Lower when there is room, as the template; beside "Castelo Branco, …" when the text is long, to keep room to sign
         baseline = minOf(maxOf(baseline + 18f, footerTop - 110f), footerTop - 78f)
         text(fit(printable(caption, fonts.regular), fonts.regular, TERMO_SIZE, textWidth * 0.45f), fonts.regular, TERMO_SIZE, captionLeft, baseline)
-        if (signature != null) {
-            val room = footerTop - baseline - 10f
-            val scale = minOf(170f / signature.width, minOf(70f, room) / signature.height)
-            image(signature, captionLeft, baseline + 6f, signature.width * scale, signature.height * scale)
-        }
+        val signatureHeight = minOf(TERMO_SIGNATURE_HEIGHT, footerTop - baseline - 10f)
+        stream.drawSignature(snapshot.technicianInCharge.signature, captionLeft, height - (baseline + 6f + signatureHeight), signatureHeight * 3, signatureHeight)
     }
 
     /** The title, subtitle and paragraphs of the Termo, with the snapshot's values in place of `{…}`. */
@@ -174,8 +169,8 @@ class ReportRenderer(val version: Int = 1) {
             "site.address" to snapshot.site.address,
             "customer.name" to snapshot.customer.name,
             "customer.nif" to snapshot.customer.nif,
-            "lead.name" to snapshot.technicalLead.name,
-            "lead.nif" to snapshot.technicalLead.nif,
+            "technicianInCharge.name" to snapshot.technicianInCharge.name,
+            "technicianInCharge.nif" to snapshot.technicianInCharge.nif,
             "company.name" to snapshot.company.name,
             "company.nif" to snapshot.company.nif,
             "company.headOffice" to snapshot.company.headOffice,
@@ -480,6 +475,9 @@ class ReportRenderer(val version: Int = 1) {
         const val TERMO_RIGHT = 50f
         const val TERMO_SIZE = 10.5f
         const val TERMO_LEADING = 15f
+
+        /** The Termo's signature, at most this high and three times as wide (the pad's 600×200 box). */
+        const val TERMO_SIGNATURE_HEIGHT = 56f
         const val FIELD_LINE_SIZE = 11.5f
         const val BLANK = "____________________"
         val PLACEHOLDER = Regex("\\{([A-Za-z.]+)}")

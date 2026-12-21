@@ -170,6 +170,9 @@ object ErrorCodes {
     /** A saved signature is longer than allowed. */
     const val SIGNATURE_TOO_LONG = "signature_too_long"
 
+    /** A chosen technician in charge or coordinator is not an active user of that profile with a saved signature. */
+    const val INVALID_SIGNER = "invalid_signer"
+
     /** Validating or correcting a visit that is not awaiting validation. */
     const val VISIT_NOT_SUBMITTED = "visit_not_submitted"
 

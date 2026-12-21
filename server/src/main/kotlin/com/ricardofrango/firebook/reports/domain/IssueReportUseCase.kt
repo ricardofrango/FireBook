@@ -2,18 +2,13 @@ package com.ricardofrango.firebook.reports.domain
 
 import com.ricardofrango.firebook.auth.domain.UserRepository
 import com.ricardofrango.firebook.config.ReportSeriesConfig
-import com.ricardofrango.firebook.config.TechnicalLeadConfig
-import com.ricardofrango.firebook.storage.FileStorage
 import com.ricardofrango.firebook.visits.domain.VisitDetails
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import org.slf4j.LoggerFactory
 import java.security.MessageDigest
 import java.time.Clock
 import java.time.ZoneId
 import java.util.UUID
-
-const val LEAD_SIGNATURE_KEY = "company/technical-lead-signature.png"
 
 fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
@@ -30,9 +25,7 @@ private val LISBON = ZoneId.of("Europe/Lisbon")
 class IssueReportUseCase(
     private val reports: ReportRepository,
     private val series: ReportSeriesConfig,
-    private val lead: TechnicalLeadConfig,
     private val users: UserRepository,
-    private val storage: FileStorage,
     private val clock: Clock,
 ) {
     /** [actorId] is the person validating. */
@@ -45,9 +38,10 @@ class IssueReportUseCase(
             // From the configuration, never from the stored series row
             official = series.official,
             issuedAt = issuedAt,
-            lead = lead,
             technicianName = users.findById(details.visit.technicianId)?.name.orEmpty(),
-            leadSignatureSha256 = leadSignatureHash(),
+            // As they are now, even if no longer able to sign: they were when the visit was submitted
+            technicianInCharge = details.visit.technicianInChargeId?.let(users::findById),
+            coordinator = details.visit.coordinatorId?.let(users::findById),
         )
         val report = VisitReport(
             id = UUID.randomUUID(),
@@ -64,17 +58,5 @@ class IssueReportUseCase(
         )
         reports.insert(report)
         return report
-    }
-
-    // Validation must never fail because of the signature: no hash simply means no signature image on the report
-    private fun leadSignatureHash(): String? = try {
-        storage.get(LEAD_SIGNATURE_KEY)?.bytes?.let(::sha256Hex)
-    } catch (e: Exception) {
-        log.warn("The technical lead's signature could not be read; the report will have none", e)
-        null
-    }
-
-    private companion object {
-        val log = LoggerFactory.getLogger(IssueReportUseCase::class.java)
     }
 }

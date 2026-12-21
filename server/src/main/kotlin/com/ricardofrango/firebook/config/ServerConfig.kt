@@ -16,7 +16,6 @@ data class ServerConfig(
     val planning: PlanningConfig = PlanningConfig(),
     val storage: StorageConfig,
     val reportSeries: ReportSeriesConfig = ReportSeriesConfig(),
-    val technicalLead: TechnicalLeadConfig = TechnicalLeadConfig(),
 ) {
     companion object {
         /**
@@ -38,7 +37,6 @@ data class ServerConfig(
                 planning = PlanningConfig.from(config),
                 storage = StorageConfig.from(config, environment),
                 reportSeries = ReportSeriesConfig.from(config, environment),
-                technicalLead = TechnicalLeadConfig.from(config),
             )
         }
 
@@ -143,19 +141,6 @@ data class ReportSeriesConfig(
                 "REPORT_SERIES_OFFICIAL must be true in prod: prod never issues provisional reports"
             }
             return series
-        }
-    }
-}
-
-/** The technical lead whose name and NIF are printed on the report (`REPORT_TECHNICAL_LEAD_NAME`, `REPORT_TECHNICAL_LEAD_NIF`). */
-data class TechnicalLeadConfig(val name: String? = null, val nif: String? = null) {
-    companion object {
-        fun from(config: ApplicationConfig): TechnicalLeadConfig {
-            fun optional(path: String) = config.propertyOrNull(path)?.getString()?.trim()?.takeIf { it.isNotEmpty() }
-            return TechnicalLeadConfig(
-                name = optional("firebook.report.technicalLead.name"),
-                nif = optional("firebook.report.technicalLead.nif"),
-            )
         }
     }
 }

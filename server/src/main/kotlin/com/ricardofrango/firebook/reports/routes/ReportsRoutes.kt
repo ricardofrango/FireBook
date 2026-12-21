@@ -11,6 +11,7 @@ import com.ricardofrango.firebook.extinguishers.routes.respondStorageUnavailable
 import com.ricardofrango.firebook.reports.domain.ReportFiles
 import com.ricardofrango.firebook.reports.domain.ReportRepository
 import com.ricardofrango.firebook.reports.domain.ReportSnapshot
+import com.ricardofrango.firebook.reports.domain.ReportSnapshotJson
 import com.ricardofrango.firebook.reports.domain.VisitReport
 import com.ricardofrango.firebook.reports.domain.fileName
 import com.ricardofrango.firebook.storage.StorageException
@@ -29,7 +30,6 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -83,7 +83,7 @@ private val DISPLAY_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 /** The report as the apps list it. Reads the snapshot (never compares its text) and resolves who issued it. */
 fun VisitReport.toDto(users: UserRepository): ReportDto {
-    val snapshot = Json.decodeFromString<ReportSnapshot>(snapshotJson)
+    val snapshot = ReportSnapshotJson.decodeFromString<ReportSnapshot>(snapshotJson)
     return ReportDto(
         visitId = visitId.toString(),
         number = number.display,

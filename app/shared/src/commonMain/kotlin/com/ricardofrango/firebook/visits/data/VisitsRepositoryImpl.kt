@@ -256,7 +256,7 @@ internal fun VisitResponse.toDomain() = Visit(
     rejectionReasons = rejectionReasons.map { RejectionReason(it.code, it.name, it.component, it.blocking) },
     validatedAt = validatedAt?.let(Instant::parse),
     validatedBy = validatedBy?.let { UserRef(it.id, it.name) },
-    signatures = signatures?.let { VisitSignatures(it.technician, it.coordinator, it.coordinatorName, it.customer, it.customerName) },
+    signatures = signatures?.let { VisitSignatures(it.technician.orEmpty(), it.coordinator, it.coordinatorName, it.customer, it.customerName) },
     corrections = corrections.map { VisitCorrection(it.extinguisherId, it.extinguisherNumber, it.reason, Instant.parse(it.correctedAt), UserRef(it.correctedBy.id, it.correctedBy.name)) },
     report = report?.toDomain(),
 )

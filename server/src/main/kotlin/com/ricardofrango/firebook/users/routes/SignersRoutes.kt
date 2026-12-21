@@ -21,15 +21,16 @@ fun Route.signersRoutes(listSigners: ListSignersUseCase) {
         withRoles(*Role.entries.toTypedArray()) {
             get("/signers") {
                 val signers = withContext(Dispatchers.IO) { listSigners() }
-                call.respond(
-                    SignersResponse(
-                        techniciansInCharge = signers.techniciansInCharge.map { it.toSigner() },
-                        coordinators = signers.coordinators.map { it.toSigner() },
-                    ),
-                )
+                call.respond(signers.toResponse())
             }
         }
     }
 }
+
+/** The signers as `GET /signers` and the offline package return them. */
+fun ListSignersUseCase.Signers.toResponse() = SignersResponse(
+    techniciansInCharge = techniciansInCharge.map { it.toSigner() },
+    coordinators = coordinators.map { it.toSigner() },
+)
 
 private fun User.toSigner() = SignerResponse(id = id.toString(), name = name, signature = signature!!)

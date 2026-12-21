@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.reports.domain
 
-import com.ricardofrango.firebook.config.TechnicalLeadConfig
+import com.ricardofrango.firebook.auth.Role
+import com.ricardofrango.firebook.auth.domain.User
 import com.ricardofrango.firebook.customers.CustomerStatus
 import com.ricardofrango.firebook.customers.InstallationStatus
 import com.ricardofrango.firebook.customers.MaintenancePeriodicity
@@ -40,7 +41,8 @@ import kotlin.test.assertTrue
 class ReportSnapshotTest {
     private val issuedAt = Instant.parse("2026-12-18T23:30:00Z")
     private val number = ReportNumber("PROV", 2026, 1, "PROV 2026/0001")
-    private val lead = TechnicalLeadConfig("Maria Responsável", "123456789")
+    private val inCharge = User(UUID.randomUUID(), "r@x.pt", "Maria Responsável", Role.TECHNICIAN_IN_CHARGE, true, "h", nif = "123456789", signature = "M3 3L9 9")
+    private val coordinator = User(UUID.randomUUID(), "c@x.pt", "Carlos Coordenador", Role.COORDINATOR_TECHNICIAN, true, "h", signature = "M4 4L8 8")
     private val audit = AuditInfo(Instant.EPOCH, UUID.randomUUID(), Instant.EPOCH, UUID.randomUUID())
 
     private val fullRecord = VisitRecord(
@@ -71,6 +73,7 @@ class ReportSnapshotTest {
         workshop: Workshop = Workshop(UUID.randomUUID(), WorkshopKind.FIXED, "Castelo Branco", "Quinta Dr. Beirão, 6000-140 Castelo Branco", null),
         signatures: VisitSignatures? = VisitSignatures("M0 0L10 10", "M1 1L5 5", "Carla Coordenadora", "M2 2L6 6", "Cliente Silva"),
         address: Address = Address("Rua A, 1", "6000-001", "Castelo Branco"),
+        coordinatorId: UUID? = null,
     ): VisitDetails {
         val customer = Customer(
             UUID.randomUUID(), "1042", "Cliente SA", taxNumber, Address(), MainContact(), emptyList(), CustomerStatus.ACTIVE, null, false, false, audit,
@@ -81,14 +84,14 @@ class ReportSnapshotTest {
         )
         val visit = Visit(
             UUID.randomUUID(), installation.id, VisitStatus.SUBMITTED, workshop.id, UUID.randomUUID(), Instant.EPOCH, LocalDate.of(2026, 12, 17),
-            true, signatures = signatures, updatedAt = Instant.EPOCH, updatedBy = UUID.randomUUID(),
+            true, signatures = signatures, coordinatorId = coordinatorId, updatedAt = Instant.EPOCH, updatedBy = UUID.randomUUID(),
         )
         val extinguishers = rows.mapIndexed { i, (record, e) -> VisitExtinguisher(visit.id, e.id, i, false, emptySet(), record) to e }
         return VisitDetails(visit, InstallationDetails(installation, customer), workshop, extinguishers, emptyMap(), emptyList())
     }
 
-    private fun snapshot(details: VisitDetails, lead: TechnicalLeadConfig = this.lead) =
-        reportSnapshot(details, number, official = false, issuedAt = issuedAt, lead = lead, technicianName = "Tiago Técnico")
+    private fun snapshot(details: VisitDetails, technicianInCharge: User? = inCharge, coordinator: User? = null) =
+        reportSnapshot(details, number, official = false, issuedAt = issuedAt, technicianName = "Tiago Técnico", technicianInCharge = technicianInCharge, coordinator = coordinator)
 
     @Test
     fun snapshot_hasEveryColumn_inTemplateOrder() {
@@ -112,7 +115,7 @@ class ReportSnapshotTest {
         assertEquals("Cliente SA", s.customer.name)
         assertEquals("Rua A, 1, 6000-001 Castelo Branco", s.site.address)
         assertEquals("Quinta Dr. Beirão, 6000-140 Castelo Branco", s.workshop)
-        assertEquals(LeadSnapshot("Maria Responsável", "123456789"), s.technicalLead)
+        assertEquals(TechnicianInChargeSnapshot("Maria Responsável", "123456789", "M3 3L9 9"), s.technicianInCharge)
         assertEquals(CompanyProfile.NAME, s.company.name)
         assertEquals("519 150 112", s.company.nif)
         assertEquals(CompanyProfile.TEMPLATE_CODE, s.templateCode)
@@ -122,7 +125,7 @@ class ReportSnapshotTest {
     @Test
     fun snapshot_issueDate_isLisbonDate() {
         // 23:30 UTC in summer is already the next day in Lisbon
-        val s = reportSnapshot(details(), number, true, Instant.parse("2026-07-01T23:30:00Z"), lead, "T")
+        val s = reportSnapshot(details(), number, true, Instant.parse("2026-07-01T23:30:00Z"), "T", null, null)
         assertEquals("02/07/2026", s.issueDate)
     }
 
@@ -132,7 +135,7 @@ class ReportSnapshotTest {
         val record = VisitRecord(result = VisitResult.REJECTED)
         val s = snapshot(
             details(rows = listOf(record to bare), taxNumber = null, address = Address()),
-            lead = TechnicalLeadConfig(),
+            technicianInCharge = null,
         )
         val row = s.rows.single()
         assertEquals("", row.registry)
@@ -151,7 +154,7 @@ class ReportSnapshotTest {
         assertEquals("REJ", row.result)
         assertEquals("", s.customer.nif)
         assertEquals("", s.site.address)
-        assertEquals(LeadSnapshot("", ""), s.technicalLead)
+        assertEquals(TechnicianInChargeSnapshot("", "", ""), s.technicianInCharge)
         assertFalse(Json.encodeToString(ReportSnapshot.serializer(), s).contains("null"))
     }
 
@@ -183,11 +186,32 @@ class ReportSnapshotTest {
     }
 
     @Test
-    fun snapshot_recordsTheLeadSignatureHash_andOlderSnapshotsStillDecode() {
-        val s = reportSnapshot(details(), number, false, issuedAt, lead, "T", leadSignatureSha256 = "abc")
-        assertEquals("abc", s.technicalLead.signatureSha256)
-        val old = Json.encodeToString(ReportSnapshot.serializer(), s).replace(",\"signatureSha256\":\"abc\"", "")
-        assertNull(Json.decodeFromString(ReportSnapshot.serializer(), old).technicalLead.signatureSha256)
+    fun snapshot_chosenCoordinator_replacesTheOnSiteSignature() {
+        val s = snapshot(details(coordinatorId = coordinator.id), coordinator = coordinator)
+        assertEquals("M4 4L8 8", s.signatures.coordinator)
+        assertEquals("Carlos Coordenador", s.signatures.coordinatorName)
+    }
+
+    @Test
+    fun snapshot_chosenCoordinatorGone_leavesTheLineBlank() {
+        val s = snapshot(details(coordinatorId = UUID.randomUUID()), coordinator = null)
+        assertNull(s.signatures.coordinator)
+        assertNull(s.signatures.coordinatorName)
+    }
+
+    @Test
+    fun snapshot_chosenSignerWithoutSignatureNow_keepsTheirNameOnly() {
+        val s = snapshot(details(), technicianInCharge = inCharge.copy(signature = null, active = false))
+        assertEquals(TechnicianInChargeSnapshot("Maria Responsável", "123456789", ""), s.technicianInCharge)
+    }
+
+    @Test
+    fun olderSnapshots_withTheTechnicalLeadsHash_stillDecode() {
+        val s = snapshot(details(), technicianInCharge = null).copy(technicianInCharge = TechnicianInChargeSnapshot("Rui Lopes", "123456789"))
+        val old = Json.encodeToString(ReportSnapshot.serializer(), s)
+            .replace("\"technicalLead\":{\"name\":\"Rui Lopes\",\"nif\":\"123456789\"}", "\"technicalLead\":{\"name\":\"Rui Lopes\",\"nif\":\"123456789\",\"signatureSha256\":\"abc\"}")
+        assertTrue(old.contains("signatureSha256"))
+        assertEquals(TechnicianInChargeSnapshot("Rui Lopes", "123456789", ""), ReportSnapshotJson.decodeFromString(ReportSnapshot.serializer(), old).technicianInCharge)
     }
 
     @Test
@@ -201,7 +225,7 @@ class ReportSnapshotTest {
     @Test
     fun fileName_followsTheRimePattern() {
         assertEquals("RIME_PROV2026-0001_1042_2026-12-18.pdf", snapshot(details()).fileName())
-        val plain = reportSnapshot(details(), ReportNumber("PROV", 0, 1, "PROV 0001"), false, issuedAt, lead, "T")
+        val plain = reportSnapshot(details(), ReportNumber("PROV", 0, 1, "PROV 0001"), false, issuedAt, "T", null, null)
         assertEquals("RIME_PROV0001_1042_2026-12-18.pdf", plain.fileName())
     }
 

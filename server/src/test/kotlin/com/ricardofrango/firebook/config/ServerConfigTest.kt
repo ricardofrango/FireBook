@@ -244,7 +244,6 @@ class ServerConfigTest {
         val config = ServerConfig.from(configWith("firebook.environment" to "stg", without = "firebook.report.series.official"))
 
         assertEquals(ReportSeriesConfig(code = "PROV", prefix = "PROV", yearly = true, official = false), config.reportSeries)
-        assertEquals(TechnicalLeadConfig(name = null, nif = null), config.technicalLead)
     }
 
     @Test
@@ -254,13 +253,10 @@ class ServerConfigTest {
                 "firebook.report.series.code" to "AL24",
                 "firebook.report.series.prefix" to "AL",
                 "firebook.report.series.yearly" to "false",
-                "firebook.report.technicalLead.name" to "Maria Silva",
-                "firebook.report.technicalLead.nif" to "123456789",
             ),
         )
 
         assertEquals(ReportSeriesConfig(code = "AL24", prefix = "AL", yearly = false, official = true), config.reportSeries)
-        assertEquals(TechnicalLeadConfig(name = "Maria Silva", nif = "123456789"), config.technicalLead)
     }
 
     @Test

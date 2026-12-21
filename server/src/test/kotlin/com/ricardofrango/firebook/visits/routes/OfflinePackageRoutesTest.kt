@@ -4,6 +4,7 @@ import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.api.AuthResponse
 import com.ricardofrango.firebook.auth.api.ChangePasswordRequest
 import com.ricardofrango.firebook.auth.api.LoginRequest
+import com.ricardofrango.firebook.auth.api.SaveSignatureRequest
 import com.ricardofrango.firebook.customers.api.AddressDto
 import com.ricardofrango.firebook.customers.api.CustomerRequest
 import com.ricardofrango.firebook.customers.api.CustomerResponse
@@ -17,6 +18,7 @@ import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherResponse
 import com.ricardofrango.firebook.module
 import com.ricardofrango.firebook.users.api.CreateUserRequest
+import com.ricardofrango.firebook.users.api.SignerResponse
 import com.ricardofrango.firebook.users.api.TemporaryPasswordResponse
 import com.ricardofrango.firebook.visits.CheckCode
 import com.ricardofrango.firebook.visits.CheckValue
@@ -231,6 +233,21 @@ class OfflinePackageRoutesTest {
         assertEquals(visit.id, inProgress.id)
         assertEquals(QuickOutcome.INACCESSIBLE, inProgress.extinguishers.first { it.id == ids[0] }.record.outcome)
         assertEquals(1, inProgress.extinguishers.first { it.id == ids[0] }.version)
+    }
+
+    @Test
+    fun package_includesTheSigners() = packageTest {
+        val (coordinator, coordinatorId) = client.user(admin, Role.COORDINATOR_TECHNICIAN)
+        client.put("/auth/me/signature") {
+            bearerAuth(coordinator)
+            contentType(ContentType.Application.Json)
+            setBody(SaveSignatureRequest("M2 2 L3 3"))
+        }
+
+        val signers = offlinePackage().body<OfflinePackageResponse>().signers
+
+        assertEquals(listOf(SignerResponse(coordinatorId, "Ana Mendes", "M2 2 L3 3")), signers.coordinators)
+        assertEquals(emptyList(), signers.techniciansInCharge)
     }
 
     @Test

@@ -224,6 +224,7 @@ fun Application.module() {
             users,
         )
         val visits = PostgresVisitRepository(database)
+        val listSigners = ListSignersUseCase(users)
         val getVisit = GetVisitUseCase(visits, getInstallation, extinguishers)
         val planning = PostgresPlanningRepository(database)
         val prepareVisit = PrepareVisitUseCase(getInstallation, extinguishers, visits, dueDates, clock)
@@ -234,19 +235,19 @@ fun Application.module() {
                 get = getVisit,
                 saveRecord = SaveVisitRecordUseCase(visits, changeExtinguisherStatus, clock),
                 addExtinguisher = AddExtinguisherToVisitUseCase(visits, createExtinguisher, extinguishers, getInstallation, changeExtinguisherStatus),
-                submit = SubmitVisitUseCase(getVisit, visits, clock),
+                submit = SubmitVisitUseCase(getVisit, visits, users, clock),
                 awaitingValidation = ListVisitsAwaitingValidationUseCase(visits, getVisit),
                 history = ExtinguisherHistoryUseCase(visits, getInstallation),
                 correct = CorrectVisitRecordUseCase(visits, clock),
                 validate = ValidateVisitUseCase(
                     getVisit, visits, installations, extinguishers, changeExtinguisherStatus, clock,
                     transactor = PostgresTransactor(database),
-                    issueReport = IssueReportUseCase(reportRepository, serverConfig.reportSeries, serverConfig.technicalLead, users, storage, clock),
+                    issueReport = IssueReportUseCase(reportRepository, serverConfig.reportSeries, users, clock),
                     afterValidation = { reportFiles.store(it) },
                 ),
                 visits = visits,
                 reports = reportRepository,
-                offlinePackage = OfflinePackageUseCase(planning, schedule, prepareVisit, getVisit, visits, clock),
+                offlinePackage = OfflinePackageUseCase(planning, schedule, prepareVisit, getVisit, visits, listSigners, clock),
             ),
             users,
         )
@@ -266,6 +267,6 @@ fun Application.module() {
             updateUser = UpdateUserUseCase(users, sessions, clock),
             resetPassword = ResetUserPasswordUseCase(users, sessions, passwordHasher, passwordGenerator, clock),
         )
-        signersRoutes(ListSignersUseCase(users))
+        signersRoutes(listSigners)
     }
 }

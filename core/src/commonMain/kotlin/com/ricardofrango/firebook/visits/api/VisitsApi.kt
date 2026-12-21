@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.visits.api
 
 import com.ricardofrango.firebook.customers.api.UserRefDto
+import com.ricardofrango.firebook.users.api.SignersResponse
 import com.ricardofrango.firebook.extinguishers.CapacityUnit
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
 import com.ricardofrango.firebook.visits.CheckCode
@@ -143,8 +144,12 @@ data class VisitBlockerDto(val extinguisherId: String, val kind: VisitBlockerKin
 
 @Serializable
 data class VisitSignaturesDto(
-    /** Each signature is SVG path data ("M10 20 L12 22 ..."), drawn in a 600×200 box. */
-    val technician: String,
+    /**
+     * Each signature is SVG path data ("M10 20 L12 22 ..."), drawn in a 600×200 box. On submit the technician's may be
+     * left out to use their saved signature; a submitted visit always has it.
+     */
+    val technician: String? = null,
+    /** Signed on site by visits concluded before the coordinator was chosen ([SubmitVisitRequest.coordinatorId]). */
     val coordinator: String? = null,
     val coordinatorName: String? = null,
     val customer: String,
@@ -252,9 +257,17 @@ data class ExtinguisherHistoryItemDto(
 @Serializable
 data class ExtinguisherHistoryResponse(val items: List<ExtinguisherHistoryItemDto>)
 
-/** `POST /visits/{id}/submit`. */
+/**
+ * `POST /visits/{id}/submit`. [technicianInChargeId] and [coordinatorId] are the people chosen to sign the report as
+ * technician in charge and as coordinator (from `GET /signers` or the offline package); without one, that line of the
+ * report stays blank.
+ */
 @Serializable
-data class SubmitVisitRequest(val signatures: VisitSignaturesDto)
+data class SubmitVisitRequest(
+    val signatures: VisitSignaturesDto,
+    val technicianInChargeId: String? = null,
+    val coordinatorId: String? = null,
+)
 
 /**
  * Body of `409 extinguisher_in_other_installation` when an extinguisher added on site is already registered in another
@@ -296,4 +309,6 @@ data class OfflinePackageResponse(
     val installations: List<OfflineInstallationDto>,
     val workshops: List<WorkshopDto>,
     val rejectionReasons: List<RejectionReasonDto>,
+    /** Who can be chosen to sign as technician in charge and as coordinator, as `GET /signers`. */
+    val signers: SignersResponse = SignersResponse(emptyList(), emptyList()),
 )

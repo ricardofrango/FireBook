@@ -1,6 +1,6 @@
 package com.ricardofrango.firebook.reports.domain
 
-import com.ricardofrango.firebook.config.TechnicalLeadConfig
+import com.ricardofrango.firebook.auth.domain.User
 import com.ricardofrango.firebook.customers.domain.Address
 import com.ricardofrango.firebook.extinguishers.CapacityUnit
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
@@ -14,7 +14,9 @@ import com.ricardofrango.firebook.visits.VisitResult
 import com.ricardofrango.firebook.visits.WorkshopKind
 import com.ricardofrango.firebook.visits.domain.VisitDetails
 import com.ricardofrango.firebook.visits.domain.VisitRecord
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -34,7 +36,9 @@ data class ReportSnapshot(
     val issueDate: String,
     val visitDate: String,
     val company: CompanySnapshot,
-    val technicalLead: LeadSnapshot,
+    /** Kept under its first name, so reports issued before the technician in charge was chosen still read. */
+    @SerialName("technicalLead")
+    val technicianInCharge: TechnicianInChargeSnapshot,
     val customer: CustomerSnapshot,
     val site: SiteSnapshot,
     val workshop: String,
@@ -56,12 +60,15 @@ data class CompanySnapshot(
     val standard: String,
 )
 
+/**
+ * Who signs the Termo. [signature] is SVG path data (600×200 box). Reports issued before the technician in charge was
+ * chosen have the configured technical lead's name and NIF and no signature.
+ */
 @Serializable
-data class LeadSnapshot(
+data class TechnicianInChargeSnapshot(
     val name: String,
     val nif: String,
-    /** SHA-256 (hex) of the signature image in force at issue time; null if there was none. Reports issued before this existed have none. */
-    val signatureSha256: String? = null,
+    val signature: String = "",
 )
 
 @Serializable
@@ -70,7 +77,10 @@ data class CustomerSnapshot(val name: String, val nif: String, val number: Strin
 @Serializable
 data class SiteSnapshot(val name: String, val address: String)
 
-/** Signatures are SVG path data (`M`/`L`); the coordinator's is optional. */
+/**
+ * Signatures are SVG path data (`M`/`L`); the coordinator's is optional: the chosen coordinator's saved one, or the one
+ * signed on site before the coordinator was chosen.
+ */
 @Serializable
 data class SignaturesSnapshot(
     val technician: String,
@@ -122,20 +132,30 @@ private val LISBON = ZoneId.of("Europe/Lisbon")
 private val DISPLAY_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 private val FILE_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
-/** Freezes the report of a validated visit. [leadSignatureSha256] identifies the technical lead's signature image in force now. */
+/**
+ * Reads stored snapshots. Unknown keys are skipped: reports issued before a field was removed (the technical lead's
+ * `signatureSha256`) still read.
+ */
+val ReportSnapshotJson = Json { ignoreUnknownKeys = true }
+
+/**
+ * Freezes the report of a validated visit. [technicianInCharge] and [coordinator] are the users chosen at submission,
+ * as they are now; null if none was chosen (or they no longer exist), which leaves their line blank, or for the
+ * coordinator falls back to the signature made on site by older visits.
+ */
 fun reportSnapshot(
     details: VisitDetails,
     number: ReportNumber,
     official: Boolean,
     issuedAt: Instant,
-    lead: TechnicalLeadConfig,
     technicianName: String,
-    leadSignatureSha256: String? = null,
+    technicianInCharge: User?,
+    coordinator: User?,
 ): ReportSnapshot {
     val installation = details.installation.installation
     val customer = details.installation.customer
     val signed = details.visit.signatures
-    val coordinatorSignature = signed?.coordinator
+    val chosenCoordinator = details.visit.coordinatorId != null
     return ReportSnapshot(
         number = number.display,
         official = official,
@@ -146,7 +166,11 @@ fun reportSnapshot(
             CompanyProfile.NAME, CompanyProfile.NIF, CompanyProfile.HEAD_OFFICE, CompanyProfile.HEAD_OFFICE_PHONE,
             CompanyProfile.BRANCH, CompanyProfile.BRANCH_PHONE, CompanyProfile.ANEPC, CompanyProfile.STANDARD,
         ),
-        technicalLead = LeadSnapshot(lead.name.orEmpty(), lead.nif.orEmpty(), leadSignatureSha256),
+        technicianInCharge = TechnicianInChargeSnapshot(
+            name = technicianInCharge?.name.orEmpty(),
+            nif = technicianInCharge?.nif.orEmpty(),
+            signature = technicianInCharge?.signature.orEmpty(),
+        ),
         customer = CustomerSnapshot(customer.name, customer.taxNumber.orEmpty(), customer.number),
         site = SiteSnapshot(installation.name, installation.address.display()),
         workshop = when (details.workshop.kind) {
@@ -159,8 +183,8 @@ fun reportSnapshot(
         signatures = SignaturesSnapshot(
             technician = signed?.technician.orEmpty(),
             technicianName = technicianName,
-            coordinator = coordinatorSignature,
-            coordinatorName = coordinatorSignature?.let { signed.coordinatorName },
+            coordinator = if (chosenCoordinator) coordinator?.signature else signed?.coordinator,
+            coordinatorName = if (chosenCoordinator) coordinator?.name else signed?.coordinator?.let { signed.coordinatorName },
             customer = signed?.customer.orEmpty(),
             customerName = signed?.customerName.orEmpty(),
         ),

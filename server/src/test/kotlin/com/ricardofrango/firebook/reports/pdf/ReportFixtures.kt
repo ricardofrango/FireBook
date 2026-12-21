@@ -3,11 +3,11 @@ package com.ricardofrango.firebook.reports.pdf
 import com.ricardofrango.firebook.reports.domain.CompanyProfile
 import com.ricardofrango.firebook.reports.domain.CompanySnapshot
 import com.ricardofrango.firebook.reports.domain.CustomerSnapshot
-import com.ricardofrango.firebook.reports.domain.LeadSnapshot
 import com.ricardofrango.firebook.reports.domain.ReportRow
 import com.ricardofrango.firebook.reports.domain.ReportSnapshot
 import com.ricardofrango.firebook.reports.domain.SignaturesSnapshot
 import com.ricardofrango.firebook.reports.domain.SiteSnapshot
+import com.ricardofrango.firebook.reports.domain.TechnicianInChargeSnapshot
 
 /** A signature-like zigzag in the 600×200 box. */
 const val SAMPLE_SIGNATURE = "M40 150 L90 60 L130 140 L180 50 L230 150 L280 70 M300 120 L420 110 L560 90"
@@ -68,7 +68,7 @@ fun sampleSnapshot(rows: Int = 12, official: Boolean = false, coordinator: Boole
         CompanyProfile.NAME, CompanyProfile.NIF, CompanyProfile.HEAD_OFFICE, CompanyProfile.HEAD_OFFICE_PHONE,
         CompanyProfile.BRANCH, CompanyProfile.BRANCH_PHONE, CompanyProfile.ANEPC, CompanyProfile.STANDARD,
     ),
-    technicalLead = LeadSnapshot("Maria Responsável", "123456789"),
+    technicianInCharge = TechnicianInChargeSnapshot("Maria Responsável", "123456789", SAMPLE_SIGNATURE),
     customer = CustomerSnapshot("Condomínio Edifício Conceição", "501234567", "1042"),
     site = SiteSnapshot("Edifício Conceição", "Rua da Conceição, nº 3 — 2.º, 6000-140 Castelo Branco"),
     workshop = "Oficina móvel 12-AB-34",

@@ -1,6 +1,9 @@
 package com.ricardofrango.firebook.visits.domain
 
+import com.ricardofrango.firebook.auth.Role
+import com.ricardofrango.firebook.auth.domain.UserRepository
 import com.ricardofrango.firebook.users.domain.MAX_SIGNATURE_LENGTH
+import com.ricardofrango.firebook.users.domain.canSignAs
 import com.ricardofrango.firebook.customers.domain.InstallationDetails
 import com.ricardofrango.firebook.customers.domain.InstallationRepository
 import com.ricardofrango.firebook.customers.domain.GetInstallationUseCase
@@ -200,6 +203,9 @@ enum class VisitError {
     /** A signature is longer than allowed. */
     SIGNATURE_TOO_LONG,
 
+    /** The chosen technician in charge or coordinator is not an active user of that profile with a saved signature. */
+    INVALID_SIGNER,
+
     /** Validating or correcting a visit that is not awaiting validation. */
     NOT_SUBMITTED,
 
@@ -370,36 +376,71 @@ class AddExtinguisherToVisitUseCase(
 }
 
 /**
+ * What a technician sends to conclude a visit. A [technicianSignature] left out is their saved one. The coordinator's
+ * on-site signature and name come only from app versions that predate choosing the coordinator ([coordinatorId]).
+ */
+data class VisitSubmission(
+    val technicianSignature: String?,
+    val customerSignature: String,
+    val customerName: String,
+    val coordinatorSignature: String? = null,
+    val coordinatorName: String? = null,
+    val technicianInChargeId: UUID? = null,
+    val coordinatorId: UUID? = null,
+)
+
+/**
  * Concludes a visit on site with its signatures (REQUIREMENTS section 7.7) and submits it for validation. The registry
- * follows only once the visit is validated ([ValidateVisitUseCase]).
+ * follows only once the visit is validated ([ValidateVisitUseCase]). The chosen technician in charge and coordinator
+ * must be able to sign as such now; what the report prints of them is read when the visit is validated.
  */
 class SubmitVisitUseCase(
     private val getVisit: GetVisitUseCase,
     private val visits: VisitRepository,
+    private val users: UserRepository,
     private val clock: Clock,
 ) {
-    operator fun invoke(actorId: UUID, visitId: UUID, signatures: VisitSignatures): VisitChangeResult {
+    operator fun invoke(actorId: UUID, visitId: UUID, submission: VisitSubmission): VisitChangeResult {
         val details = getVisit(visitId) ?: return VisitChangeResult.NotFound
         val visit = details.visit
-        val cleaned = signatures.copy(
-            technician = signatures.technician.trim(), coordinator = signatures.coordinator.clean(),
-            coordinatorName = signatures.coordinatorName.clean(), customer = signatures.customer.trim(), customerName = signatures.customerName.trim(),
+        val sentTechnician = submission.technicianSignature.clean()
+        val sent = VisitSignatures(
+            technician = sentTechnician.orEmpty(), coordinator = submission.coordinatorSignature.clean(),
+            coordinatorName = submission.coordinatorName.clean(), customer = submission.customerSignature.trim(),
+            customerName = submission.customerName.trim(),
         )
         if (visit.status != VisitStatus.IN_PROGRESS) {
-            // A resend of this same submission (the device did not hear back) succeeds and changes nothing
-            return if (visit.signatures == cleaned) VisitChangeResult.Changed else VisitChangeResult.Invalid(VisitError.NOT_IN_PROGRESS)
+            // A resend of this same submission (the device did not hear back) succeeds and changes nothing. One that
+            // left the technician's signature out matches whatever saved signature was used.
+            val stored = visit.signatures
+            val same = stored != null && sent.copy(technician = sentTechnician ?: stored.technician) == stored &&
+                visit.technicianInChargeId == submission.technicianInChargeId && visit.coordinatorId == submission.coordinatorId
+            return if (same) VisitChangeResult.Changed else VisitChangeResult.Invalid(VisitError.NOT_IN_PROGRESS)
         }
         if (details.blockers.isNotEmpty()) return VisitChangeResult.Invalid(VisitError.INCOMPLETE)
+        val cleaned = sent.copy(technician = sentTechnician ?: users.findById(actorId)?.signature.clean().orEmpty())
         if (cleaned.technician.isEmpty() || cleaned.customer.isEmpty() || cleaned.customerName.isEmpty()) {
             return VisitChangeResult.Invalid(VisitError.MISSING_SIGNATURE)
         }
         if (listOf(cleaned.technician, cleaned.coordinator.orEmpty(), cleaned.customer).any { it.length > MAX_SIGNATURE_LENGTH }) {
             return VisitChangeResult.Invalid(VisitError.SIGNATURE_TOO_LONG)
         }
+        if (!canSign(submission.technicianInChargeId, Role.TECHNICIAN_IN_CHARGE) || !canSign(submission.coordinatorId, Role.COORDINATOR_TECHNICIAN)) {
+            return VisitChangeResult.Invalid(VisitError.INVALID_SIGNER)
+        }
         val now = clock.instant()
-        visits.update(visit.copy(status = VisitStatus.SUBMITTED, submittedAt = now, submittedBy = actorId, signatures = cleaned, updatedAt = now, updatedBy = actorId))
+        visits.update(
+            visit.copy(
+                status = VisitStatus.SUBMITTED, submittedAt = now, submittedBy = actorId, signatures = cleaned,
+                technicianInChargeId = submission.technicianInChargeId, coordinatorId = submission.coordinatorId,
+                updatedAt = now, updatedBy = actorId,
+            ),
+        )
         return VisitChangeResult.Changed
     }
+
+    // No one chosen leaves that line of the report blank
+    private fun canSign(userId: UUID?, role: Role) = userId == null || users.findById(userId)?.canSignAs(role) == true
 }
 
 /** The visits awaiting validation, oldest submission first, with what their list shows. */

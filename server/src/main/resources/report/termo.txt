@@ -6,7 +6,7 @@ Termo de Responsabilidade
 **Identificação do cliente:** {customer.name}
 **Contribuinte:** {customer.nif}
 
-Eu **{lead.name}**, contribuinte n.º {lead.nif}, com reconhecimento da capacidade técnica pela ANEPC, no âmbito da Portaria n.º 773/2009, de 21, de julho, na sua redação atual, declaro que, ao serviço da empresa **{company.name}**, contribuinte nº {company.nif}, com sede na {company.headOffice}, registada na **ANEPC sob o nº {company.anepc}**, no âmbito da Portaria nº 773/2009, de 21 de julho. foi concluída no dia {visitDate} no edifício acima referido a manutenção aos seguintes equipamentos:
+Eu **{technicianInCharge.name}**, contribuinte n.º {technicianInCharge.nif}, com reconhecimento da capacidade técnica pela ANEPC, no âmbito da Portaria n.º 773/2009, de 21, de julho, na sua redação atual, declaro que, ao serviço da empresa **{company.name}**, contribuinte nº {company.nif}, com sede na {company.headOffice}, registada na **ANEPC sob o nº {company.anepc}**, no âmbito da Portaria nº 773/2009, de 21 de julho. foi concluída no dia {visitDate} no edifício acima referido a manutenção aos seguintes equipamentos:
 
 • **Meios de 1ª Intervenção (Extintores);**
 Mais informa que toda a manutenção foi efetuada de forma a dar cumprimento às notas e normas técnicas aplicáveis, assim como o disposto no Decreto-Lei 220/2008 de 12 de novembro, atualizado e republicado na Lei n.º 123/2019 de 18 de outubro e a portaria 1532/2008 de 29 de dezembro, atualizada na Portaria 135/2020 de 02 de junho.

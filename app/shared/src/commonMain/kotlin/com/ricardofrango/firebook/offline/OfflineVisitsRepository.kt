@@ -219,7 +219,7 @@ class OfflineVisitsRepository(
             }
             if (heldForAnother(visitId, user.id)) return@io VisitChangeResult.Failed(VisitError.OTHER_TECHNICIAN)
             if (visit.blockers.isNotEmpty()) return@io VisitChangeResult.Failed(VisitError.INCOMPLETE)
-            if (cleaned.technician.isEmpty() || cleaned.customer.isEmpty() || cleaned.customerName.isEmpty()) {
+            if (cleaned.technician.isNullOrEmpty() || cleaned.customer.isEmpty() || cleaned.customerName.isEmpty()) {
                 return@io VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE)
             }
             val changed = visit.copy(status = VisitStatus.SUBMITTED, submittedAt = clock.now().toString(), signatures = cleaned)

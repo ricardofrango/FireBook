@@ -6,6 +6,6 @@ import java.io.File
 fun main(args: Array<String>) {
     val output = File(args.single())
     output.parentFile.mkdirs()
-    output.writeBytes(ReportRenderer().render(sampleSnapshot(rows = 23), leadSignature = null))
+    output.writeBytes(ReportRenderer().render(sampleSnapshot(rows = 23)))
     println("Sample report: ${output.absolutePath}")
 }

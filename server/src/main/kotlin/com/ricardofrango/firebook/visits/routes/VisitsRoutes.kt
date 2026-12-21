@@ -22,6 +22,7 @@ import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryResponse
 import com.ricardofrango.firebook.visits.api.HistoryCorrectionDto
 import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryUseCase
 import com.ricardofrango.firebook.visits.api.OfflineInstallationDto
+import com.ricardofrango.firebook.users.routes.toResponse
 import com.ricardofrango.firebook.visits.api.OfflinePackageResponse
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
 import com.ricardofrango.firebook.visits.api.PlannedExtinguisherDto
@@ -64,7 +65,7 @@ import com.ricardofrango.firebook.visits.domain.VisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.PreviousRecord
 import com.ricardofrango.firebook.visits.domain.VisitRecord
 import com.ricardofrango.firebook.visits.domain.VisitRepository
-import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.VisitSubmission
 import com.ricardofrango.firebook.visits.domain.Workshop
 import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
 import com.ricardofrango.firebook.visits.VisitResult
@@ -205,6 +206,7 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
                         installations = offline.installations.map { it.toDto(users) },
                         workshops = offline.workshops.map { it.toDto() },
                         rejectionReasons = offline.rejectionReasons.map { RejectionReasonDto(it.code, it.name, it.component, it.blocking) },
+                        signers = offline.signers.toResponse(),
                     )
                 }
                 call.respond(response)
@@ -258,9 +260,17 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
             }
             post("/visits/{id}/submit") {
                 val id = call.idParameter() ?: return@post call.respondNotFound()
-                val s = call.receive<SubmitVisitRequest>().signatures
-                val signatures = VisitSignatures(s.technician, s.coordinator, s.coordinatorName, s.customer, s.customerName)
-                val result = withContext(Dispatchers.IO) { useCases.submit(call.actorId(), id, signatures) }
+                val request = call.receive<SubmitVisitRequest>()
+                val s = request.signatures
+                // An id that is not one cannot name a signer
+                val technicianInChargeId = request.technicianInChargeId?.let { it.toUuidOrNull() ?: return@post call.respondVisitError(VisitError.INVALID_SIGNER) }
+                val coordinatorId = request.coordinatorId?.let { it.toUuidOrNull() ?: return@post call.respondVisitError(VisitError.INVALID_SIGNER) }
+                val submission = VisitSubmission(
+                    technicianSignature = s.technician, customerSignature = s.customer, customerName = s.customerName,
+                    coordinatorSignature = s.coordinator, coordinatorName = s.coordinatorName,
+                    technicianInChargeId = technicianInChargeId, coordinatorId = coordinatorId,
+                )
+                val result = withContext(Dispatchers.IO) { useCases.submit(call.actorId(), id, submission) }
                 call.respondChange(result, id, useCases, users)
             }
         }
@@ -357,6 +367,7 @@ private suspend fun ApplicationCall.respondVisitError(error: VisitError, invalid
         VisitError.INCOMPLETE -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_INCOMPLETE, "Some extinguishers are still to verify")
         VisitError.MISSING_SIGNATURE -> Triple(HttpStatusCode.BadRequest, ErrorCodes.MISSING_SIGNATURE, "The technician's and the customer's signatures are required")
         VisitError.SIGNATURE_TOO_LONG -> Triple(HttpStatusCode.BadRequest, ErrorCodes.SIGNATURE_TOO_LONG, "A signature is too long")
+        VisitError.INVALID_SIGNER -> Triple(HttpStatusCode.BadRequest, ErrorCodes.INVALID_SIGNER, "Choose a technician in charge and a coordinator who can sign")
         VisitError.NOT_SUBMITTED -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_NOT_SUBMITTED, "The visit is not awaiting validation")
         VisitError.MISSING_REASON -> Triple(HttpStatusCode.BadRequest, ErrorCodes.MISSING_REASON, "A correction needs its reason")
         VisitError.CHANGED -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED, "The record changed since this version")
