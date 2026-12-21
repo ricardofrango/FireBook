@@ -238,8 +238,9 @@ class OfflineVisitsRepository(
     } ?: online.submit(visitId, submission)
 
     /**
-     * The server's, which are current, kept with the package for later; with no connection, the package's, so they can
-     * be chosen offline (the server checks them when the submission is sent).
+     * The server's, which are current, kept with the package for later. Whenever the server does not give them (no
+     * connection, a server error while it starts, a captive portal), the package's, so they can be chosen offline; the
+     * server checks them when the submission is sent.
      */
     override suspend fun signers(): LoadResult<Signers> {
         val remote = online.signers()
@@ -247,9 +248,10 @@ class OfflineVisitsRepository(
             io { store.replaceSigners(remote.value.toResponse()) }
             return remote
         }
-        if (remote != LoadResult.NoConnection) return remote
-        return io { store.signers() }?.let { LoadResult.Loaded(it.toDomain()) } ?: remote
+        return signersOnDevice()?.let { LoadResult.Loaded(it) } ?: remote
     }
+
+    override suspend fun signersOnDevice(): Signers? = io { store.signers() }?.toDomain()
 
     override suspend fun awaitingValidation(): LoadResult<List<VisitSummary>> = online.awaitingValidation()
 

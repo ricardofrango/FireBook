@@ -113,6 +113,7 @@ import firebook.app.shared.generated.resources.visit_signature_technician_in_cha
 import firebook.app.shared.generated.resources.visit_signatures
 import firebook.app.shared.generated.resources.visit_signer_choose
 import firebook.app.shared.generated.resources.visit_signer_none_coordinator
+import firebook.app.shared.generated.resources.visit_signers_failed
 import firebook.app.shared.generated.resources.visit_signer_none_technician_in_charge
 import firebook.app.shared.generated.resources.visit_state_title
 import firebook.app.shared.generated.resources.visit_submit
@@ -353,6 +354,9 @@ private fun ColumnScope.Signatures(state: VisitConcludeUiState.Content, viewMode
         signers = state.techniciansInCharge,
         chosenId = state.technicianInChargeId,
         onChoose = viewModel::chooseTechnicianInCharge,
+        loading = state.signersLoading,
+        failed = state.signersFailed,
+        onRetry = viewModel::retrySigners,
         none = stringResource(Res.string.visit_signer_none_technician_in_charge),
         enabled = enabled,
     )
@@ -361,6 +365,9 @@ private fun ColumnScope.Signatures(state: VisitConcludeUiState.Content, viewMode
         signers = state.coordinators,
         chosenId = state.coordinatorId,
         onChoose = viewModel::chooseCoordinator,
+        loading = state.signersLoading,
+        failed = state.signersFailed,
+        onRetry = viewModel::retrySigners,
         none = stringResource(Res.string.visit_signer_none_coordinator),
         enabled = enabled,
     )
@@ -391,15 +398,34 @@ private fun SavedSignatureBlock(title: String, name: String, path: String) {
 
 /**
  * Who signs a line with their saved signature: with several [signers], a choice; with one, that one; with none, [none]
- * (the line of the report stays blank). The chosen person's signature is shown.
+ * (the line of the report stays blank). The chosen person's signature is shown. While the signers are [loading] (none
+ * kept on the device), a placeholder; if the server could not give them, a retry.
  */
 @Composable
-private fun SignerBlock(title: String, signers: List<Signer>, chosenId: String?, onChoose: (String) -> Unit, none: String, enabled: Boolean) {
+private fun SignerBlock(
+    title: String,
+    signers: List<Signer>,
+    chosenId: String?,
+    onChoose: (String) -> Unit,
+    loading: Boolean,
+    failed: Boolean,
+    onRetry: () -> Unit,
+    none: String,
+    enabled: Boolean,
+) {
     val chosen = signers.firstOrNull { it.id == chosenId }
     VisitCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
             when {
+                // Only this section waits on the server; the rest of the screen can be filled meanwhile
+                loading -> SkeletonBlock(48.dp, Modifier.fillMaxWidth(), MaterialTheme.shapes.medium)
+                failed -> {
+                    HintText(stringResource(Res.string.visit_signers_failed))
+                    TextButton(onClick = onRetry, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(Res.string.action_retry), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
                 signers.isEmpty() -> HintText(none)
                 signers.size == 1 -> Text(signers.single().name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 else -> FireBookSelectField(

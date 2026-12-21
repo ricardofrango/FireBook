@@ -20,6 +20,9 @@ sealed interface VisitConcludeUiState {
      * @property techniciansInCharge Who can sign as technician in charge; with one, [technicianInChargeId] is that one,
      * with several the technician chooses, with none that line of the report stays blank.
      * @property coordinators As [techniciansInCharge], for the coordinator ([coordinatorId]).
+     * @property signersLoading No signers are kept on the device and the server has not answered yet: only the signer
+     * sections wait.
+     * @property signersFailed No signers are kept on the device and the server could not give them; a retry is offered.
      */
     data class Content(
         val visit: Visit,
@@ -30,6 +33,8 @@ sealed interface VisitConcludeUiState {
         val technicianInChargeId: String? = null,
         val coordinators: List<Signer> = emptyList(),
         val coordinatorId: String? = null,
+        val signersLoading: Boolean = false,
+        val signersFailed: Boolean = false,
         val customerSignature: String = "",
         val customerName: String = "",
         val submitting: Boolean = false,
@@ -45,6 +50,7 @@ sealed interface VisitConcludeUiState {
             get() = (techniciansInCharge.isEmpty() || technicianInChargeId != null) && (coordinators.isEmpty() || coordinatorId != null)
 
         val canSubmit: Boolean
-            get() = technicianSignatureUsed.isNotBlank() && customerSignature.isNotBlank() && customerName.isNotBlank() && signersChosen
+            get() = technicianSignatureUsed.isNotBlank() && customerSignature.isNotBlank() && customerName.isNotBlank() &&
+                !signersLoading && !signersFailed && signersChosen
     }
 }

@@ -67,7 +67,11 @@ class SubmitVisitUseCase(private val repository: VisitsRepository) {
 
 /** Who can be chosen to sign a visit as technician in charge and as coordinator. */
 class GetSignersUseCase(private val repository: VisitsRepository) {
+    /** As the server has them, or, when it does not answer, as kept on the device. */
     suspend operator fun invoke(): LoadResult<Signers> = repository.signers()
+
+    /** As kept on the device, without the network; null when none are. */
+    suspend fun onDevice(): Signers? = repository.signersOnDevice()
 }
 
 /** "Tudo S": answers yes to every verification still unanswered, keeping the ones already answered. */

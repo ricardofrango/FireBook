@@ -25,6 +25,9 @@ interface VisitsRepository {
     /** Who can be chosen to sign a visit as technician in charge and as coordinator. */
     suspend fun signers(): LoadResult<Signers>
 
+    /** The signers kept on the device (the offline package's), read without the network; null when none are. */
+    suspend fun signersOnDevice(): Signers?
+
     /** The visits submitted and not yet validated, oldest submission first. */
     suspend fun awaitingValidation(): LoadResult<List<VisitSummary>>
 

@@ -105,6 +105,9 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
 
     override suspend fun signers(): LoadResult<Signers> = load<SignersResponse, Signers>({ client.get("signers") }) { it.toDomain() }
 
+    /** Nothing is kept on the device: the signers come from the server only. */
+    override suspend fun signersOnDevice(): Signers? = null
+
     override suspend fun awaitingValidation(): LoadResult<List<VisitSummary>> =
         load<VisitListResponse, List<VisitSummary>>({ client.get("visits") { parameter("status", "submitted") } }) { response ->
             response.items.map {

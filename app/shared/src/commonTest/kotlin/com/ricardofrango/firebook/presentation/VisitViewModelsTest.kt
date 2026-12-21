@@ -64,6 +64,7 @@ import com.ricardofrango.firebook.visits.domain.VisitRecord
 import com.ricardofrango.firebook.visits.testPreparation
 import com.ricardofrango.firebook.visits.testVisit
 import com.ricardofrango.firebook.visits.testVisitExtinguisher
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
@@ -774,12 +775,78 @@ class VisitViewModelsTest : ViewModelTest() {
     }
 
     @Test
-    fun conclude_signersUnavailable_isALoadError() = runTest(dispatcher) {
-        repository.signersResult = LoadResult.NoConnection
-        val viewModel = concludeViewModel()
+    fun conclude_isShownBeforeTheServerAnswers_withTheSignersOnTheDevice() = runTest(dispatcher) {
+        auth.signIn(testUser.copy(hasSignature = true, signature = "M9 9"))
+        auth.currentUserGate = CompletableDeferred()
+        repository.signersGate = CompletableDeferred()
+        repository.signersOnDeviceResult = Signers(listOf(ana), listOf(carla))
+        val viewModel = signingViewModel()
+
+        // The server has not answered: the device's signers and the signature kept with the session
+        assertEquals(listOf(ana), viewModel.content().techniciansInCharge)
+        assertEquals("t1", viewModel.content().technicianInChargeId)
+        assertEquals("M9 9", viewModel.content().savedTechnicianSignature)
+        assertFalse(viewModel.content().signersLoading)
+
+        // Then it answers: Ana can no longer sign, Rui can; the saved signature was replaced elsewhere
+        repository.signersResult = LoadResult.Loaded(Signers(listOf(rui), listOf(carla)))
+        auth.currentUserResult = CurrentUserResult.Success(testUser.copy(hasSignature = true, signature = "M8 8"))
+        repository.signersGate?.complete(Unit)
+        auth.currentUserGate?.complete(Unit)
         testScheduler.advanceUntilIdle()
 
-        assertEquals(VisitConcludeUiState.Error(LoadError.NO_CONNECTION), viewModel.uiState.value)
+        assertEquals("t2", viewModel.content().technicianInChargeId)
+        assertEquals("M8 8", viewModel.content().savedTechnicianSignature)
+    }
+
+    @Test
+    fun conclude_freshSigners_dropARefusedChoice_keepAValidOne_andWhatWasDrawn() = runTest(dispatcher) {
+        repository.signersGate = CompletableDeferred()
+        repository.signersOnDeviceResult = Signers(listOf(ana, rui), listOf(carla, ana))
+        val viewModel = signingViewModel()
+        viewModel.chooseTechnicianInCharge("t1")
+        viewModel.chooseCoordinator("c1")
+        viewModel.setCustomerSignature("M2 2")
+        viewModel.setCustomerName("Sofia Silva")
+
+        val tiago = Signer("t3", "Tiago Responsável", "M4 4")
+        repository.signersResult = LoadResult.Loaded(Signers(listOf(rui, tiago), listOf(carla, rui)))
+        repository.signersGate?.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        val content = viewModel.content()
+        assertNull(content.technicianInChargeId)
+        assertEquals("c1", content.coordinatorId)
+        assertEquals("M2 2", content.customerSignature)
+        assertEquals("Sofia Silva", content.customerName)
+        assertEquals(ConcludeStep.SIGNATURES, content.step)
+    }
+
+    @Test
+    fun conclude_withNoSignersOnTheDevice_onlyTheSignerSectionsWait() = runTest(dispatcher) {
+        repository.signersGate = CompletableDeferred()
+        repository.signersResult = LoadResult.NoConnection
+        val viewModel = signingViewModel()
+
+        assertTrue(viewModel.content().signersLoading)
+        viewModel.setTechnicianSignature("M1 1")
+        viewModel.setCustomerSignature("M2 2")
+        viewModel.setCustomerName("Sofia Silva")
+        assertFalse(viewModel.content().canSubmit)
+
+        repository.signersGate?.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertFalse(viewModel.content().signersLoading)
+        assertTrue(viewModel.content().signersFailed)
+        assertFalse(viewModel.content().canSubmit)
+
+        repository.signersGate = null
+        repository.signersResult = LoadResult.Loaded(Signers(listOf(ana), emptyList()))
+        viewModel.retrySigners()
+        testScheduler.advanceUntilIdle()
+        assertFalse(viewModel.content().signersFailed)
+        assertEquals("t1", viewModel.content().technicianInChargeId)
+        assertTrue(viewModel.content().canSubmit)
     }
 
     @Test

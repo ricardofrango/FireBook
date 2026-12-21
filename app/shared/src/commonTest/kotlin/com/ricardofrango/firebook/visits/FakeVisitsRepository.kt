@@ -27,6 +27,7 @@ import com.ricardofrango.firebook.visits.domain.VisitSubmission
 import com.ricardofrango.firebook.visits.domain.VisitSummary
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import com.ricardofrango.firebook.visits.domain.Workshop
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.time.Instant
 
 val testVisitInstallation = VisitInstallation("i1", "Padaria — Forno", "c1", "Padaria Sol Nascente", "1042")
@@ -150,7 +151,18 @@ class FakeVisitsRepository : VisitsRepository {
         return AddToVisitResult.Added(visit)
     }
 
-    override suspend fun signers(): LoadResult<Signers> = signersResult
+    /** While set, [signers] waits for it: the server has not answered yet. */
+    var signersGate: CompletableDeferred<Unit>? = null
+
+    /** The signers kept on the device (the offline package's); null with none. */
+    var signersOnDeviceResult: Signers? = null
+
+    override suspend fun signers(): LoadResult<Signers> {
+        signersGate?.await()
+        return signersResult
+    }
+
+    override suspend fun signersOnDevice(): Signers? = signersOnDeviceResult
 
     override suspend fun submit(visitId: String, submission: VisitSubmission): VisitChangeResult {
         failure()?.let { return it }

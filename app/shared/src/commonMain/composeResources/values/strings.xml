@@ -800,6 +800,7 @@
     <string name="visit_signature_saved">Assinatura guardada</string>
     <string name="visit_signer_choose">Escolha quem assina</string>
     <string name="visit_signer_none_technician_in_charge">Nenhum técnico responsável com assinatura guardada.</string>
+    <string name="visit_signers_failed">Não foi possível obter quem pode assinar. Verifique a ligação à internet e tente novamente.</string>
     <string name="visit_signer_none_coordinator">Nenhum técnico coordenador com assinatura guardada.</string>
     <string name="visit_signature_customer">Cliente ou representante</string>
     <string name="visit_signature_name">Nome</string>

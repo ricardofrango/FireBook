@@ -296,6 +296,19 @@ class OfflineVisitsRepositoryTest {
     }
 
     @Test
+    fun signers_whenTheServerFails_comeFromThePackage() = runTest {
+        downloadPackage(SignersResponse(listOf(SignerResponse("t1", "Ana", "M5 5")), emptyList()))
+        val kept = LoadResult.Loaded(Signers(listOf(Signer("t1", "Ana", "M5 5")), emptyList()))
+
+        // A 5xx while the server starts, or a captive portal answering something else
+        online.signersResult = LoadResult.UnexpectedError
+        assertEquals(kept, repository.signers())
+        online.signersResult = LoadResult.NotFound
+        assertEquals(kept, repository.signers())
+        assertEquals(kept.value, repository.signersOnDevice())
+    }
+
+    @Test
     fun signers_withNoPackage_areTheServers() = runTest {
         online.signersResult = LoadResult.Loaded(Signers(listOf(Signer("t1", "Ana", "M5 5")), emptyList()))
 

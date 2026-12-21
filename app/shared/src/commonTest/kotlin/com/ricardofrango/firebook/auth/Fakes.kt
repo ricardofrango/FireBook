@@ -9,6 +9,7 @@ import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.LoginResult
 import com.ricardofrango.firebook.auth.domain.LogoutResult
 import com.ricardofrango.firebook.auth.domain.SaveSignatureResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 
 val testUser = AuthUser(id = "user-1", email = "ana@example.com", name = "Ana Silva", roles = setOf(Role.MAINTENANCE_TECHNICIAN))
@@ -42,7 +43,13 @@ class FakeAuthRepository(
         return loginResult
     }
 
-    override suspend fun currentUser() = currentUserResult
+    /** While set, [currentUser] waits for it: the server has not answered yet. */
+    var currentUserGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun currentUser(): CurrentUserResult {
+        currentUserGate?.await()
+        return currentUserResult
+    }
 
     override suspend fun changePassword(currentPassword: String, newPassword: String): ChangePasswordResult {
         changePasswordCalls += currentPassword to newPassword
