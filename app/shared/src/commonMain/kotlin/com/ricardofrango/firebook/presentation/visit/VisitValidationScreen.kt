@@ -106,8 +106,11 @@ import firebook.app.shared.generated.resources.visit_error_load
 import firebook.app.shared.generated.resources.visit_error_not_found
 import firebook.app.shared.generated.resources.visit_installation_line
 import firebook.app.shared.generated.resources.visit_signature_customer
+import firebook.app.shared.generated.resources.visit_signature_coordinator_technician
 import firebook.app.shared.generated.resources.visit_signature_technician
+import firebook.app.shared.generated.resources.visit_signature_technician_in_charge
 import firebook.app.shared.generated.resources.visit_validated
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
@@ -385,10 +388,7 @@ private fun ColumnScope.Review(
     }
 
     SectionTitle(stringResource(Res.string.review_section_signatures))
-    val signatures = visit.signatures
-    SignatureCard(stringResource(Res.string.visit_signature_technician), visit.technician.name, signatures?.technician)
-    SignatureCard(stringResource(Res.string.review_signature_coordinator), signatures?.coordinatorName, signatures?.coordinator)
-    SignatureCard(stringResource(Res.string.visit_signature_customer), signatures?.customerName, signatures?.customer)
+    visit.reviewSignatures().forEach { SignatureCard(stringResource(it.who.title()), it.name, it.signature) }
     if (!validated) HintText(stringResource(Res.string.review_validate_hint))
 }
 
@@ -402,6 +402,14 @@ private fun Fact(label: String, value: String) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
+}
+
+private fun ReviewSigner.title(): StringResource = when (this) {
+    ReviewSigner.TECHNICIAN -> Res.string.visit_signature_technician
+    ReviewSigner.TECHNICIAN_IN_CHARGE -> Res.string.visit_signature_technician_in_charge
+    ReviewSigner.COORDINATOR -> Res.string.visit_signature_coordinator_technician
+    ReviewSigner.ON_SITE_COORDINATOR -> Res.string.review_signature_coordinator
+    ReviewSigner.CUSTOMER -> Res.string.visit_signature_customer
 }
 
 /** Who signed and the signature as drawn; "Sem assinatura" when there is none (the coordinator's is optional on site). */

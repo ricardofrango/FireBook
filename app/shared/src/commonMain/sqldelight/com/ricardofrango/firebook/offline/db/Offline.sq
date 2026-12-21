@@ -62,6 +62,9 @@ upsertPackageMeta:
 INSERT OR REPLACE INTO package_meta(id, downloaded_at, workshops, rejection_reasons, signers)
 VALUES (1, :downloaded_at, :workshops, :rejection_reasons, :signers);
 
+updatePackageSigners:
+UPDATE package_meta SET signers = :signers WHERE id = 1;
+
 deletePackageMeta:
 DELETE FROM package_meta;
 

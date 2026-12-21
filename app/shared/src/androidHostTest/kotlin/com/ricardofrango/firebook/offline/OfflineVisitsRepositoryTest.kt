@@ -283,6 +283,19 @@ class OfflineVisitsRepositoryTest {
     }
 
     @Test
+    fun signers_online_areTheServers_andRefreshThePackage() = runTest {
+        downloadPackage(SignersResponse(listOf(SignerResponse("t1", "Ana", "M5 5")), emptyList()))
+        val fresh = Signers(listOf(Signer("t2", "Rui", "M6 6")), listOf(Signer("c1", "Carla", "M7 7")))
+        online.signersResult = LoadResult.Loaded(fresh)
+
+        assertEquals(LoadResult.Loaded(fresh), repository.signers())
+
+        // Offline later: the fresh list, kept with the package
+        online.signersResult = LoadResult.NoConnection
+        assertEquals(LoadResult.Loaded(fresh), repository.signers())
+    }
+
+    @Test
     fun signers_withNoPackage_areTheServers() = runTest {
         online.signersResult = LoadResult.Loaded(Signers(listOf(Signer("t1", "Ana", "M5 5")), emptyList()))
 

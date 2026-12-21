@@ -40,6 +40,7 @@ import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
 import com.ricardofrango.firebook.visits.api.VisitRecordDto
 import com.ricardofrango.firebook.visits.api.VisitResponse
 import com.ricardofrango.firebook.visits.api.VisitSignaturesDto
+import com.ricardofrango.firebook.visits.api.VisitSignerDto
 import com.ricardofrango.firebook.visits.api.VisitSummaryDto
 import com.ricardofrango.firebook.visits.api.WorkshopDto
 import com.ricardofrango.firebook.visits.domain.AddExtinguisherToVisitUseCase
@@ -298,6 +299,8 @@ private fun VisitPreparation.toResponse() = VisitPreparationResponse(
 /** The visit with everything its screens show. Resolves user names, so it reads the database. */
 private fun VisitDetails.toResponse(users: UserRepository, report: ReportDto? = null): VisitResponse {
     fun userRef(userId: UUID) = UserRefDto(userId.toString(), users.findById(userId)?.name.orEmpty())
+    // As the user is now: the report freezes its own copy when the visit is validated
+    fun signer(userId: UUID) = users.findById(userId)?.let { VisitSignerDto(it.id.toString(), it.name, it.signature) }
     val numbers = extinguishers.associate { (_, e) -> e.id to e.number }
     return VisitResponse(
         id = visit.id.toString(),
@@ -313,6 +316,8 @@ private fun VisitDetails.toResponse(users: UserRepository, report: ReportDto? = 
         signatures = visit.signatures?.let { VisitSignaturesDto(it.technician, it.coordinator, it.coordinatorName, it.customer, it.customerName) },
         technicianInChargeId = visit.technicianInChargeId?.toString(),
         coordinatorId = visit.coordinatorId?.toString(),
+        technicianInCharge = visit.technicianInChargeId?.let(::signer),
+        coordinator = visit.coordinatorId?.let(::signer),
         extinguishers = extinguishers.map { (row, e) -> e.toVisitDto(row, previous[e.id]) },
         blockers = blockers.map { (extinguisherId, kind, count) -> VisitBlockerDto(extinguisherId.toString(), kind, count) },
         rejectionReasons = rejectionReasons.map { RejectionReasonDto(it.code, it.name, it.component, it.blocking) },

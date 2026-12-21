@@ -49,6 +49,7 @@ import com.ricardofrango.firebook.visits.domain.VisitInstallation
 import com.ricardofrango.firebook.visits.domain.VisitPreparation
 import com.ricardofrango.firebook.visits.domain.VisitRecord
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.VisitSigner
 import com.ricardofrango.firebook.visits.domain.VisitSubmission
 import com.ricardofrango.firebook.visits.domain.VisitSummary
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
@@ -281,6 +282,8 @@ internal fun VisitResponse.toDomain() = Visit(
     validatedAt = validatedAt?.let(Instant::parse),
     validatedBy = validatedBy?.let { UserRef(it.id, it.name) },
     signatures = signatures?.let { VisitSignatures(it.technician.orEmpty(), it.coordinator, it.coordinatorName, it.customer, it.customerName) },
+    technicianInCharge = technicianInCharge?.let { VisitSigner(it.id, it.name, it.signature) },
+    coordinator = coordinator?.let { VisitSigner(it.id, it.name, it.signature) },
     corrections = corrections.map { VisitCorrection(it.extinguisherId, it.extinguisherNumber, it.reason, Instant.parse(it.correctedAt), UserRef(it.correctedBy.id, it.correctedBy.name)) },
     report = report?.toDomain(),
 )

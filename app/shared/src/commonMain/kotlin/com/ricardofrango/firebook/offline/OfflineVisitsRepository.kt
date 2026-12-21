@@ -6,6 +6,8 @@ import com.ricardofrango.firebook.customers.api.UserRefDto
 import com.ricardofrango.firebook.customers.domain.UserRef
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
 import com.ricardofrango.firebook.network.ApiJson
+import com.ricardofrango.firebook.users.api.SignerResponse
+import com.ricardofrango.firebook.users.api.SignersResponse
 import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
 import com.ricardofrango.firebook.visits.VisitOperation
 import com.ricardofrango.firebook.visits.VisitStatus
@@ -236,11 +238,18 @@ class OfflineVisitsRepository(
     } ?: online.submit(visitId, submission)
 
     /**
-     * From the package when the device holds one with its signers, so they can be chosen with no connection; the
-     * server checks them when the submission is sent. Otherwise the server's.
+     * The server's, which are current, kept with the package for later; with no connection, the package's, so they can
+     * be chosen offline (the server checks them when the submission is sent).
      */
-    override suspend fun signers(): LoadResult<Signers> =
-        io { store.signers() }?.let { LoadResult.Loaded(it.toDomain()) } ?: online.signers()
+    override suspend fun signers(): LoadResult<Signers> {
+        val remote = online.signers()
+        if (remote is LoadResult.Loaded) {
+            io { store.replaceSigners(remote.value.toResponse()) }
+            return remote
+        }
+        if (remote != LoadResult.NoConnection) return remote
+        return io { store.signers() }?.let { LoadResult.Loaded(it.toDomain()) } ?: remote
+    }
 
     override suspend fun awaitingValidation(): LoadResult<List<VisitSummary>> = online.awaitingValidation()
 
@@ -327,6 +336,11 @@ class OfflineVisitsRepository(
         recordBlockers(r.result, r.outcome, r.checks.keys, r.conditions, r.conditionsNote, r.rejections.size)
             .map { (kind, count) -> VisitBlockerDto(e.id, kind, count) }
     }
+
+    private fun Signers.toResponse() = SignersResponse(
+        techniciansInCharge = techniciansInCharge.map { SignerResponse(it.id, it.name, it.signature) },
+        coordinators = coordinators.map { SignerResponse(it.id, it.name, it.signature) },
+    )
 
     private fun <T> encode(serializer: kotlinx.serialization.KSerializer<T>, value: T): String = ApiJson.encodeToString(serializer, value)
 

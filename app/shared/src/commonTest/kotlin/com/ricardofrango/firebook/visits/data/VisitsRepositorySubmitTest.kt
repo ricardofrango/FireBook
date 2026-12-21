@@ -11,12 +11,21 @@ import com.ricardofrango.firebook.network.AppSession
 import com.ricardofrango.firebook.network.createHttpClient
 import com.ricardofrango.firebook.users.api.SignerResponse
 import com.ricardofrango.firebook.users.api.SignersResponse
+import com.ricardofrango.firebook.customers.api.UserRefDto
+import com.ricardofrango.firebook.visits.VisitStatus
+import com.ricardofrango.firebook.visits.WorkshopKind
 import com.ricardofrango.firebook.visits.api.SubmitVisitRequest
+import com.ricardofrango.firebook.visits.api.VisitInstallationDto
+import com.ricardofrango.firebook.visits.api.VisitResponse
+import com.ricardofrango.firebook.visits.api.VisitSignerDto
+import com.ricardofrango.firebook.visits.api.WorkshopDto
 import com.ricardofrango.firebook.visits.api.VisitSignaturesDto
 import com.ricardofrango.firebook.visits.domain.Signer
 import com.ricardofrango.firebook.visits.domain.Signers
+import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
 import com.ricardofrango.firebook.visits.domain.VisitError
+import com.ricardofrango.firebook.visits.domain.VisitSigner
 import com.ricardofrango.firebook.visits.domain.VisitSubmission
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -29,6 +38,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 class VisitsRepositorySubmitTest {
     private val requests = mutableListOf<HttpRequestData>()
@@ -83,5 +93,23 @@ class VisitsRepositorySubmitTest {
 
         assertEquals(LoadResult.Loaded(Signers(listOf(Signer("t1", "Ana", "M5 5")), emptyList())), result)
         assertEquals("/signers", requests.single().url.encodedPath)
+    }
+
+    @Test
+    fun visit_carriesTheChosenSigners() = runTest {
+        val body = ApiJson.encodeToString(
+            VisitResponse.serializer(),
+            VisitResponse(
+                id = "v1", installation = VisitInstallationDto("i1", "Forno", "c1", "Padaria", "1042"), status = VisitStatus.SUBMITTED,
+                workshop = WorkshopDto("w1", WorkshopKind.FIXED, "Oficina fixa"), technician = UserRefDto("u1", "Ana"),
+                openedAt = "2026-12-17T09:00:00Z", visitDate = "2026-12-17", technicianInChargeId = "t1",
+                technicianInCharge = VisitSignerDto("t1", "Rita", "M3 3"), extinguishers = emptyList(), blockers = emptyList(), rejectionReasons = emptyList(),
+            ),
+        )
+
+        val visit = assertIs<LoadResult.Loaded<Visit>>(repository(HttpStatusCode.OK, body).visit("v1")).value
+
+        assertEquals(VisitSigner("t1", "Rita", "M3 3"), visit.technicianInCharge)
+        assertEquals(null, visit.coordinator)
     }
 }

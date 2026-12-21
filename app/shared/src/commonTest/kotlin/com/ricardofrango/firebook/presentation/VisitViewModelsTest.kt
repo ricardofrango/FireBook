@@ -2,7 +2,10 @@ package com.ricardofrango.firebook.presentation
 
 import androidx.compose.ui.geometry.Offset
 import com.ricardofrango.firebook.auth.FakeAuthRepository
+import com.ricardofrango.firebook.auth.domain.CurrentUserResult
+import com.ricardofrango.firebook.auth.domain.GetCurrentUserUseCase
 import com.ricardofrango.firebook.auth.domain.ObserveSignedInUserUseCase
+import com.ricardofrango.firebook.visits.domain.VisitSignatures
 import com.ricardofrango.firebook.auth.testUser
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
@@ -97,7 +100,8 @@ class VisitViewModelsTest : ViewModelTest() {
     )
     private val auth = FakeAuthRepository()
     private fun concludeViewModel() = VisitConcludeViewModel(
-        "v1", GetVisitUseCase(repository), SubmitVisitUseCase(repository), GetSignersUseCase(repository), ObserveSignedInUserUseCase(auth),
+        "v1", GetVisitUseCase(repository), SubmitVisitUseCase(repository), GetSignersUseCase(repository),
+        ObserveSignedInUserUseCase(auth), GetCurrentUserUseCase(auth),
     )
 
     private val ana = Signer("t1", "Ana Responsável", "M5 5")
@@ -682,6 +686,7 @@ class VisitViewModelsTest : ViewModelTest() {
     @Test
     fun conclude_withASavedSignature_usesIt_andNeedsNoPad() = runTest(dispatcher) {
         auth.signIn(testUser.copy(hasSignature = true, signature = "M9 9"))
+        auth.currentUserResult = CurrentUserResult.Success(testUser.copy(hasSignature = true, signature = "M9 9"))
         val viewModel = signingViewModel()
 
         assertEquals("M9 9", viewModel.content().savedTechnicianSignature)
@@ -694,6 +699,39 @@ class VisitViewModelsTest : ViewModelTest() {
         val submission = repository.submitted.single()
         assertTrue(submission.savedTechnicianSignature)
         assertEquals("M9 9", submission.technicianSignature)
+    }
+
+    @Test
+    fun conclude_online_takesTheSavedSignatureTheServerHolds() = runTest(dispatcher) {
+        // Saved from another device since this one last heard from the server
+        auth.signIn(testUser)
+        auth.currentUserResult = CurrentUserResult.Success(testUser.copy(hasSignature = true, signature = "M8 8"))
+        val viewModel = signingViewModel()
+
+        assertEquals("M8 8", viewModel.content().savedTechnicianSignature)
+    }
+
+    @Test
+    fun conclude_offline_takesTheSavedSignatureKeptWithTheSession() = runTest(dispatcher) {
+        auth.signIn(testUser.copy(hasSignature = true, signature = "M9 9"))
+        auth.currentUserResult = CurrentUserResult.NoConnection
+        val viewModel = signingViewModel()
+
+        assertEquals("M9 9", viewModel.content().savedTechnicianSignature)
+    }
+
+    @Test
+    fun conclude_aVisitConcludedAgain_keepsWhatWasSigned() = runTest(dispatcher) {
+        // Its submission was refused for its signers: the customer signed on site and is gone
+        val approved = testVisitExtinguisher("e1", VisitExtinguisherStatus.APPROVED, VisitRecord(result = VisitResult.APPROVED))
+        repository.visit = testVisit(approved).copy(signatures = VisitSignatures("M1 1", null, null, "M2 2", "Sofia Silva"))
+        val viewModel = concludeViewModel()
+        testScheduler.advanceUntilIdle()
+
+        val content = viewModel.content()
+        assertEquals("M1 1", content.technicianSignature)
+        assertEquals("M2 2", content.customerSignature)
+        assertEquals("Sofia Silva", content.customerName)
     }
 
     @Test

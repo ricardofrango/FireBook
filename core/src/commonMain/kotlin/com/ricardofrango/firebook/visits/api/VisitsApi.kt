@@ -156,6 +156,14 @@ data class VisitSignaturesDto(
     val customerName: String,
 )
 
+/** A user chosen to sign a visit, with their saved signature (SVG path data) if they have one. */
+@Serializable
+data class VisitSignerDto(
+    val id: String,
+    val name: String,
+    val signature: String? = null,
+)
+
 /** A change a coordinator made to an extinguisher's record after the visit was submitted, with its reason. */
 @Serializable
 data class VisitCorrectionDto(
@@ -184,6 +192,9 @@ data class VisitResponse(
     /** Chosen when the visit was submitted ([SubmitVisitRequest]); null when none was, or before then. */
     val technicianInChargeId: String? = null,
     val coordinatorId: String? = null,
+    /** Who [technicianInChargeId] and [coordinatorId] are, as their user is now (read when the visit is read). */
+    val technicianInCharge: VisitSignerDto? = null,
+    val coordinator: VisitSignerDto? = null,
     val extinguishers: List<VisitExtinguisherDto>,
     val blockers: List<VisitBlockerDto>,
     val rejectionReasons: List<RejectionReasonDto>,

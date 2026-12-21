@@ -183,7 +183,7 @@ private val viewModelModule = module {
     viewModel { params -> VisitRecordViewModel(params[0], params[1], get(), get(), get(), canCorrect = params[2]) }
     viewModel { VisitValidationViewModel(get()) }
     viewModel { params -> VisitReviewViewModel(params.get(), get(), get(), get()) }
-    viewModel { params -> VisitConcludeViewModel(params.get(), get(), get(), get(), get()) }
+    viewModel { params -> VisitConcludeViewModel(params.get(), get(), get(), get(), get(), get()) }
 }
 
 /** The modules every platform loads, in order. */

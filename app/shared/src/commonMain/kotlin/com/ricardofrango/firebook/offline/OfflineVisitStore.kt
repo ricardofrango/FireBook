@@ -111,6 +111,11 @@ class OfflineVisitStore(
         queries.selectPackageMeta().executeAsOneOrNull()?.signers
             ?.let { json.decodeFromString(SignersResponse.serializer(), it) }
 
+    /** Replaces the package's signers with [signers], fresh from the server; nothing without a package. */
+    fun replaceSigners(signers: SignersResponse) {
+        queries.updatePackageSigners(json.encodeToString(SignersResponse.serializer(), signers))
+    }
+
     fun visit(id: String): VisitResponse? =
         queries.selectVisit(id).executeAsOneOrNull()?.let { decodeVisit(it.payload) }
 
@@ -235,8 +240,9 @@ class OfflineVisitStore(
 
     /**
      * Takes back the submission of [visitId] that the server refused for its signatures (a signer who can no longer
-     * sign): drops its queued submit and puts the local visit back in progress, without signatures or signers, so the
-     * technician concludes it again. What was recorded stays. One transaction. Returns whether a submit was dropped.
+     * sign): drops its queued submit and puts the local visit back in progress, without its signers, so the technician
+     * concludes it again. What was recorded stays, and so do the signatures: the customer signed on site and is gone.
+     * One transaction. Returns whether a submit was dropped.
      */
     fun reopenSubmission(visitId: String): Boolean = database.transactionWithResult {
         val submits = queries.outboxForVisit(visitId).executeAsList().map { it.toEntry() }.filter { it.change.kind == ChangeKind.SUBMIT }
@@ -245,7 +251,7 @@ class OfflineVisitStore(
         queries.selectVisit(visitId).executeAsOneOrNull()?.let { row ->
             val local = decodeVisit(row.payload)
             upsert(
-                local.copy(status = VisitStatus.IN_PROGRESS, submittedAt = null, signatures = null, technicianInChargeId = null, coordinatorId = null),
+                local.copy(status = VisitStatus.IN_PROGRESS, submittedAt = null, technicianInChargeId = null, coordinatorId = null, technicianInCharge = null, coordinator = null),
                 row.opened_by,
             )
         }

@@ -640,11 +640,26 @@ class SyncEngineTest {
         val reopened = store.visit("v1")!!
         assertEquals(VisitStatus.IN_PROGRESS, reopened.status)
         assertEquals(null, reopened.submittedAt)
-        assertEquals(null, reopened.signatures)
+        // The customer signed on site and is gone: what was signed stays, to submit again
+        assertEquals(VisitSignaturesDto("M1 1", null, null, "M2 2", "Cliente"), reopened.signatures)
         assertEquals(null, reopened.technicianInChargeId)
         assertEquals(null, reopened.coordinatorId)
         // What was recorded stays
         assertEquals(5.0, reopened.extinguishers.single().record.pressureBar)
+        assertEquals(SyncState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun submitQueuedByAnEarlierBuild_isSentAsItWasQueued() = runTest {
+        // Queued before the signers were chosen: the on-site coordinator signature and name, no ids
+        val old = """{"signatures":{"technician":"M1 1","coordinator":"M3 3","coordinatorName":"Rui Costa","customer":"M2 2","customerName":"Cliente"}}"""
+        enqueue(OutboxChange(ChangeKind.SUBMIT, "v1", "POST", "visits/v1/submit", old, null))
+        server = { visitReply(submittedLocally("v1").copy(technicianInChargeId = null, coordinatorId = null)) }
+        val engine = engine()
+        engine.syncOnce()
+
+        assertEquals(listOf(old), sent.map { it.body })
+        assertEquals(emptyList(), store.pending())
         assertEquals(SyncState.Idle, engine.state.value)
     }
 

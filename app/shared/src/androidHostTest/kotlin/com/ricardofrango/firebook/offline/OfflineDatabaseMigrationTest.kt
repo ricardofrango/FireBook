@@ -11,6 +11,7 @@ import java.util.Properties
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 /**
  * Schema 1 (builds up to 64144d4) to 2 (local_visit.opened_by). The database is a file at version 1 with rows, opened
@@ -71,7 +72,7 @@ class OfflineDatabaseMigrationTest {
             assertEquals(4L, driver.userVersion())
             val store = OfflineVisitStore(FireBookDatabase(driver), ApiJson)
             assertEquals(null, store.signers())
-            assertEquals(1, store.packageInfo()?.let { 1 })
+            assertNotNull(store.packageInfo())
         }
     }
 

@@ -158,6 +158,10 @@ data class Visit(
     val validatedBy: UserRef? = null,
     /** Set once the visit is submitted. */
     val signatures: VisitSignatures? = null,
+    /** Chosen to sign as technician in charge when the visit was submitted; null when no one was (or before then). */
+    val technicianInCharge: VisitSigner? = null,
+    /** As [technicianInCharge], for the coordinator. */
+    val coordinator: VisitSigner? = null,
     /** Corrections made after the visit was submitted, oldest first. */
     val corrections: List<VisitCorrection> = emptyList(),
     /** Set once the visit is validated. Network-only: not kept in the offline package, so null when read from the device. */
@@ -200,6 +204,9 @@ data class VisitSubmission(
 
 /** An active user with a saved signature (SVG path data), offered to sign a visit as technician in charge or coordinator. */
 data class Signer(val id: String, val name: String, val signature: String)
+
+/** A user chosen to sign a visit, with their saved signature (SVG path data) if they have one. */
+data class VisitSigner(val id: String, val name: String, val signature: String?)
 
 /** Who can be chosen when concluding a visit; a person holding both profiles is in both lists. */
 data class Signers(val techniciansInCharge: List<Signer>, val coordinators: List<Signer>)

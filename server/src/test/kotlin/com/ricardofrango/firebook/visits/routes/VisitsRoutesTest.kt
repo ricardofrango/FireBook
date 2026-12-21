@@ -45,6 +45,7 @@ import com.ricardofrango.firebook.visits.api.SubmitVisitRequest
 import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
 import com.ricardofrango.firebook.visits.api.VisitRecordDto
 import com.ricardofrango.firebook.visits.api.VisitResponse
+import com.ricardofrango.firebook.visits.api.VisitSignerDto
 import com.ricardofrango.firebook.visits.api.VisitSignaturesDto
 import io.ktor.client.*
 import io.ktor.client.call.*
@@ -427,6 +428,10 @@ class VisitsRoutesTest {
         // The visit says who was chosen, so the app can tell a resend of this submission from another
         assertEquals(inCharge.id, submitted.body<VisitResponse>().technicianInChargeId)
         assertEquals(coordinator.id, submitted.body<VisitResponse>().coordinatorId)
+        // And who they are, for the coordinator reviewing the visit before validating it
+        val read = client.get("/visits/$visitId") { bearerAuth(admin) }.body<VisitResponse>()
+        assertEquals(VisitSignerDto(inCharge.id, "Rita Responsável", "M3 3 L7 7"), read.technicianInCharge)
+        assertEquals(VisitSignerDto(coordinator.id, "Carla Coordenadora", "M4 4 L6 6"), read.coordinator)
         // A resend of the same submission is accepted; one choosing someone else is not
         assertEquals(HttpStatusCode.OK, submit(inCharge.id, coordinator.id).status)
         assertEquals(ErrorCodes.VISIT_NOT_IN_PROGRESS, submit(inCharge.id, null).errorCode())
