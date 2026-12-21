@@ -798,7 +798,7 @@ The MVP will be accepted when it is possible to:
 6. Workshops. Decided: one fixed workshop, Quinta Dr. Beirão, Lote 14, Loja R/C, 6000-140 Castelo Branco, and one mobile workshop, the vehicle with license plate 70-LA-05. The technician selects the workshop when opening a maintenance intervention (section 7.1). Workshops are configuration, so others can be added later;
 7. Whether ORIGINAL and COPY should be integrated in a single PDF or separate files;
 8. Mandatory backoffice platforms: web, desktop, or both;
-9. Email and notification provider;
+9. Email and notification provider. Decided (2026-12-21): Resend. The API key is set in Railway, never in the repository; the sending domain must be verified in Resend with DNS records;
 10. ERP to integrate and field mapping. Decided: no initial data import; customers and installations are entered manually at launch. A future integration with the company's ERP (customer number, name, tax number, address, and other details) must be possible, and the architecture must make it easy (which ERP and the field mapping are still open);
 11. Final checklists rules by extinguisher type/capacity. Decided in principle: the company's official extinguisher maintenance report is the basis of the mandatory verification fields for each extinguisher type and capacity; the checklists are adapted to the extinguishing agent and the equipment's characteristics, per the applicable NP 4413. Waiting for the report, which the company will send;
 12. Rejection criteria. Decided: the criteria of NP 4413, edition in force; the application lets the technician select the rejection reasons that apply to the equipment. Waiting for the list of criteria of the edition the company applies;

@@ -798,7 +798,7 @@ O MVP será aceite quando for possível:
 6. Oficinas. Decidido: uma oficina fixa, Quinta Dr. Beirão, Lote 14, Loja R/C, 6000-140 Castelo Branco, e uma oficina móvel, a viatura com matrícula 70-LA-05. O técnico seleciona a oficina ao abrir a intervenção de manutenção (secção 7.1). As oficinas são configuração, para se poderem acrescentar outras;
 7. Se ORIGINAL e CÓPIA devem integrar um único PDF ou ficheiros separados;
 8. Plataformas obrigatórias do backoffice: web, desktop ou ambas;
-9. Fornecedor de email e notificações;
+9. Fornecedor de email e notificações. Decidido (2026-12-21): Resend. A chave da API é definida no Railway, nunca no repositório; o domínio de envio tem de ser verificado no Resend com registos DNS;
 10. ERP a integrar e campos de correspondência. Decidido: não há importação inicial; clientes e instalações são introduzidos manualmente no arranque. Uma integração futura com o ERP da empresa (número de cliente, nome, NIF, morada e outros dados) tem de ser possível, e a arquitetura deve facilitá-la (o ERP e os campos ainda estão por definir);
 11. Regras finais das checklists por tipo/capacidade de extintor. Decidido em princípio: o relatório oficial de manutenção de extintores da empresa é a base dos campos de verificação obrigatórios para cada tipo e capacidade de extintor; as checklists adaptam-se ao agente extintor e às características do equipamento, conforme a NP 4413 aplicável. A aguardar o relatório, que a empresa vai enviar;
 12. Critérios de rejeição. Decidido: os previstos na NP 4413, na edição em vigor; a aplicação permite selecionar os motivos de rejeição aplicáveis ao equipamento. A aguardar a lista de critérios da edição que a empresa aplica;
