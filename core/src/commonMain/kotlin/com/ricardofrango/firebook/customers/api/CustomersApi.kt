@@ -194,5 +194,8 @@ data class InstallationResponse(
 data class TechnicianResponse(
     val id: String,
     val name: String,
+    /** One of the technician's profiles, for app versions that know a single one; never technician in charge. */
     val role: Role,
+    /** Every profile of the technician; empty only in a response from an older server. */
+    val roles: Set<Role> = emptySet(),
 )

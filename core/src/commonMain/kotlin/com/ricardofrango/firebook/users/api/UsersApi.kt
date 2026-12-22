@@ -11,7 +11,10 @@ data class ManagedUserResponse(
     val id: String,
     val email: String,
     val name: String,
-    /** The user's first profile in the order of [Role], for app versions that know a single profile. */
+    /**
+     * One profile, for app versions that know a single one: the first in the order of [Role], with technician in charge
+     * sent as coordinator, because those versions cannot read it. Read [roles] instead.
+     */
     val role: Role,
     val active: Boolean,
     /** True until the user replaces the temporary password from an administrator. */
@@ -36,7 +39,11 @@ data class CreateUserRequest(
     val roles: Set<Role> = emptySet(),
 )
 
-/** Body of `PUT /users/{id}`: the full new state of the user. */
+/**
+ * Body of `PUT /users/{id}`: the full new state of the user. Send [roles]; an older app sends only [role]. The one it
+ * was given ([ManagedUserResponse.role]), or one the user holds, keeps all their profiles; any other replaces them. A
+ * request without [nif] keeps the current one.
+ */
 @Serializable
 data class UpdateUserRequest(
     val email: String,

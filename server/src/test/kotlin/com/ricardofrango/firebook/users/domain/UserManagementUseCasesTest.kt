@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.users.domain
 
 import com.ricardofrango.firebook.auth.Role
+import com.ricardofrango.firebook.auth.domain.legacyRole
 import com.ricardofrango.firebook.auth.domain.FakePasswordGenerator
 import com.ricardofrango.firebook.auth.domain.FakePasswordHasher
 import com.ricardofrango.firebook.auth.domain.InMemorySessionRepository
@@ -32,7 +33,7 @@ class UserManagementUseCasesTest {
         val stored = users.findById(created.user.id)!!
         assertEquals("ana.mendes@alarmes24.pt", stored.email)
         assertEquals("Ana Mendes", stored.name)
-        assertEquals(Role.MAINTENANCE_TECHNICIAN, stored.role)
+        assertEquals(setOf(Role.MAINTENANCE_TECHNICIAN), stored.roles)
         assertTrue(stored.active)
         assertTrue(stored.mustChangePassword)
         assertTrue(hasher.verify("temporary-1", stored.passwordHash))
@@ -64,7 +65,7 @@ class UserManagementUseCasesTest {
         val updated = assertIs<UpdateUserUseCase.Result.Updated>(result).user
         assertEquals(updated, users.findById(user.id))
         assertEquals("ana.m@alarmes24.pt", updated.email)
-        assertEquals(Role.COORDINATOR_TECHNICIAN, updated.role)
+        assertEquals(setOf(Role.COORDINATOR_TECHNICIAN), updated.roles)
         assertEquals(user.passwordHash, updated.passwordHash)
     }
 
@@ -184,7 +185,7 @@ class UserManagementUseCasesTest {
         val created = assertIs<CreateUserUseCase.Result.Created>(createUser("ana@alarmes24.pt", "Ana", both, nif = "501964843"))
 
         assertEquals(both, users.findById(created.user.id)!!.roles)
-        assertEquals(Role.TECHNICIAN_IN_CHARGE, created.user.role)
+        assertEquals(Role.COORDINATOR_TECHNICIAN, created.user.legacyRole)
         assertEquals(CreateUserUseCase.Result.MissingRoles, createUser("b@alarmes24.pt", "B", emptySet()))
         // The NIF is required as soon as the profiles include technician in charge
         assertEquals(CreateUserUseCase.Result.InvalidTaxNumber, createUser("c@alarmes24.pt", "C", both))
@@ -228,13 +229,38 @@ class UserManagementUseCasesTest {
         val other = testUser(email = "multi@alarmes24.pt", role = Role.ADMINISTRATOR).copy(roles = several).also { users.create(it, clock.now) }
 
         // The old app shows the first profile and sends it back on every save
-        val renamed = updateUser(other.id, other.id, other.email, "Renamed", setOf(other.role), true, fromOldApp = true)
+        val renamed = updateUser(other.id, other.id, other.email, "Renamed", setOf(other.legacyRole), true, fromOldApp = true)
 
         assertEquals(several, assertIs<UpdateUserUseCase.Result.Updated>(renamed).user.roles)
         assertEquals(several, users.findById(other.id)!!.roles)
         // A role the user does not hold replaces the profiles, as the old app meant it
         val changed = updateUser(admin.id, other.id, other.email, "Renamed", setOf(Role.ADMINISTRATIVE), true, fromOldApp = true)
         assertEquals(setOf(Role.ADMINISTRATIVE), assertIs<UpdateUserUseCase.Result.Updated>(changed).user.roles)
+    }
+
+    @Test
+    fun update_fromOldApp_withTheLegacyRoleOfATechnicianInCharge_keepsTheProfilesAndTheNif() {
+        val profiles = setOf(Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN)
+        val inCharge = assertIs<CreateUserUseCase.Result.Created>(createUser("r@alarmes24.pt", "Rita", profiles, nif = "501964843")).user
+
+        val renamed = updateUser(admin.id, inCharge.id, inCharge.email, "Rita R", setOf(Role.COORDINATOR_TECHNICIAN), true, fromOldApp = true)
+
+        val user = assertIs<UpdateUserUseCase.Result.Updated>(renamed).user
+        assertEquals(profiles, user.roles)
+        assertEquals("501964843", user.nif)
+        // A new app that sends only coordinator means it
+        val changed = updateUser(admin.id, inCharge.id, inCharge.email, "Rita R", setOf(Role.COORDINATOR_TECHNICIAN), true)
+        assertEquals(setOf(Role.COORDINATOR_TECHNICIAN), assertIs<UpdateUserUseCase.Result.Updated>(changed).user.roles)
+    }
+
+    @Test
+    fun legacyRole_isNeverTechnicianInCharge() {
+        val every = Role.entries.fold(listOf(emptySet<Role>())) { sets, role -> sets + sets.map { it + role } }.filter { it.isNotEmpty() }
+
+        every.forEach { assertTrue(legacyRole(it) != Role.TECHNICIAN_IN_CHARGE, "$it") }
+        assertEquals(Role.COORDINATOR_TECHNICIAN, legacyRole(setOf(Role.TECHNICIAN_IN_CHARGE)))
+        assertEquals(Role.ADMINISTRATOR, legacyRole(setOf(Role.TECHNICIAN_IN_CHARGE, Role.ADMINISTRATOR)))
+        assertEquals(Role.MAINTENANCE_TECHNICIAN, legacyRole(setOf(Role.ADMINISTRATIVE, Role.MAINTENANCE_TECHNICIAN)))
     }
 
     @Test

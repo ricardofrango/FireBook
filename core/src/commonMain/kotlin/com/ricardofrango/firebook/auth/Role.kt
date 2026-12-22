@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * User profile that decides which functions a user can access (REQUIREMENTS section 3).
- * Each user has exactly one role.
+ * Each user has one or more; what they may do is the union of what each allows.
  *
  * @property id Identifier stored in the database and sent in tokens and API responses.
  */

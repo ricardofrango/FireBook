@@ -7,7 +7,7 @@ import java.util.UUID
  * A person who can sign in. Only [active] users can access the application.
  *
  * @property mustChangePassword True while the user has a temporary password from an administrator.
- * Until they choose their own, only the routes to see their account, change the password, save their signature, and log out work.
+ * Until they choose their own, only the routes to see their account, change the password, and log out work.
  */
 data class User(
     val id: UUID,
@@ -32,8 +32,8 @@ data class User(
         mustChangePassword: Boolean = false, nif: String? = null, signature: String? = null,
     ) : this(id, email, name, setOf(role), active, passwordHash, mustChangePassword, nif, signature)
 
-    /** The first of the user's profiles in the order of [Role]; what older app versions show. */
-    val role: Role get() = Role.entries.first { it in roles }
+    /** The single `role` sent for app versions that know one profile (see [legacyRole]). */
+    val legacyRole: Role get() = legacyRole(roles)
 
     /** Whether the user holds any of [allowed]; permissions are the union of the user's profiles. */
     fun holdsAny(allowed: Collection<Role>): Boolean = roles.any { it in allowed }
@@ -42,6 +42,15 @@ data class User(
     override fun toString(): String =
         "User(id=$id, email=$email, roles=${roles.joinToString { it.id }}, active=$active, mustChangePassword=$mustChangePassword)"
 }
+
+/**
+ * What every single `role` field, and the access token's `role` claim, holds for a user with [roles]: the first of them
+ * in the order of [Role]. Installed app versions from before the technician in charge existed cannot read that profile
+ * (login, refresh and the lists would fail), so it is sent as coordinator, which has the same permissions. App versions
+ * that know several profiles read `roles` instead.
+ */
+fun legacyRole(roles: Set<Role>): Role = Role.entries.first { it in roles }
+    .let { if (it == Role.TECHNICIAN_IN_CHARGE) Role.COORDINATOR_TECHNICIAN else it }
 
 /** Emails are compared and stored without case or surrounding whitespace. */
 fun normalizeEmail(email: String): String = email.trim().lowercase()

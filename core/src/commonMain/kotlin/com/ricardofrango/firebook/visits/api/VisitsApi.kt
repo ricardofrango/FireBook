@@ -185,6 +185,11 @@ data class VisitResponse(
     val openedAt: String,
     val visitDate: String,
     val submittedAt: String? = null,
+    /**
+     * Who submitted the visit: the maintenance technician whose signature [signatures] holds, and whose name the report
+     * prints. It can be someone other than [technician], who opened it. Null before then, and from an older server.
+     */
+    val submittedBy: UserRefDto? = null,
     val validatedAt: String? = null,
     val validatedBy: UserRefDto? = null,
     /** Set once the visit is submitted. */

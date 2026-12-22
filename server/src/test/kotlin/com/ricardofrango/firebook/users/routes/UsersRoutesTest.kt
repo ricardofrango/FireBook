@@ -1,5 +1,10 @@
 package com.ricardofrango.firebook.users.routes
 
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.Json
+import io.ktor.client.statement.bodyAsText
+import com.ricardofrango.firebook.auth.api.RefreshRequest
 import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.api.AuthResponse
 import com.ricardofrango.firebook.auth.api.ChangePasswordRequest
@@ -253,7 +258,7 @@ class UsersRoutesTest {
         assertEquals(ErrorCodes.INVALID_TAX_NUMBER, client.updateUser(admin, id, update).errorCode())
         val updated = client.updateUser(admin, id, update.copy(nif = "501964843"))
         assertEquals(HttpStatusCode.OK, updated.status)
-        assertEquals(listOf(Role.TECHNICIAN_IN_CHARGE, "501964843"), updated.body<ManagedUserResponse>().let { listOf(it.role, it.nif) })
+        assertEquals(listOf(setOf(Role.TECHNICIAN_IN_CHARGE), "501964843"), updated.body<ManagedUserResponse>().let { listOf(it.roles, it.nif) })
     }
 
     @Test
@@ -331,6 +336,70 @@ class UsersRoutesTest {
             setBody("""{"email":"none@alarmes24.pt","name":"None"}""")
         }
         assertEquals(HttpStatusCode.BadRequest, none.status)
+    }
+
+    @Test
+    fun technicianInCharge_isNeverSentInTheSingleRole_whichOlderAppsCannotRead() = usersTest { client ->
+        val admin = client.token()
+        val created = client.createUser(admin, "r@alarmes24.pt", Role.TECHNICIAN_IN_CHARGE, "Rita", nif = "501964843").bodyAsText()
+        val temporary = Json.parseToJsonElement(created).jsonObject.getValue("temporaryPassword").jsonPrimitive.content
+        client.changePassword(client.token("r@alarmes24.pt", temporary), temporary, "my-own-password-1")
+        val login = client.login("r@alarmes24.pt", "my-own-password-1")
+        val session = login.body<AuthResponse>()
+        val refresh = client.post("/auth/refresh") {
+            contentType(ContentType.Application.Json)
+            setBody(RefreshRequest(session.refreshToken))
+        }.bodyAsText()
+        val token = Json.parseToJsonElement(refresh).jsonObject.getValue("accessToken").jsonPrimitive.content
+        val responses = mapOf(
+            "create" to created,
+            "login" to login.bodyAsText(),
+            "refresh" to refresh,
+            "me" to client.get("/auth/me") { bearerAuth(token) }.bodyAsText(),
+            "users" to client.get("/users") { bearerAuth(admin) }.bodyAsText(),
+            "technicians" to client.get("/technicians") { bearerAuth(admin) }.bodyAsText(),
+        )
+
+        responses.forEach { (name, body) ->
+            val single = Regex("\"role\"\\s*:\\s*\"([a-z_]+)\"").findAll(body).map { it.groupValues[1] }.toList()
+            assertTrue("coordinator_technician" in single, "$name: $body")
+            assertFalse("technician_in_charge" in single, "$name: $body")
+            // New apps read every profile
+            assertTrue(Regex("\"roles\"\\s*:\\s*\\[\\s*\"technician_in_charge\"").containsMatchIn(body), "$name: $body")
+        }
+        assertEquals("coordinator_technician", com.auth0.jwt.JWT.decode(token).getClaim("role").asString())
+    }
+
+    @Test
+    fun oldAppEdit_ofATechnicianInCharge_keepsTheProfileAndTheNif() = usersTest { client ->
+        val admin = client.token()
+        val user = client.createUser(admin, "r@alarmes24.pt", Role.TECHNICIAN_IN_CHARGE, "Rita", nif = "501964843").body<TemporaryPasswordResponse>().user
+
+        // The old app sends back the single role it was given
+        val updated = client.put("/users/${user.id}") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody("""{"email":"r@alarmes24.pt","name":"Rita Nova","role":"coordinator_technician","active":true}""")
+        }.body<ManagedUserResponse>()
+
+        assertEquals("Rita Nova", updated.name)
+        assertEquals(setOf(Role.TECHNICIAN_IN_CHARGE), updated.roles)
+        assertEquals("501964843", updated.nif)
+    }
+
+    @Test
+    fun signature_cannotBeSaved_withATemporaryPassword() = usersTest { client ->
+        val admin = client.token()
+        val created = client.createUser(admin, "t@alarmes24.pt").body<TemporaryPasswordResponse>()
+        val token = client.token("t@alarmes24.pt", created.temporaryPassword)
+
+        val refused = client.saveSignature(token, "M0 0 L1 1")
+
+        assertEquals(HttpStatusCode.Forbidden, refused.status)
+        assertEquals(ErrorCodes.PASSWORD_CHANGE_REQUIRED, refused.errorCode())
+        client.changePassword(token, created.temporaryPassword, "my-own-password-1")
+        assertFalse(client.get("/auth/me") { bearerAuth(token) }.body<UserResponse>().hasSignature)
+        assertEquals(HttpStatusCode.NoContent, client.saveSignature(token, "M0 0 L1 1").status)
     }
 
     @Test

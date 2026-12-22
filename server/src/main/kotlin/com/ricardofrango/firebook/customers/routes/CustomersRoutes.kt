@@ -3,6 +3,7 @@ package com.ricardofrango.firebook.customers.routes
 import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.api.ErrorCodes
 import com.ricardofrango.firebook.auth.domain.User
+import com.ricardofrango.firebook.auth.domain.legacyRole
 import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.domain.UserRepository
 import com.ricardofrango.firebook.auth.routes.UserPrincipal
@@ -335,6 +336,6 @@ private fun InstallationDetails.toResponse(users: UserRepository, useCases: Cust
     )
 }
 
-/** The first technician profile of the user in the order of [Role], which is the `role` older apps show. */
+/** Among the user's technician profiles, `role` is the one older apps know ([legacyRole]). */
 private fun User.toTechnicianResponse() =
-    TechnicianResponse(id.toString(), name, Role.entries.first { it in roles && it in TECHNICIAN_ROLES })
+    TechnicianResponse(id.toString(), name, legacyRole(roles intersect TECHNICIAN_ROLES), roles)

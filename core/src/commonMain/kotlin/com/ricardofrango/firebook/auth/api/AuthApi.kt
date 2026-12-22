@@ -44,7 +44,10 @@ data class UserResponse(
     val id: String,
     val email: String,
     val name: String,
-    /** The user's first profile in the order of [Role], kept for app versions that know a single profile. */
+    /**
+     * One profile, for app versions that know a single one: the first in the order of [Role], with technician in charge
+     * sent as coordinator (the same permissions), because those versions cannot read it. Read [roles] instead.
+     */
     val role: Role,
     val mustChangePassword: Boolean = false,
     /** True when the user saved their own signature. */
@@ -55,7 +58,10 @@ data class UserResponse(
     val roles: Set<Role> = emptySet(),
 )
 
-/** Body of `PUT /auth/me/signature`: the user's own signature as SVG path data, drawn in a 600×200 box. */
+/**
+ * Body of `PUT /auth/me/signature`: the user's own signature as SVG path data, drawn in a 600×200 box. Refused with
+ * `403 password_change_required` while the user has a temporary password, which an administrator knows.
+ */
 @Serializable
 data class SaveSignatureRequest(
     val signature: String,
@@ -86,7 +92,7 @@ object ErrorCodes {
     const val UNAUTHORIZED = "unauthorized"
     const val FORBIDDEN = "forbidden"
 
-    /** The user still has a temporary password; only `/auth/me`, `/auth/change-password`, and `/auth/logout` work. */
+    /** The user still has a temporary password; only `GET /auth/me`, `/auth/change-password`, and `/auth/logout` work. */
     const val PASSWORD_CHANGE_REQUIRED = "password_change_required"
     const val WRONG_PASSWORD = "wrong_password"
 

@@ -311,6 +311,7 @@ private fun VisitDetails.toResponse(users: UserRepository, report: ReportDto? = 
         openedAt = visit.openedAt.toString(),
         visitDate = visit.visitDate.toString(),
         submittedAt = visit.submittedAt?.toString(),
+        submittedBy = visit.submittedBy?.let(::userRef),
         validatedAt = visit.validatedAt?.toString(),
         validatedBy = visit.validatedBy?.let(::userRef),
         signatures = visit.signatures?.let { VisitSignaturesDto(it.technician, it.coordinator, it.coordinatorName, it.customer, it.customerName) },

@@ -1,5 +1,8 @@
 package com.ricardofrango.firebook.reports
 
+import kotlin.test.assertContentEquals
+import com.ricardofrango.firebook.auth.api.SaveSignatureRequest
+import com.ricardofrango.firebook.auth.api.ChangePasswordRequest
 import com.ricardofrango.firebook.auth.api.AuthResponse
 import com.ricardofrango.firebook.auth.api.LoginRequest
 import com.ricardofrango.firebook.config.DatabaseConfig
@@ -69,6 +72,7 @@ import kotlin.test.*
 
 class ReportIssueTest {
     private val database = TestDatabase.newDatabase()
+    private val storageDir = kotlin.io.path.createTempDirectory("firebook-reports")
 
     private fun reportTest(block: suspend ApplicationTestBuilder.(HttpClient) -> Unit) = testApplication {
         environment {
@@ -76,6 +80,7 @@ class ReportIssueTest {
                 database,
                 "firebook.auth.bootstrapAdmin.email" to ADMIN_EMAIL,
                 "firebook.auth.bootstrapAdmin.password" to ADMIN_PASSWORD,
+                "firebook.storage.local.dir" to storageDir.toString(),
             )
         }
         application { module() }
@@ -119,6 +124,7 @@ class ReportIssueTest {
         admin: String,
         site: Site,
         request: SubmitVisitRequest = SubmitVisitRequest(VisitSignaturesDto(technician = "M0 0 L10 10", customer = "M5 5 L20 20", customerName = "Sofia Silva")),
+        submitter: String = admin,
     ): String {
         val preparation = get("/installations/${site.installationId}/visit-preparation") { bearerAuth(admin) }.body<VisitPreparationResponse>()
         val visit = post("/installations/${site.installationId}/visits") {
@@ -133,7 +139,7 @@ class ReportIssueTest {
             setBody(VisitRecordDto(outcome = QuickOutcome.INACCESSIBLE))
         }
         val submitted = post("/visits/${visit.id}/submit") {
-            bearerAuth(admin)
+            bearerAuth(submitter)
             contentType(ContentType.Application.Json)
             setBody(request)
         }
@@ -142,6 +148,12 @@ class ReportIssueTest {
     }
 
     private suspend fun HttpClient.validate(admin: String, visitId: String) = post("/visits/$visitId/validate") { bearerAuth(admin) }
+
+    private suspend fun HttpClient.reportPdf(token: String, visitId: String): ByteArray {
+        val response = get("/visits/$visitId/report/pdf") { bearerAuth(token) }
+        assertEquals(HttpStatusCode.OK, response.status)
+        return response.body()
+    }
 
     private fun withDatabase(block: (org.jetbrains.exposed.v1.jdbc.Database) -> Unit) {
         val dataSource = createDataSource(database)
@@ -159,6 +171,25 @@ class ReportIssueTest {
     }
 
     private fun snapshotOf(report: VisitReport) = Json.decodeFromString<ReportSnapshot>(report.snapshotJson)
+
+    /** A maintenance technician signed in with a password of their own. @return their token */
+    private suspend fun HttpClient.technician(admin: String, name: String): String {
+        val created = post("/users") {
+            bearerAuth(admin)
+            contentType(ContentType.Application.Json)
+            setBody(CreateUserRequest("${UUID.randomUUID()}@alarmes24.pt", name, roles = setOf(Role.MAINTENANCE_TECHNICIAN)))
+        }.body<TemporaryPasswordResponse>()
+        val token = post("/auth/login") {
+            contentType(ContentType.Application.Json)
+            setBody(LoginRequest(created.user.email, created.temporaryPassword))
+        }.body<AuthResponse>().accessToken
+        post("/auth/change-password") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(ChangePasswordRequest(created.temporaryPassword, "my-own-password-1"))
+        }
+        return token
+    }
 
     /** A user created by the administrator, with [signature] saved as their own. @return their ID */
     private suspend fun HttpClient.signer(admin: String, name: String, roles: Set<Role>, nif: String? = null, signature: String): String {
@@ -225,6 +256,76 @@ class ReportIssueTest {
         client.editUser(admin, inCharge) { it.copy(name = "Rita Nova", nif = "123456789") }
         saveSignature(inCharge, "M5 5 L5 9")
         assertEquals(issued, snapshotOf(assertNotNull(reportOf(visitId))))
+    }
+
+    @Test
+    fun report_namesTheTechnicianWhoSubmitted_whoseSignatureItIs_notWhoOpenedTheVisit() = reportTest { client ->
+        val admin = client.login()
+        val submitter = client.technician(admin, "Bruno Submete")
+        val signature = client.put("/auth/me/signature") {
+            bearerAuth(submitter)
+            contentType(ContentType.Application.Json)
+            setBody(SaveSignatureRequest("M8 8 L9 9"))
+        }
+        assertEquals(HttpStatusCode.NoContent, signature.status)
+        // Opened by the administrator, concluded by Bruno with his saved signature
+        val visitId = client.submittedVisit(
+            admin, client.site(admin),
+            SubmitVisitRequest(VisitSignaturesDto(customer = "M5 5 L20 20", customerName = "Sofia Silva")), submitter = submitter,
+        )
+
+        // The validator sees who submitted
+        val visit = client.get("/visits/$visitId") { bearerAuth(admin) }.body<VisitResponse>()
+        assertEquals("Administrator", visit.technician.name)
+        assertEquals("Bruno Submete", visit.submittedBy?.name)
+        client.validate(admin, visitId)
+
+        val issued = snapshotOf(assertNotNull(reportOf(visitId)))
+        assertEquals("Bruno Submete", issued.signatures.technicianName)
+        assertEquals("M8 8 L9 9", issued.signatures.technician)
+        assertTrue("Bruno Submete" in equipmentPageOf(issued))
+    }
+
+    @Test
+    fun report_rebuiltAfterItsSignerChanged_isByteIdentical() = reportTest { client ->
+        val admin = client.login()
+        val inCharge = client.signer(admin, "Rita Responsável", setOf(Role.TECHNICIAN_IN_CHARGE), nif = "501964843", signature = "M3 3 L7 7")
+        val visitId = client.submittedVisit(
+            admin, client.site(admin),
+            SubmitVisitRequest(
+                VisitSignaturesDto(technician = "M0 0 L10 10", customer = "M5 5 L20 20", customerName = "Sofia Silva"), technicianInChargeId = inCharge,
+            ),
+        )
+        assertEquals(HttpStatusCode.OK, client.validate(admin, visitId).status)
+        val original = client.reportPdf(admin, visitId)
+
+        client.editUser(admin, inCharge) { it.copy(name = "Rita Nova", nif = "123456789") }
+        saveSignature(inCharge, "M50 50 L500 150")
+        val stored = storageDir.resolve(assertNotNull(assertNotNull(reportOf(visitId)).fileKey))
+        assertTrue(java.nio.file.Files.deleteIfExists(stored), "the report's file was in the storage")
+        val rebuilt = client.reportPdf(admin, visitId)
+
+        assertTrue(java.nio.file.Files.exists(stored), "the report was drawn and stored again")
+        val text = Loader.loadPDF(rebuilt).use { PDFTextStripper().getText(it) }.replace(Regex("\\s+"), " ")
+        assertTrue("Eu Rita Responsável, contribuinte n.º 501964843" in text, text)
+        assertFalse("Rita Nova" in text)
+        assertContentEquals(original, rebuilt)
+    }
+
+    @Test
+    fun report_storedWithTheFirstRendererVersion_stillOpens() = reportTest { client ->
+        val admin = client.login()
+        val visitId = client.submittedVisit(admin, client.site(admin))
+        client.validate(admin, visitId)
+        assertEquals(2, assertNotNull(reportOf(visitId)).rendererVersion)
+        withDatabase { exposed ->
+            org.jetbrains.exposed.v1.jdbc.transactions.transaction(exposed) { exec("UPDATE visit_reports SET renderer_version = 1") }
+        }
+        val stored = client.reportPdf(admin, visitId)
+
+        java.nio.file.Files.delete(storageDir.resolve(assertNotNull(assertNotNull(reportOf(visitId)).fileKey)))
+
+        assertContentEquals(stored, client.reportPdf(admin, visitId))
     }
 
     @Test

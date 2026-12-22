@@ -32,7 +32,8 @@ import kotlinx.coroutines.withContext
  * - `POST /auth/change-password`: replaces the password and ends the user's other sessions (requires sign-in;
  *   works with a temporary password).
  * - `GET /auth/me`: the signed-in user, with their saved signature if any (requires sign-in).
- * - `PUT /auth/me/signature`: saves or replaces the user's own signature (requires sign-in).
+ * - `PUT /auth/me/signature`: saves or replaces the user's own signature (requires sign-in; `403
+ *   password_change_required` with a temporary password, which an administrator knows and could sign with).
  */
 fun Route.authRoutes(
     login: LoginUseCase,
@@ -107,6 +108,8 @@ fun Route.authRoutes(
 
             put("/me/signature") {
                 val principal = call.principal<UserPrincipal>()!!
+                // The administrator who gave the temporary password knows it, and could sign as the user
+                if (principal.mustChangePassword) return@put call.respondPasswordChangeRequired()
                 val request = call.receive<SaveSignatureRequest>()
                 when (withContext(Dispatchers.IO) { saveSignature(principal.userId, request.signature) }) {
                     SaveOwnSignatureUseCase.Result.Saved -> call.respond(HttpStatusCode.NoContent)
@@ -146,7 +149,7 @@ private fun User.toResponse() = UserResponse(
     id = id.toString(),
     email = email,
     name = name,
-    role = role,
+    role = legacyRole,
     roles = roles,
     mustChangePassword = mustChangePassword,
     hasSignature = !signature.isNullOrBlank(),

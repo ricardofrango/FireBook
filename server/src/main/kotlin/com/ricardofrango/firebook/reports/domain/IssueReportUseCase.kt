@@ -12,8 +12,11 @@ import java.util.UUID
 
 fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-/** Version of the drawing code that produced a report's PDF; recorded with the report. */
-const val RENDERER_VERSION = 1
+/**
+ * Version of the drawing code that produced a report's PDF; recorded with the report, for information: a report stored
+ * with an earlier version is still read and drawn. Version 2 draws the technician in charge's signature on the Termo.
+ */
+const val RENDERER_VERSION = 2
 
 private val LISBON = ZoneId.of("Europe/Lisbon")
 
@@ -38,7 +41,8 @@ class IssueReportUseCase(
             // From the configuration, never from the stored series row
             official = series.official,
             issuedAt = issuedAt,
-            technicianName = users.findById(details.visit.technicianId)?.name.orEmpty(),
+            // Whoever submitted the visit signed it; it can be someone other than who opened it
+            technicianName = users.findById(details.visit.submittedBy ?: details.visit.technicianId)?.name.orEmpty(),
             // As they are now, even if no longer able to sign: they were when the visit was submitted
             technicianInCharge = details.visit.technicianInChargeId?.let(users::findById),
             coordinator = details.visit.coordinatorId?.let(users::findById),

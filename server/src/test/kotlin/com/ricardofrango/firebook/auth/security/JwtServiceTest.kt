@@ -40,8 +40,8 @@ class JwtServiceTest {
         val decoded = service.verifier.verify(service.issue(several, sessionId, clock.now))
 
         assertEquals(listOf("technician_in_charge", "maintenance_technician"), decoded.getClaim(JwtService.ROLES_CLAIM).asList(String::class.java))
-        // The single claim older code reads is the first profile
-        assertEquals("technician_in_charge", decoded.getClaim(JwtService.ROLE_CLAIM).asString())
+        // The single claim older code reads never names the profile it does not know
+        assertEquals("coordinator_technician", decoded.getClaim(JwtService.ROLE_CLAIM).asString())
     }
 
     @Test

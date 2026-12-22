@@ -18,7 +18,7 @@ import java.util.UUID
  * The signed-in user of an authenticated request.
  *
  * @property roles The user's profiles; a route is allowed if any of them is.
- * @property mustChangePassword The user has a temporary password; [withRoles] routes refuse the request.
+ * @property mustChangePassword The user has a temporary password; [withRoles] routes, and saving a signature, refuse the request.
  */
 data class UserPrincipal(val userId: UUID, val sessionId: UUID, val roles: Set<Role>, val mustChangePassword: Boolean = false)
 
