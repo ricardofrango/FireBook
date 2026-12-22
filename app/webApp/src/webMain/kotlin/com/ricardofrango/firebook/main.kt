@@ -9,7 +9,7 @@ import com.ricardofrango.firebook.settings.BrowserDeviceSettings
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
-    initKoin(AppConfig.create(WebBuildConfig.FIREBOOK_ENVIRONMENT, WebBuildConfig.API_BASE_URL), BrowserTokenStorage(), BrowserDeviceSettings())
+    initKoin(AppConfig.create(WebBuildConfig.FIREBOOK_ENVIRONMENT, WebBuildConfig.API_BASE_URL, WebBuildConfig.APP_VERSION), BrowserTokenStorage(), BrowserDeviceSettings())
     ComposeViewport {
         App()
     }

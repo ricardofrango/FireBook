@@ -55,6 +55,11 @@ class AccountViewModel(
         viewModelScope.launch { user.collect { user -> _uiState.update { it.withUser(user) } } }
         viewModelScope.launch { themeSettings.choice.collect { theme -> _uiState.update { it.copy(theme = theme) } } }
         viewModelScope.launch {
+            pendingOfflineChanges.changes.collect { changes ->
+                _uiState.update { it.copy(pendingMine = changes.mine, othersWaiting = changes.others > 0) }
+            }
+        }
+        viewModelScope.launch {
             pendingOfflineChanges.online.collect { online ->
                 _uiState.update { it.copy(online = online, signature = it.signature.copy(online = online)) }
             }
@@ -95,6 +100,12 @@ class AccountViewModel(
             }
         }
     }
+
+    /**
+     * The screen was left: its banners ("Assinatura guardada.", a failed save) and an unsaved drawing are dropped, so the
+     * next visit starts clean. One view model serves the whole session. A save still running is left to finish.
+     */
+    fun leaveScreen() = updateSignature { if (it.saving) it else it.copy(draft = "", justSaved = false, error = null) }
 
     private fun updateSignature(change: (SignatureUiState) -> SignatureUiState) =
         _uiState.update { it.copy(signature = change(it.signature)) }

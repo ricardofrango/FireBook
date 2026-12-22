@@ -6,10 +6,10 @@ import platform.Foundation.NSUserDefaults
 class UserDefaultsDeviceSettings : DeviceSettings {
     private val defaults = NSUserDefaults.standardUserDefaults
 
-    override fun read(key: String): String? = defaults.stringForKey(PREFIX + key)
+    override fun read(key: String): String? = runCatching { defaults.stringForKey(PREFIX + key) }.getOrNull()
 
     override fun write(key: String, value: String) {
-        defaults.setObject(value, forKey = PREFIX + key)
+        runCatching { defaults.setObject(value, forKey = PREFIX + key) }
     }
 
     private companion object {

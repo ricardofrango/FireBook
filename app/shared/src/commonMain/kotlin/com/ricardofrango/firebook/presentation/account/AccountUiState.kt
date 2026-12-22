@@ -10,6 +10,8 @@ import com.ricardofrango.firebook.presentation.theme.ThemeChoice
  * @property user Who is signed in: the header (name, email, profiles). Null until loaded.
  * @property showsOfflineData The user holds a technician profile, so "Dados offline" is shown (where the platform has
  * offline data: Android).
+ * @property pendingMine The signed-in technician's changes waiting on the device ("Dados offline").
+ * @property othersWaiting Changes of another technician wait on the device too (never counted in [pendingMine]).
  * @property online False while the last sync pass could not reach the server (Android; always true elsewhere).
  * @property theme "Aparência", as chosen on this device.
  * @property version The app's version for "Sobre"; empty when unknown.
@@ -19,6 +21,8 @@ data class AccountUiState(
     val user: AuthUser? = null,
     val signature: SignatureUiState = SignatureUiState(),
     val showsOfflineData: Boolean = false,
+    val pendingMine: Int = 0,
+    val othersWaiting: Boolean = false,
     val online: Boolean = true,
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
     val version: String = "",
@@ -32,6 +36,8 @@ data class AccountUiState(
  * @property draft The signature just drawn: being saved, or not saved because of [error] (sent again by a retry).
  * Blank otherwise.
  * @property justSaved The drawing was saved and is now [saved].
+ * @property pendingMine The signed-in technician's changes waiting on the device ("Dados offline").
+ * @property othersWaiting Changes of another technician wait on the device too (never counted in [pendingMine]).
  * @property online False while the device is known to have no connection: saving needs one.
  */
 data class SignatureUiState(

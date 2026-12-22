@@ -28,6 +28,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,7 +67,6 @@ import com.ricardofrango.firebook.presentation.components.SegmentedControl
 import com.ricardofrango.firebook.presentation.components.SuccessAlert
 import com.ricardofrango.firebook.presentation.offline.LocalOpenSync
 import com.ricardofrango.firebook.presentation.offline.PrepareViewModel
-import com.ricardofrango.firebook.presentation.offline.SyncViewModel
 import com.ricardofrango.firebook.presentation.offline.offlineModeEnabled
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import com.ricardofrango.firebook.presentation.theme.FireBookTheme
@@ -140,11 +140,13 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit, onChangePassw
     val offlineData: (@Composable () -> Unit)? = if (uiState.showsOfflineData && offlineModeEnabled) {
         {
             val openPending = LocalOpenSync.current
-            AccountOfflineData(koinViewModel<PrepareViewModel>(), koinViewModel<SyncViewModel>(), onOpenPending = openPending)
+            AccountOfflineData(koinViewModel<PrepareViewModel>(), uiState.pendingMine, uiState.othersWaiting, uiState.online, onOpenPending = openPending)
         }
     } else {
         null
     }
+    // One view model serves the whole session: the screen's banners end with it
+    DisposableEffect(viewModel) { onDispose { viewModel.leaveScreen() } }
     AccountContent(uiState, actions, offlineData)
 }
 
@@ -168,14 +170,14 @@ fun AccountContent(uiState: AccountUiState, actions: AccountActions, offlineData
             if (wide) {
                 Text(title, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.semantics { heading() })
             }
-            if (!uiState.online && offlineModeEnabled) WarningBanner(stringResource(Res.string.account_offline_banner), FireBookIcons.Offline)
+            if (!uiState.online && offlineModeEnabled) AccountWarningBanner(stringResource(Res.string.account_offline_banner), FireBookIcons.Offline)
 
             val signature: @Composable () -> Unit = { SignatureSection(uiState.signature, actions, onSign = { signing = true }) }
             val left: @Composable ColumnScope.() -> Unit = {
                 uiState.user?.let { ProfileCard(it) }
                 signature()
-                Section(stringResource(Res.string.account_security)) {
-                    Card {
+                AccountSection(stringResource(Res.string.account_security)) {
+                    AccountCard {
                         NavigationRow(FireBookIcons.Key, stringResource(Res.string.change_password_title), actions.onChangePassword)
                     }
                 }
@@ -211,7 +213,7 @@ fun AccountContent(uiState: AccountUiState, actions: AccountActions, offlineData
 @Composable
 private fun ProfileCard(user: AuthUser) {
     val colors = MaterialTheme.colorScheme
-    Card(padded = true) {
+    AccountCard(padded = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             InitialsAvatar(
                 user.name,
@@ -251,12 +253,12 @@ private fun ProfileChip(profile: Profile) {
 @Composable
 private fun SignatureSection(state: SignatureUiState, actions: AccountActions, onSign: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Section(stringResource(Res.string.account_signature)) {
-        Card(padded = true) {
+    AccountSection(stringResource(Res.string.account_signature)) {
+        AccountCard(padded = true) {
             Text(stringResource(Res.string.account_signature_lead), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             when {
                 state.error == SignatureError.NO_CONNECTION || !state.online ->
-                    WarningBanner(stringResource(Res.string.account_signature_needs_connection), FireBookIcons.Offline)
+                    AccountWarningBanner(stringResource(Res.string.account_signature_needs_connection), FireBookIcons.Offline)
                 state.error == SignatureError.TOO_LONG -> ErrorAlert(stringResource(Res.string.my_signature_error_too_long))
                 state.error == SignatureError.UNEXPECTED -> ErrorAlert(stringResource(Res.string.account_signature_error))
                 state.justSaved -> SuccessAlert(stringResource(Res.string.my_signature_saved))
@@ -333,7 +335,7 @@ private fun AppearanceSection(theme: ThemeChoice, onChoose: (ThemeChoice) -> Uni
         stringResource(Res.string.account_theme_light),
         stringResource(Res.string.account_theme_dark),
     )
-    Section(stringResource(Res.string.account_appearance)) {
+    AccountSection(stringResource(Res.string.account_appearance)) {
         SegmentedControl(labels, selected = choices.indexOf(theme), onSelect = { onChoose(choices[it]) }, modifier = Modifier.fillMaxWidth())
     }
 }
@@ -346,10 +348,10 @@ private fun AboutSection(version: String, environment: Environment) {
         Environment.STG -> Res.string.environment_stg
         Environment.PROD -> Res.string.environment_prod
     }
-    Section(stringResource(Res.string.account_about)) {
-        Card {
-            if (version.isNotBlank()) ValueRow(stringResource(Res.string.account_version), version)
-            ValueRow(stringResource(Res.string.account_environment), stringResource(environmentLabel), divider = version.isNotBlank())
+    AccountSection(stringResource(Res.string.account_about)) {
+        AccountCard {
+            if (version.isNotBlank()) AccountValueRow(stringResource(Res.string.account_version), version)
+            AccountValueRow(stringResource(Res.string.account_environment), stringResource(environmentLabel), divider = version.isNotBlank())
         }
     }
 }
@@ -371,7 +373,7 @@ private fun LogoutButton(onLogout: () -> Unit) {
 // Building blocks of the design: a titled section, a card, its rows, and the amber banner
 
 @Composable
-internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun AccountSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
         Text(
             title,
@@ -384,7 +386,7 @@ internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit)
 }
 
 @Composable
-internal fun Card(padded: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+internal fun AccountCard(padded: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     Column(
@@ -399,7 +401,7 @@ internal fun Card(padded: Boolean = false, content: @Composable ColumnScope.() -
 }
 
 @Composable
-internal fun ValueRow(label: String, value: String, divider: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
+internal fun AccountValueRow(label: String, value: String, divider: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     if (divider) HorizontalDivider(color = colors.outlineVariant)
     Row(
@@ -433,7 +435,7 @@ private fun NavigationRow(icon: ImageVector, label: String, onClick: () -> Unit)
 
 /** Amber notice (no connection): the warning colours of the alert legend, in light and dark. */
 @Composable
-internal fun WarningBanner(message: String, icon: ImageVector) {
+internal fun AccountWarningBanner(message: String, icon: ImageVector) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val container = if (dark) WarningColors.DarkContainer else WarningColors.Container
     val content: Color = if (dark) WarningColors.DarkOnContainer else WarningColors.OnContainer

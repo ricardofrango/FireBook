@@ -6,9 +6,10 @@ import android.content.Context
 class SharedPreferencesDeviceSettings(context: Context) : DeviceSettings {
     private val preferences = context.applicationContext.getSharedPreferences("firebook.settings", Context.MODE_PRIVATE)
 
-    override fun read(key: String): String? = preferences.getString(key, null)
+    // A value of another type under the key (ClassCastException) reads as none
+    override fun read(key: String): String? = runCatching { preferences.getString(key, null) }.getOrNull()
 
     override fun write(key: String, value: String) {
-        preferences.edit().putString(key, value).apply()
+        runCatching { preferences.edit().putString(key, value).apply() }
     }
 }

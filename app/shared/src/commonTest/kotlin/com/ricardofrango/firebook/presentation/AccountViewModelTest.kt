@@ -200,6 +200,57 @@ class AccountViewModelTest : ViewModelTest() {
         assertTrue(viewModel.uiState.value.signature.canSign)
     }
 
+    @Test
+    fun signature_banners_areClearedWhenTheScreenIsLeft() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        testScheduler.advanceUntilIdle()
+
+        viewModel.sign(drawn)
+        testScheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.signature.justSaved)
+        viewModel.leaveScreen()
+        assertEquals(SignatureUiState(saved = drawn), viewModel.uiState.value.signature)
+
+        repository.saveSignatureResult = SaveSignatureResult.UnexpectedError
+        viewModel.sign(saved)
+        testScheduler.advanceUntilIdle()
+        assertEquals(SignatureError.UNEXPECTED, viewModel.uiState.value.signature.error)
+        viewModel.leaveScreen()
+        assertEquals(SignatureUiState(saved = drawn), viewModel.uiState.value.signature)
+    }
+
+    @Test
+    fun signature_nextSign_clearsTheLastBanner() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        testScheduler.advanceUntilIdle()
+        viewModel.sign(drawn)
+        testScheduler.advanceUntilIdle()
+
+        repository.saveSignatureResult = SaveSignatureResult.TooLong
+        viewModel.sign(saved)
+        assertFalse(viewModel.uiState.value.signature.justSaved)
+        testScheduler.advanceUntilIdle()
+        assertEquals(SignatureUiState(saved = drawn, error = SignatureError.TOO_LONG), viewModel.uiState.value.signature)
+    }
+
+    // "Dados offline": the signed-in technician's changes, and whether another technician's wait too
+
+    @Test
+    fun offlineData_countsOnlyTheSignedInTechniciansChanges() = runTest(dispatcher) {
+        val pending = FakePendingOfflineChanges(pending = 3, others = 2)
+        val viewModel = viewModel(pending = pending)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(3, viewModel.uiState.value.pendingMine)
+        assertTrue(viewModel.uiState.value.othersWaiting)
+
+        pending.others.value = 0
+        pending.pending.value = 0
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.pendingMine)
+        assertFalse(viewModel.uiState.value.othersWaiting)
+    }
+
     // "Aparência"
 
     @Test

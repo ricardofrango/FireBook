@@ -510,7 +510,13 @@
     <string name="account_security">Segurança</string>
     <string name="account_offline_data">Dados offline</string>
     <string name="account_offline_last">Última transferência</string>
-    <string name="account_offline_last_value">%1$s às %2$s</string>
+    <string name="account_offline_age_now">Atualizado agora</string>
+    <string name="account_offline_age_minutes_one">Atualizado há 1 minuto</string>
+    <string name="account_offline_age_minutes_other">Atualizado há %1$d minutos</string>
+    <string name="account_offline_age_hours_one">Atualizado há 1 hora</string>
+    <string name="account_offline_age_hours_other">Atualizado há %1$d horas</string>
+    <string name="account_offline_age_days_one">Atualizado há 1 dia</string>
+    <string name="account_offline_age_days_other">Atualizado há %1$d dias</string>
     <string name="account_offline_never">Nunca</string>
     <string name="account_offline_pending_none">Sem alterações por enviar</string>
     <string name="account_offline_pending_one">1 alteração por enviar</string>
