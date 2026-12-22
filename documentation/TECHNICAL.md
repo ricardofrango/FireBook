@@ -924,7 +924,7 @@ MVP-001, REQUIREMENTS sections 3.1 and 23.1. Server in `server/.../users` (use c
 | `POST /users/{id}/reset-password` | `200` the user and a new temporary password; `404 not_found`; `409 own_account` |
 
 **Profiles, NIF and signature**
-- Requests send `roles` (at least one). A request with only `role` (an older app) is read as a one-profile set; on an update, if it is the `role` the server sent for that user, or a profile they hold, all their profiles are kept (so an older app editing a technician in charge, which it sees as a coordinator, changes neither the profile nor the NIF);
+- Requests send `roles` (at least one). A request with only `role` (an older app) is read as a one-profile set; on an update, if it is the `role` the server sends for that user, all their profiles are kept, and any other replaces them (so an older app editing a technician in charge, which it sees as a coordinator, changes neither the profile nor the NIF);
 - `nif` is optional, except for a user holding `technician_in_charge`; when given it must pass the Portuguese check digit (`400 invalid_tax_number`, also when required and missing). On an update, a missing `nif` keeps the current one and an empty one clears it. `ManagedUserResponse` returns it;
 - A user's saved signature (SVG path data, 600×200 box) is set only by that user (`PUT /auth/me/signature`); no `/users` route reads or changes it;
 - `GET /signers` (every profile) returns `techniciansInCharge` and `coordinators`: the active users holding that profile with a saved signature, by name, each with `id`, `name`, and `signature`. A user holding both profiles is in both lists.

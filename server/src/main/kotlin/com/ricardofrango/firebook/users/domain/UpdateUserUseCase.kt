@@ -43,8 +43,9 @@ class UpdateUserUseCase(
         val normalizedName = normalizeName(name)
         if (!isValidEmail(normalizedEmail)) return Result.InvalidEmail
         if (!isValidName(normalizedName)) return Result.InvalidName
-        // An older app knows one profile: sending back the one it was given, or one the user holds, keeps all of theirs
-        val keepsProfiles = fromOldApp && roles.size == 1 && (roles.single() == current.legacyRole || roles.single() in current.roles)
+        // An older app knows one profile: sending back the one it was given keeps all of theirs. Any other was chosen there
+        // on purpose and replaces them, even one the user holds, so taking a profile away never silently does nothing
+        val keepsProfiles = fromOldApp && roles.singleOrNull() == current.legacyRole
         val newRoles = if (keepsProfiles) current.roles else roles
         if (newRoles.isEmpty()) return Result.MissingRoles
         // No NIF in the request (an older app) keeps the current one; an empty one clears it

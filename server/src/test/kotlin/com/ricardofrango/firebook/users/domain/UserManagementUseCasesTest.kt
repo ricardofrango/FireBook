@@ -254,6 +254,17 @@ class UserManagementUseCasesTest {
     }
 
     @Test
+    fun update_fromOldApp_withAnotherHeldRole_removesTheOthers() {
+        // The old app showed "administrator"; choosing "maintenance technician" there takes the administration away
+        val other = testUser(email = "multi@alarmes24.pt", role = Role.ADMINISTRATOR)
+            .copy(roles = setOf(Role.ADMINISTRATOR, Role.MAINTENANCE_TECHNICIAN)).also { users.create(it, clock.now) }
+
+        val changed = updateUser(admin.id, other.id, other.email, other.name, setOf(Role.MAINTENANCE_TECHNICIAN), true, fromOldApp = true)
+
+        assertEquals(setOf(Role.MAINTENANCE_TECHNICIAN), assertIs<UpdateUserUseCase.Result.Updated>(changed).user.roles)
+    }
+
+    @Test
     fun legacyRole_isNeverTechnicianInCharge() {
         val every = Role.entries.fold(listOf(emptySet<Role>())) { sets, role -> sets + sets.map { it + role } }.filter { it.isNotEmpty() }
 

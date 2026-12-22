@@ -41,7 +41,7 @@ data class CreateUserRequest(
 
 /**
  * Body of `PUT /users/{id}`: the full new state of the user. Send [roles]; an older app sends only [role]. The one it
- * was given ([ManagedUserResponse.role]), or one the user holds, keeps all their profiles; any other replaces them. A
+ * was given ([ManagedUserResponse.role]) keeps all the user's profiles; any other replaces them. A
  * request without [nif] keeps the current one.
  */
 @Serializable
