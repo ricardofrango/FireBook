@@ -99,7 +99,7 @@ Landscape A4, Inter embedded (OFL, same font as the apps), black and white frien
 - the technical lead's signature image, when configured (see 6); otherwise a blank line to sign.
 
 **Equipment pages** (8.2–8.4). Header on every page:
-- the company logo and banners (8.2), the title "RELATÓRIO DE MANUTENÇÃO DE EXTINTORES (segundo o NP 4413:2019)";
+- the company logo and banners (8.2), the title "RELATÓRIO DE MANUTENÇÃO DE EXTINTORES (segundo o NP 4413:2019)" (removed on 2026-12-21 at the user's request: the client's template has no title);
 - ORIGINAL or CÓPIA, the report number (and ATCUD when decided), page *n*/*total*;
 - customer name, NIPC, customer number, intervention address, intervention date, ANEPC number.
 
