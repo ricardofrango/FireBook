@@ -36,8 +36,6 @@ data class AccountUiState(
  * @property draft The signature just drawn: being saved, or not saved because of [error] (sent again by a retry).
  * Blank otherwise.
  * @property justSaved The drawing was saved and is now [saved].
- * @property pendingMine The signed-in technician's changes waiting on the device ("Dados offline").
- * @property othersWaiting Changes of another technician wait on the device too (never counted in [pendingMine]).
  * @property online False while the device is known to have no connection: saving needs one.
  */
 data class SignatureUiState(

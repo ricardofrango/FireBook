@@ -50,6 +50,14 @@ The possibility of adding other systems should be kept as an idea for future evo
 
 The Coordinator Technician participates and performs maintenance together with the Maintenance Technician, both being identified and signing the report.
 
+### 3.2.1 Technician in charge
+
+The company's technician in charge ("técnico responsável"), who signs the statement of responsibility of the report (section 8.4.1). Decided 2026-12-21:
+
+- Always holds ANEPC recognition. The Coordinator Technician may not hold it;
+- Has every permission of the Coordinator Technician;
+- Must have a tax number (NIF) on their user, typed by an administrator, because the statement of responsibility prints it. It is optional for other users.
+
 ### 3.3 Maintenance Technician
 
 - Consult assigned interventions;
@@ -67,6 +75,15 @@ The Coordinator Technician participates and performs maintenance together with t
 - Schedule interventions and assign technicians;
 - Issue and send validated reports;
 - Not alter technical results of closed interventions.
+
+### 3.5 Several profiles, saved signatures, and account
+
+Decided 2026-12-21:
+
+- A person can hold several profiles at once (for example technician in charge and maintenance technician), chosen by an administrator. Their permissions are those of all their profiles together;
+- Each user saves their own signature once in the application, and can replace it later. Nobody else can set it. It is used in every report they sign, so they do not sign each maintenance by hand. The customer still signs on site;
+- When concluding a maintenance (section 7.7), the technician chooses the technician in charge and the Coordinator Technician among the active users of each profile who have a saved signature. With only one, that person is chosen automatically; with none, that signature line stays blank and the maintenance can still be concluded;
+- Every user has an account screen: name, email and profiles (changed only by an administrator), their saved signature, change of password, the data kept for offline work (technicians, Android), appearance (system, light, or dark), the application version and environment, and logout.
 
 ## 4. Data structure
 
@@ -391,9 +408,9 @@ The report must clearly distinguish between `extinguisher maintenance result` an
 - Summary of approved, rejected, replaced, and unverified equipment;
 - List of anomalies;
 - Confirmation of operation performed;
-- Maintenance Technician signature;
-- Coordinator Maintenance Technician signature;
-- Customer or representative signature;
+- Maintenance Technician signature (their saved signature; signed on site if they have none);
+- Choice of the technician in charge and of the Coordinator Maintenance Technician, whose saved signatures are used (section 3.5);
+- Customer or representative signature, on site;
 - Customer representative legible name;
 - Submission for Coordinator Technician validation.
 
@@ -463,11 +480,11 @@ For each extinguisher, the PDF must display:
 
 ### 8.4.1 Statement of responsibility
 
-The company's report (`Relatório Extintores tipo AL24`) starts with a statement of responsibility ("Termo de Responsabilidade") by the company's technical lead, recognised by ANEPC under Portaria 773/2009. It states that the maintenance of the listed equipment ("Meios de 1ª Intervenção (Extintores)") was completed on a date at the identified building, following the applicable technical rules, Decree-Law 220/2008 (republished by Law 123/2019) and Portaria 1532/2008 (updated by Portaria 135/2020), and that the equipment list is part of it. It shows:
+The company's report (`Relatório Extintores tipo AL24`) starts with a statement of responsibility ("Termo de Responsabilidade") by the company's technician in charge (section 3.2.1), recognised by ANEPC under Portaria 773/2009. It states that the maintenance of the listed equipment ("Meios de 1ª Intervenção (Extintores)") was completed on a date at the identified building, following the applicable technical rules, Decree-Law 220/2008 (republished by Law 123/2019) and Portaria 1532/2008 (updated by Portaria 135/2020), and that the equipment list is part of it. It shows:
 
 - Building or site, its address, the customer, and the customer's tax number;
-- The technical lead's name and tax number, and the company's name, tax number, head office, and ANEPC registration (configuration, not typed per report);
-- The completion date, the place and date of signature, and the technical lead's signature.
+- The technician in charge's name and tax number (from their user), and the company's name, tax number, head office, and ANEPC registration (configuration, not typed per report);
+- The completion date, the place and date of signature, and the technician in charge's saved signature.
 
 ### 8.5 Numbering and immutability
 
@@ -815,7 +832,7 @@ The MVP will be accepted when it is possible to:
 23. Extinguisher registry rules (section 4.4). Defaults in use, to confirm: only the Administrator and the Coordinator Technician register and change extinguishers, other profiles read; the visible identification number is unique among an installation's extinguishers in service and the serial number unique across all; the types are a fixed list (ABC powder, BC powder, CO₂, water, water with additive, foam, other with a description); an extinguisher can be transferred to any active installation. Decided: technicians may register on site, during a maintenance intervention, an extinguisher missing from the customer's registry, with its identification and characteristics; it joins the customer's registry and is linked to the intervention in progress;
 24. QR codes. Decided for now: the application does not use QR codes. Equipment is identified by the customer number and the extinguisher's visible number (sections 4.4 and 7.2). QR codes may be adopted later, so the QR items are kept, marked as not used, instead of removed;
 25. Maintenance planning rules (sections 5.1 to 5.3). Defaults in use, to confirm: until maintenance visits are recorded in the application, the office types each installation's last maintenance date; the next maintenance is the first planned month (the planned month, then every periodicity) at least half a period after the last one, or the last one's month plus the periodicity without a planned month, or the first planned month from now without a last maintenance; without either it is "to be scheduled"; it is overdue once its month has passed; alerts 60 and 30 days before the first day of that month (configurable), during the month, on its last day, and once overdue.
-26. Maintenance visits (sections 6 and 7). Defaults in use, to confirm: every extinguisher type gets the 13 verifications, with N/A where they do not apply; a starting list of rejection reasons, all blocking APV, until the NP 4413:2019 criteria arrive (decision 12); the Coordinator Technician's signature is optional on site, while the Maintenance Technician's and the customer's (with the legible name) are required; the registry follows a visit when it is validated (decision 27).
+26. Maintenance visits (sections 6 and 7). Defaults in use, to confirm: every extinguisher type gets the 13 verifications, with N/A where they do not apply; a starting list of rejection reasons, all blocking APV, until the NP 4413:2019 criteria arrive (decision 12); the Maintenance Technician's and the customer's (with the legible name) signatures are required; the technician in charge and the Coordinator Technician are chosen when concluding and their saved signatures used, a line with nobody to choose staying blank (decided 2026-12-21, section 3.5); the registry follows a visit when it is validated (decision 27).
 27. Validation of maintenance visits (sections 3.2, 5.1, 9, and 13). Decided: a Coordinator Technician or an Administrator validates each submitted visit. When they find a mistake they correct the record themselves before validating, with a mandatory reason kept with who, when, and the record as it was; the signatures collected on site stay. Sending the visit back to the technician may be added later if needed. Defaults in use, to confirm: validating updates the registry (last maintenance, charge and hydraulic test dates, extinguishers taken to the workshop out of service); a validated visit can no longer be corrected; a coordinator may validate a visit they carried out themselves; the report number and the PDF come with the report item (decision 5).
 
 ## 22. Reference document
@@ -832,10 +849,10 @@ Items marked "(to confirm)" are proposals that still need validation with the cl
 - Users see only the functions allowed by their profile (section 3);
 - Users without an active account cannot access the application;
 - Sessions expire and can be revoked (section 17). Sessions are kept with signed JWT tokens (to confirm);
-- Administrators create users and choose their profile. A new user receives a temporary password from the administrator and must choose their own at the first login, before using the application (to confirm);
+- Administrators create users and choose their profiles (at least one, section 3.5). A new user receives a temporary password from the administrator and must choose their own at the first login, before using the application (to confirm);
 - Administrators can give a user a new temporary password, for example when they forgot it; the user's sessions end on every device (to confirm);
 - Users are deactivated, never deleted, so their history is kept. Deactivating a user ends their sessions at once;
-- An administrator cannot change their own profile or deactivate their own account, and there is always at least one active administrator;
+- An administrator cannot change their own profiles or deactivate their own account, and there is always at least one active administrator;
 - Every user can change their own password. Passwords have at least 12 characters;
 - After a successful login, the application offers to save the email and password in the device's or browser's password manager, and the login screen can fill them in from it. Saving is the user's choice, and the application itself never stores the password.
 
