@@ -15,6 +15,7 @@ data class ServerConfig(
     val maintenanceIntervals: MaintenanceIntervals = MaintenanceIntervals(),
     val planning: PlanningConfig = PlanningConfig(),
     val storage: StorageConfig,
+    val reportSeries: ReportSeriesConfig = ReportSeriesConfig(),
 ) {
     companion object {
         /**
@@ -35,6 +36,7 @@ data class ServerConfig(
                 maintenanceIntervals = MaintenanceIntervals.from(config),
                 planning = PlanningConfig.from(config),
                 storage = StorageConfig.from(config, environment),
+                reportSeries = ReportSeriesConfig.from(config, environment),
             )
         }
 
@@ -96,6 +98,49 @@ data class PlanningConfig(val alertDaysBefore: List<Int> = listOf(60, 30)) {
                 day.toIntOrNull()?.takeIf { it > 0 } ?: error("firebook.planning.alertDaysBefore must be positive whole numbers, was '$value'")
             }
             return PlanningConfig(days.distinct().sortedDescending())
+        }
+    }
+}
+
+/**
+ * The numbering series of the maintenance reports (MVP-012). Until the client decides how reports are numbered
+ * (decision 5) the series is provisional: its reports say so and carry no legal value.
+ *
+ * @property code Identifies the series in the database (`REPORT_SERIES`).
+ * @property prefix Starts the number as printed, for example `PROV` in `PROV 2026/0001` (`REPORT_SERIES_PREFIX`).
+ * @property yearly Whether the count restarts each year (`REPORT_SERIES_YEARLY`).
+ * @property official Whether the series is the company's official one (`REPORT_SERIES_OFFICIAL`).
+ */
+data class ReportSeriesConfig(
+    val code: String = "PROV",
+    val prefix: String = "PROV",
+    val yearly: Boolean = true,
+    val official: Boolean = false,
+) {
+    companion object {
+        /**
+         * @throws IllegalStateException if a setting is invalid, or [environment] is prod and the series is not official
+         * (prod never issues provisional reports).
+         */
+        fun from(config: ApplicationConfig, environment: Environment): ReportSeriesConfig {
+            fun text(path: String, variable: String, default: String): String {
+                val value = config.propertyOrNull(path)?.getString() ?: return default
+                return value.trim().takeIf { it.isNotEmpty() } ?: error("$variable must not be blank")
+            }
+            fun flag(path: String, variable: String, default: Boolean): Boolean {
+                val value = config.propertyOrNull(path)?.getString() ?: return default
+                return value.trim().toBooleanStrictOrNull() ?: error("$variable must be true or false, was '$value'")
+            }
+            val series = ReportSeriesConfig(
+                code = text("firebook.report.series.code", "REPORT_SERIES", "PROV"),
+                prefix = text("firebook.report.series.prefix", "REPORT_SERIES_PREFIX", "PROV"),
+                yearly = flag("firebook.report.series.yearly", "REPORT_SERIES_YEARLY", true),
+                official = flag("firebook.report.series.official", "REPORT_SERIES_OFFICIAL", false),
+            )
+            check(environment != Environment.PROD || series.official) {
+                "REPORT_SERIES_OFFICIAL must be true in prod: prod never issues provisional reports"
+            }
+            return series
         }
     }
 }

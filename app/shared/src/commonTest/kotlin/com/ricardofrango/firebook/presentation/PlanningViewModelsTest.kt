@@ -109,8 +109,18 @@ class PlanningViewModelsTest : ViewModelTest() {
     }
 
     @Test
+    fun dueExtinguishers_aTechnicianInChargeWhoIsAlsoAdministrativeSeesTheirsFirst() = runTest(dispatcher) {
+        val user = testUser.copy(roles = setOf(Role.ADMINISTRATIVE, Role.TECHNICIAN_IN_CHARGE))
+        val viewModel = DueExtinguishersViewModel(user, GetDueExtinguishersUseCase(planning))
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(false to TechnicianChoice.Is(user.id), planning.dues.single())
+        assertEquals(true, viewModel.query.value.canChooseMine)
+    }
+
+    @Test
     fun dueExtinguishers_officeSeesAll() = runTest(dispatcher) {
-        val viewModel = DueExtinguishersViewModel(testUser.copy(role = Role.ADMINISTRATOR), GetDueExtinguishersUseCase(planning))
+        val viewModel = DueExtinguishersViewModel(testUser.copy(roles = setOf(Role.ADMINISTRATOR)), GetDueExtinguishersUseCase(planning))
         testScheduler.advanceUntilIdle()
         assertEquals(false to TechnicianChoice.Any, planning.dues.single())
         assertEquals(false, viewModel.query.value.canChooseMine)

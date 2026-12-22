@@ -82,7 +82,7 @@ fun Route.planningRoutes(
             }
             get("/planning/summary") {
                 val technician = call.request.queryParameters.technician() ?: return@get call.respondInvalidRequest("Invalid technician")
-                val validates = call.principal<UserPrincipal>()?.role in VALIDATION_ROLES
+                val validates = call.principal<UserPrincipal>()?.roles?.any { it in VALIDATION_ROLES } == true
                 val response = withContext(Dispatchers.IO) {
                     val result = summary(technician)
                     PlanningSummaryResponse(

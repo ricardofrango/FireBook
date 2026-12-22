@@ -2,6 +2,8 @@ package com.ricardofrango.firebook.customers.routes
 
 import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.api.ErrorCodes
+import com.ricardofrango.firebook.auth.domain.User
+import com.ricardofrango.firebook.auth.domain.legacyRole
 import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.domain.UserRepository
 import com.ricardofrango.firebook.auth.routes.UserPrincipal
@@ -22,6 +24,7 @@ import com.ricardofrango.firebook.customers.api.MainContactDto
 import com.ricardofrango.firebook.customers.api.TechnicianResponse
 import com.ricardofrango.firebook.customers.api.UserRefDto
 import com.ricardofrango.firebook.customers.domain.Address
+import com.ricardofrango.firebook.customers.domain.TECHNICIAN_ROLES
 import com.ricardofrango.firebook.customers.domain.CreateCustomerUseCase
 import com.ricardofrango.firebook.customers.domain.CreateInstallationUseCase
 import com.ricardofrango.firebook.customers.domain.CustomerContact
@@ -60,7 +63,7 @@ import java.util.UUID
 private val READ_ROLES = Role.entries.toTypedArray()
 
 /** Administrators, coordinator technicians, and administrative staff manage them (sections 3.1, 3.2, 3.4). */
-private val WRITE_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.ADMINISTRATIVE)
+private val WRITE_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE, Role.ADMINISTRATIVE)
 
 class CustomerUseCases(
     val search: SearchCustomersUseCase,
@@ -130,7 +133,7 @@ fun Route.customersRoutes(useCases: CustomerUseCases, users: UserRepository) {
             }
             get("/technicians") {
                 val technicians = withContext(Dispatchers.IO) { useCases.listTechnicians() }
-                call.respond(technicians.map { TechnicianResponse(it.id.toString(), it.name, it.role) })
+                call.respond(technicians.map { it.toTechnicianResponse() })
             }
         }
 
@@ -332,3 +335,7 @@ private fun InstallationDetails.toResponse(users: UserRepository, useCases: Cust
         nextMaintenance = NextMaintenanceDto(next.month?.toString(), next.status),
     )
 }
+
+/** Among the user's technician profiles, `role` is the one older apps know ([legacyRole]). */
+private fun User.toTechnicianResponse() =
+    TechnicianResponse(id.toString(), name, legacyRole(roles intersect TECHNICIAN_ROLES), roles)

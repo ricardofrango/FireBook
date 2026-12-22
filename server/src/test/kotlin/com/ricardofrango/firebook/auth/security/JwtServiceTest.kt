@@ -34,6 +34,17 @@ class JwtServiceTest {
     }
 
     @Test
+    fun issuedToken_carriesEveryProfile() {
+        val several = user.copy(roles = setOf(Role.MAINTENANCE_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE))
+
+        val decoded = service.verifier.verify(service.issue(several, sessionId, clock.now))
+
+        assertEquals(listOf("technician_in_charge", "maintenance_technician"), decoded.getClaim(JwtService.ROLES_CLAIM).asList(String::class.java))
+        // The single claim older code reads never names the profile it does not know
+        assertEquals("coordinator_technician", decoded.getClaim(JwtService.ROLE_CLAIM).asString())
+    }
+
+    @Test
     fun expiredToken_isRejected() {
         val token = service.issue(user, sessionId, clock.now)
         clock.advance(config.accessTokenTtl + Duration.ofSeconds(1))

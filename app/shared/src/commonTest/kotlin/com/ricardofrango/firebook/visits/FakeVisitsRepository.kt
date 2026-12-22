@@ -10,6 +10,8 @@ import com.ricardofrango.firebook.visits.domain.NewVisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.PlannedExtinguisher
 import com.ricardofrango.firebook.visits.domain.PreviousRecord
 import com.ricardofrango.firebook.visits.domain.RejectionReason
+import com.ricardofrango.firebook.visits.domain.Report
+import com.ricardofrango.firebook.visits.domain.Signers
 import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitBlocker
 import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryItem
@@ -21,10 +23,11 @@ import com.ricardofrango.firebook.visits.domain.VisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.VisitInstallation
 import com.ricardofrango.firebook.visits.domain.VisitPreparation
 import com.ricardofrango.firebook.visits.domain.VisitRecord
-import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.VisitSubmission
 import com.ricardofrango.firebook.visits.domain.VisitSummary
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import com.ricardofrango.firebook.visits.domain.Workshop
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.time.Instant
 
 val testVisitInstallation = VisitInstallation("i1", "Padaria — Forno", "c1", "Padaria Sol Nascente", "1042")
@@ -100,7 +103,8 @@ class FakeVisitsRepository : VisitsRepository {
     val saved = mutableListOf<Pair<String, VisitRecord>>()
     val added = mutableListOf<NewVisitExtinguisher>()
     val moved = mutableListOf<String>()
-    val submitted = mutableListOf<VisitSignatures>()
+    val submitted = mutableListOf<VisitSubmission>()
+    var signersResult: LoadResult<Signers> = LoadResult.Loaded(Signers(emptyList(), emptyList()))
     var awaiting: LoadResult<List<VisitSummary>> = LoadResult.Loaded(listOf(testVisitSummary()))
     var validated = 0
     var history: LoadResult<List<ExtinguisherHistoryItem>> = LoadResult.Loaded(emptyList())
@@ -147,9 +151,26 @@ class FakeVisitsRepository : VisitsRepository {
         return AddToVisitResult.Added(visit)
     }
 
-    override suspend fun submit(visitId: String, signatures: VisitSignatures): VisitChangeResult {
+    /** While set, [signers] waits for it: the server has not answered yet. */
+    var signersGate: CompletableDeferred<Unit>? = null
+
+    /** The signers kept on the device (the offline package's); null with none. */
+    var signersOnDeviceResult: Signers? = null
+
+    override suspend fun signers(): LoadResult<Signers> {
+        signersGate?.await()
+        return signersResult
+    }
+
+    override suspend fun signersOnDevice(): Signers? = signersOnDeviceResult
+
+    /** While set, [submit] waits for it: the server has not answered yet. */
+    var submitGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun submit(visitId: String, submission: VisitSubmission): VisitChangeResult {
+        submitGate?.await()
         failure()?.let { return it }
-        submitted += signatures
+        submitted += submission
         visit = visit.copy(status = VisitStatus.SUBMITTED, submittedAt = Instant.parse("2026-11-11T12:00:00Z"))
         return VisitChangeResult.Changed(visit)
     }
@@ -168,12 +189,25 @@ class FakeVisitsRepository : VisitsRepository {
 
     override suspend fun extinguisherHistory(extinguisherId: String): LoadResult<List<ExtinguisherHistoryItem>> = history
 
+    var reports: LoadResult<List<Report>> = LoadResult.Loaded(emptyList())
+    var pdf: LoadResult<ByteArray> = LoadResult.Loaded(ByteArray(0))
+
+    /** The report a validated visit gets, as the server issues it. */
+    var reportOnValidate: Report? = null
+
+    override suspend fun installationReports(installationId: String): LoadResult<List<Report>> = reports
+
+    override suspend fun reportPdf(visitId: String): LoadResult<ByteArray> = pdf
+
     override suspend fun validate(visitId: String): VisitChangeResult {
         failure()?.let { return it }
         validated++
-        visit = visit.copy(status = VisitStatus.VALIDATED, validatedAt = Instant.parse("2026-11-12T10:30:00Z"), validatedBy = UserRef("u2", "Rui Costa"))
+        visit = visit.copy(status = VisitStatus.VALIDATED, validatedAt = Instant.parse("2026-11-12T10:30:00Z"), validatedBy = UserRef("u2", "Rui Costa"), report = reportOnValidate)
         return VisitChangeResult.Changed(visit)
     }
 
     private fun failure(): VisitChangeResult.Failed? = failNext?.let { failNext = null; VisitChangeResult.Failed(it) }
 }
+
+fun testReport(visitId: String = "v1", number: String = "PROV 2026/0001", visitDate: String = "2026-12-18") =
+    Report(visitId, number, provisional = true, issuedAt = "2026-12-18T10:30:00Z", issuedByName = "Ana Silva", visitDate = visitDate, fileName = "RIME_PROV2026-0001_1042_2026-12-18.pdf", approved = 12, rejected = 1)

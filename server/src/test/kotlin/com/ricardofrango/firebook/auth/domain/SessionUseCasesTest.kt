@@ -72,7 +72,7 @@ class SessionUseCasesTest {
 
         val admin = emptyUsers.users.values.single()
         assertEquals("admin@alarmes24.pt", admin.email)
-        assertEquals(Role.ADMINISTRATOR, admin.role)
+        assertEquals(setOf(Role.ADMINISTRATOR), admin.roles)
         assertTrue(FakePasswordHasher().verify("long-enough-password", admin.passwordHash))
     }
 

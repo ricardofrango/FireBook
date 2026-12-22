@@ -81,6 +81,7 @@ import firebook.app.shared.generated.resources.visit_error_in_progress
 import firebook.app.shared.generated.resources.visit_error_incomplete
 import firebook.app.shared.generated.resources.visit_error_invalid_record
 import firebook.app.shared.generated.resources.visit_error_invalid_replacement
+import firebook.app.shared.generated.resources.visit_error_invalid_signer
 import firebook.app.shared.generated.resources.visit_error_missing_number
 import firebook.app.shared.generated.resources.visit_error_missing_reason
 import firebook.app.shared.generated.resources.visit_error_missing_signature
@@ -180,6 +181,7 @@ fun VisitError.message(): StringResource = when (this) {
     VisitError.INVALID_REPLACEMENT -> Res.string.visit_error_invalid_replacement
     VisitError.INCOMPLETE -> Res.string.visit_error_incomplete
     VisitError.MISSING_SIGNATURE -> Res.string.visit_error_missing_signature
+    VisitError.INVALID_SIGNER -> Res.string.visit_error_invalid_signer
     VisitError.NOT_SUBMITTED -> Res.string.visit_error_not_submitted
     VisitError.MISSING_REASON -> Res.string.visit_error_missing_reason
     VisitError.NUMBER_IN_USE -> Res.string.visit_error_number_in_use

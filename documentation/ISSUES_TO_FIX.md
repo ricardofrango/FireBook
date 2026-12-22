@@ -150,14 +150,18 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Notes**: The rules live in `DueDates` on the server; the apps only show what the server computes.
 
 ### [MVP-012] Maintenance report PDF: generate, store and send
-**Status**: Planned. Design approved (2026-12-18, `documentation/specs/2026-12-18-report-pdf-design.md`): PDFBox on the server, provisional numbering on stg until decision 5; sending waits for decision 9
+**Status**: In Progress (2026-12-18/22, spec `documentation/specs/2026-12-18-report-pdf-design.md`, plan `documentation/plans/2026-12-18-report-pdf.md`). PR: https://github.com/ricardofrango/FireBook/pull/48. Generating, numbering (provisional series `PROV`), storing and opening the PDF on Android, iOS and the web are built, and the PDF is drawn like the client's template with its images (Termo in portrait, equipment pages in landscape). Also built (addendum of 2026-12-21): the "Técnico responsável" profile and several profiles per user, saved signatures (the technician chooses the technician in charge and the coordinator when concluding, also offline), and the "A minha conta" screen. The technician in charge's name, NIF and signature now come from the users, so they are no longer asked of the client or configured. Next: emailing the report with Resend (decision 9, decided 2026-12-21), in its own PR. Still open:
+- Client decisions: 5 (official numbering and ATCUD; then a new series code, never `PROV`, see TECHNICAL.md, Maintenance reports), 7 (ORIGINAL/CÓPIA);
+- To confirm against the `.doc` template: the template code and revision, 11 or 12 rows per page, the Termo sentence "nomeadamente sistema de deteção de incêndio", litre capacities under "Cap.";
+- Gaps: the rejection reason is not printed on REJ rows; the general observations box is always empty (a visit has no remarks field); the quick-outcome codes NE, IN, RO and SB are ours, not the client's;
+- The Claude Design screens for the report are not applied yet.
 **Depends on**: MVP-009, MVP-010 (the report's signatures are already collected when a visit is concluded; the consent form, FEAT-004, is a separate document)
 **Scope**: "Validation and PDF according to template" of REQUIREMENTS section 20, Phase 1, following the client's template `Relatório Extintores tipo AL24` (REQUIREMENTS section 8):
 - **Generate** the Individualized Extinguisher Maintenance Report when a visit is validated:
-  - landscape A4, ORIGINAL and COPY;
+  - A4, the statement of responsibility in portrait and the equipment pages in landscape, ORIGINAL and COPY;
   - the statement of responsibility (8.4.1);
   - the header (8.2);
-  - the equipment grid with up to 12 extinguishers per page and the header repeated on the next pages (8.3);
+  - the equipment grid with up to 11 extinguishers per page and the header repeated on the next pages (8.3);
   - the footer with the code legend, the signatures and the workshop (8.4).
 - **Number** it at validation: unique and sequential per series, never reused (8.5).
 - **Store** the PDF in the bucket, named `RIME_<number>_<customer>_<date>.pdf`, together with the data used to build it. A correction creates a new version linked to the original, with the reason, the user and the date (8.5). Any profile can open a visit's report; the extinguisher's "Histórico" links to it (MVP-010).
@@ -165,7 +169,7 @@ Build these in order. Each item depends on the ones before it, so do not start a
 **Done when**: Validating a visit produces a numbered PDF that matches the template, it is stored in the bucket and can be opened on Android, iOS and the web, a correction creates a new version without changing the old one, customers with consent receive it by email, and the generation, numbering, storage and sending have tests.
 **Notes**: Today nothing is generated, stored or sent: the bucket holds only extinguisher photos, and the server has no PDF library and no email provider. Blockers:
 - Decision 5 (REQUIREMENTS section 21): the official rules for report numbering and ATCUD, from the client. The number goes in the header, so the PDF cannot be final without it.
-- Decision 9: the email provider. Only sending waits on it; generating and storing can go ahead.
+- Decision 9: decided 2026-12-21, Resend. Sending is not built yet.
 Compare the PDF with the original `.doc` template page by page before marking it done. Automatic sending without the office is Phase 2 ("Automatic document sending").
 
 ### [FOUND-009] Save login in the password manager
@@ -518,6 +522,12 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 **Scope**: Transfer customer data (number, name, tax number, address, other details) from the company's ERP automatically. The customer number, already the ERP's, is the matching key (see TECHNICAL.md, Customers and installations).
 **Done when**: Customers created or changed in the ERP appear in the application without typing them again.
 
+### [FEAT-007] Configurable company profile for the reports
+**Status**: Planned
+**Depends on**: MVP-012 (report PDF)
+**Scope**: The report PDF uses the client's images from its template, committed in `server/src/main/resources/report/` (`header.png`, `footer.png`, `certification.jpg`), and fixed company data in `CompanyProfile` (name, NIF, head office, branch, telephones, ANEPC registration, NP 4413). The header and footer images have the NIF, addresses and telephones baked in. Make all of it configurable by an administrator (REQUIREMENTS section 2 asks for these values in the backoffice): the logo, certification image and banners uploaded to the bucket, the text values stored in the database, and the header drawn from the logo plus the configured text so a change of address or telephone needs no new image. A report keeps the values it was issued with (copied into its snapshot, like the technician in charge's).
+**Done when**: An administrator changes the company's logo, NIF, address or telephone in the app, new reports show the change, and reports already issued stay as they were.
+
 ### [FEAT-001] Offline Report Generation
 **Status**: Planned
 **Priority**: 🟡 Medium
@@ -646,9 +656,9 @@ Product decisions for MVP-011 (offline visits), raised in PR #23. Each needs a y
 
 ## Statistics
 
-- **Total Issues**: 49 (not counting the "Completed Features" list)
-- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 4 (LOW-001, FOUND-009, FOUND-010, TECH-005), On hold 3, Planned 15, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004), Done in PR #43 1 (HIGH-005)
-- **By area**: Foundations 10, MVP 11, Features 6, Technical debt 5, Critical 2, High 5, Medium 3, Low 3, Decisions 3, UI 1
+- **Total Issues**: 50 (not counting the "Completed Features" list)
+- **By status**: Completed 18 (CRITICAL-002 counted for the large-photo part), In Progress 5 (LOW-001, FOUND-009, FOUND-010, TECH-005, MVP-012), On hold 3, Planned 15, Closed 7 (FOUND-008, HIGH-001, HIGH-002, HIGH-003, MED-003, TECH-001, LOW-002), Done in PR #39 1 (HIGH-004), Done in PR #43 1 (HIGH-005)
+- **By area**: Foundations 10, MVP 11, Features 7, Technical debt 5, Critical 2, High 5, Medium 3, Low 3, Decisions 3, UI 1
 
 ---
 

@@ -59,6 +59,7 @@ import com.ricardofrango.firebook.presentation.components.LoadErrorState
 import com.ricardofrango.firebook.presentation.components.LocalWideLayout
 import com.ricardofrango.firebook.presentation.components.NavigationRow
 import com.ricardofrango.firebook.presentation.components.SkeletonBlock
+import com.ricardofrango.firebook.presentation.components.rememberReportOpening
 import com.ricardofrango.firebook.presentation.customers.LoadError
 import com.ricardofrango.firebook.presentation.theme.FireBookIcons
 import firebook.app.shared.generated.resources.Res
@@ -120,9 +121,13 @@ fun InstallationDetailsScreen(
     onCreateExtinguisher: () -> Unit,
     canDoMaintenance: Boolean = false,
     onStartMaintenance: () -> Unit = {},
+    onOpenReports: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val extinguishers by viewModel.extinguishers.collectAsStateWithLifecycle()
+    val reports by viewModel.reports.collectAsStateWithLifecycle()
+    val reportState by viewModel.reportOpening.state.collectAsStateWithLifecycle()
+    val openReport = rememberReportOpening(viewModel.reportOpening)
     RefreshOnReturn { viewModel.refresh(quietly = true) }
     val installation = (uiState as? InstallationDetailsUiState.Content)?.installation
     val wide = LocalWideLayout.current
@@ -168,6 +173,7 @@ fun InstallationDetailsScreen(
                 is InstallationDetailsUiState.Content -> {
                     Details(state.installation, canEdit, wide, onEdit, onOpenCustomer, if (showStart) onStartMaintenance else null)
                     ExtinguishersSection(extinguishers, canManageExtinguishers, wide, onOpenExtinguishers, onOpenExtinguisher, onCreateExtinguisher, onRetry = { viewModel.refresh(quietly = true) })
+                    ReportsSection(reports, reportState, onOpen = { openReport(it.visitId, it.fileName) }, onOpenAll = onOpenReports, onRetry = { viewModel.refresh(quietly = true) })
                 }
             }
         }

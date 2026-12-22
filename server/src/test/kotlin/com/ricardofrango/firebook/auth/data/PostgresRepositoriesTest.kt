@@ -58,7 +58,7 @@ class PostgresRepositoriesTest {
         assertEquals(1, users.countActiveAdministrators())
 
         val changed = user.copy(
-            email = "ana.m@alarmes24.pt", name = "Ana M", role = Role.ADMINISTRATOR, active = false,
+            email = "ana.m@alarmes24.pt", name = "Ana M", roles = setOf(Role.ADMINISTRATOR), active = false,
             passwordHash = "new-hash", mustChangePassword = false,
         )
         users.update(changed, now + Duration.ofMinutes(1))
@@ -68,6 +68,24 @@ class PostgresRepositoriesTest {
         // Inactive administrators do not count
         assertEquals(1, users.countActiveAdministrators())
         assertEquals(listOf("Ana M", "Zélia"), users.findAll().map { it.name })
+    }
+
+    @Test
+    fun updateSignature_changesOnlyTheSignature_andUpdateKeepsIt() {
+        val user = testUser(role = Role.MAINTENANCE_TECHNICIAN).also { users.create(it, now) }
+        val staleRead = users.findById(user.id)!!
+        // An administrator deactivates the user and changes the profiles after the stale read
+        users.update(staleRead.copy(active = false, roles = setOf(Role.ADMINISTRATIVE)), now)
+
+        users.updateSignature(user.id, "M0 0 L1 1", now)
+
+        val stored = users.findById(user.id)!!
+        assertEquals("M0 0 L1 1", stored.signature)
+        assertFalse(stored.active)
+        assertEquals(setOf(Role.ADMINISTRATIVE), stored.roles)
+        // A later administrator edit built from a read before the signature does not wipe it
+        users.update(staleRead.copy(name = "Renamed"), now)
+        assertEquals("M0 0 L1 1", users.findById(user.id)!!.signature)
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.flywaydb.core.Flyway
 import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import javax.sql.DataSource
 
 /** Opens a connection pool to the PostgreSQL database described by [config]. */
@@ -31,6 +32,16 @@ fun hikariConfig(config: DatabaseConfig): HikariConfig =
  * sent as bound parameters and never written into SQL text.
  */
 fun connectExposed(dataSource: DataSource): Database = Database.connect(dataSource)
+
+/** Runs several repository calls as one unit: all of them are saved, or none. */
+interface Transactor {
+    fun <T> inTransaction(block: () -> T): T
+}
+
+/** The repositories' own transactions join this one, so everything run inside commits or rolls back together. */
+class PostgresTransactor(private val database: Database) : Transactor {
+    override fun <T> inTransaction(block: () -> T): T = transaction(database) { block() }
+}
 
 /**
  * Applies pending migrations from `src/main/resources/db/migration`, in version order.

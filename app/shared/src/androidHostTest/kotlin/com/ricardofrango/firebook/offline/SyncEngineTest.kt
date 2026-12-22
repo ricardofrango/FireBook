@@ -17,6 +17,7 @@ import com.ricardofrango.firebook.visits.api.VisitExtinguisherDto
 import com.ricardofrango.firebook.visits.api.VisitInstallationDto
 import com.ricardofrango.firebook.visits.api.VisitRecordDto
 import com.ricardofrango.firebook.visits.api.VisitResponse
+import com.ricardofrango.firebook.visits.api.VisitSignaturesDto
 import com.ricardofrango.firebook.visits.api.WorkshopDto
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -600,6 +601,91 @@ class SyncEngineTest {
         val failed = assertIs<SyncState.Failed>(engine.state.value)
         assertEquals(FailureReason.DUPLICATE_SERIAL, failed.reason)
         assertEquals("x1", failed.extinguisherId)
+    }
+
+    // A submission whose technician in charge or coordinator can no longer sign
+
+    private fun submittedLocally(visitId: String) = visit(visitId, VisitStatus.SUBMITTED, extinguisher("e1", pressure = 5.0)).copy(
+        submittedAt = "2026-11-25T12:00:00Z",
+        signatures = VisitSignaturesDto("M1 1", null, null, "M2 2", "Cliente"),
+        technicianInChargeId = "t1",
+        coordinatorId = "c1",
+    )
+
+    @Test
+    fun refusedSigner_onSubmit_asksToConcludeAgain_andConcludingAgainReopensTheVisit() = runTest {
+        store.saveVisit(submittedLocally("v1"))
+        enqueue(save("v1", "e1", 0, 5.0), submit("v1"))
+        server = { request ->
+            if (request.path == "visits/v1/submit") errorReply(HttpStatusCode.BadRequest, ErrorCodes.INVALID_SIGNER)
+            else visitReply(visit("v1", VisitStatus.IN_PROGRESS, extinguisher("e1", version = 1, pressure = 5.0)))
+        }
+        val engine = engine()
+        engine.syncOnce()
+
+        val failed = assertIs<SyncState.Failed>(engine.state.value)
+        assertEquals("v1", failed.visitId)
+        assertEquals(FailureReason.SIGNERS_REFUSED, failed.reason)
+        // A background pass reports it again from the outbox alone, sending nothing
+        sent.clear()
+        engine.syncOnce()
+        assertEquals(emptyList(), sent)
+        assertEquals(FailureReason.SIGNERS_REFUSED, assertIs<SyncState.Failed>(engine.state.value).reason)
+
+        // Only for that visit
+        assertEquals(false, engine.concludeAgain("v2"))
+        assertEquals(true, engine.concludeAgain("v1"))
+
+        assertEquals(emptyList(), pendingFor("v1"))
+        val reopened = store.visit("v1")!!
+        assertEquals(VisitStatus.IN_PROGRESS, reopened.status)
+        assertEquals(null, reopened.submittedAt)
+        // The customer signed on site and is gone: what was signed stays, to submit again
+        assertEquals(VisitSignaturesDto("M1 1", null, null, "M2 2", "Cliente"), reopened.signatures)
+        assertEquals(null, reopened.technicianInChargeId)
+        assertEquals(null, reopened.coordinatorId)
+        // What was recorded stays
+        assertEquals(5.0, reopened.extinguishers.single().record.pressureBar)
+        assertEquals(SyncState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun submitQueuedByAnEarlierBuild_isSentAsItWasQueued() = runTest {
+        // Queued before the signers were chosen: the on-site coordinator signature and name, no ids
+        val old = """{"signatures":{"technician":"M1 1","coordinator":"M3 3","coordinatorName":"Rui Costa","customer":"M2 2","customerName":"Cliente"}}"""
+        enqueue(OutboxChange(ChangeKind.SUBMIT, "v1", "POST", "visits/v1/submit", old, null))
+        server = { visitReply(submittedLocally("v1").copy(technicianInChargeId = null, coordinatorId = null)) }
+        val engine = engine()
+        engine.syncOnce()
+
+        assertEquals(listOf(old), sent.map { it.body })
+        assertEquals(emptyList(), store.pending())
+        assertEquals(SyncState.Idle, engine.state.value)
+    }
+
+    @Test
+    fun missingSignature_onSubmit_alsoAsksToConcludeAgain() = runTest {
+        store.saveVisit(submittedLocally("v1"))
+        enqueue(submit("v1"))
+        server = { errorReply(HttpStatusCode.BadRequest, ErrorCodes.MISSING_SIGNATURE) }
+        val engine = engine()
+        engine.syncOnce()
+
+        assertEquals(FailureReason.SIGNERS_REFUSED, assertIs<SyncState.Failed>(engine.state.value).reason)
+    }
+
+    @Test
+    fun concludeAgain_isRefusedForAnyOtherFailure() = runTest {
+        store.saveVisit(submittedLocally("v1"))
+        enqueue(submit("v1"))
+        server = { errorReply(HttpStatusCode.BadRequest, ErrorCodes.VISIT_INCOMPLETE) }
+        val engine = engine()
+        engine.syncOnce()
+        assertEquals(FailureReason.OTHER, assertIs<SyncState.Failed>(engine.state.value).reason)
+
+        assertEquals(false, engine.concludeAgain("v1"))
+        assertEquals(1, pendingFor("v1").size)
+        assertEquals(VisitStatus.SUBMITTED, store.visit("v1")?.status)
     }
 
     // M-a: useServer re-checks the conflict under the lock

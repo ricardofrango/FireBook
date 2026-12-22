@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.auth.data
 
 import com.ricardofrango.firebook.auth.InMemoryTokenStorage
+import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.testUser
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,7 +75,7 @@ class SessionStoreTest {
         val user = com.ricardofrango.firebook.auth.testUser
         SessionStore(storage).save(SessionTokens("access", "refresh"), user)
         // What the owner check, the screens and the password save need
-        assertEquals(StoredUser(user.id, user.name, user.role.id, email = user.email), storage.tokens?.user)
+        assertEquals(StoredUser(user.id, user.name, user.roles.single().id, email = user.email, roles = listOf(user.roles.single().id)), storage.tokens?.user)
 
         // A restart: the user is known from storage alone
         val restarted = SessionStore(storage)
@@ -83,9 +84,9 @@ class SessionStoreTest {
 
         // A refresh keeps the user with the new tokens; the server's answer replaces it
         restarted.save(SessionTokens("access-2", "refresh-2"))
-        assertEquals(StoredUser(user.id, user.name, user.role.id, email = user.email), storage.tokens?.user)
+        assertEquals(StoredUser(user.id, user.name, user.roles.single().id, email = user.email, roles = listOf(user.roles.single().id)), storage.tokens?.user)
         restarted.setUser(user.copy(name = "Ana S.", mustChangePassword = true), restarted.currentGeneration())
-        assertEquals(StoredUser(user.id, "Ana S.", user.role.id, mustChangePassword = true, email = user.email), storage.tokens?.user)
+        assertEquals(StoredUser(user.id, "Ana S.", user.roles.single().id, mustChangePassword = true, email = user.email, roles = listOf(user.roles.single().id)), storage.tokens?.user)
         assertEquals("access-2", storage.tokens?.accessToken)
 
         restarted.clear()
@@ -109,7 +110,7 @@ class SessionStoreTest {
         store.setUser(first.copy(name = "Ana S."), asked)
 
         assertEquals(second, store.user.value)
-        assertEquals(StoredUser(second.id, second.name, second.role.id, email = second.email), storage.tokens?.user)
+        assertEquals(StoredUser(second.id, second.name, second.roles.single().id, email = second.email, roles = listOf(second.roles.single().id)), storage.tokens?.user)
     }
 
     @Test
@@ -139,5 +140,52 @@ class SessionStoreTest {
 
         assertTrue(store.isSignedIn.value)
         assertNull(store.user.value)
+    }
+
+    @Test
+    fun severalProfiles_areStoredAndRestored_withTheFirstOneAsTheSingleRole() {
+        val storage = InMemoryTokenStorage()
+        val user = testUser.copy(roles = setOf(Role.MAINTENANCE_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE))
+
+        SessionStore(storage).save(SessionTokens("access", "refresh"), user)
+
+        val stored = storage.tokens?.user
+        assertEquals("technician_in_charge", stored?.role)
+        assertEquals(listOf("technician_in_charge", "maintenance_technician"), stored?.roles)
+        assertEquals(user.roles, SessionStore(storage).user.value?.roles)
+    }
+
+    @Test
+    fun sessionStoredWithOnlyTheSingleRole_restoresAOneProfileSet() {
+        val storage = InMemoryTokenStorage(SessionTokens("access", "refresh", StoredUser("u1", "Ana", "coordinator_technician")))
+
+        assertEquals(setOf(Role.COORDINATOR_TECHNICIAN), SessionStore(storage).user.value?.roles)
+    }
+
+    @Test
+    fun unknownProfiles_areDropped_whileKnownOnesStay() {
+        val storage = InMemoryTokenStorage(SessionTokens("access", "refresh", StoredUser("u1", "Ana", "administrator", roles = listOf("administrator", "retired_role"))))
+
+        assertEquals(setOf(Role.ADMINISTRATOR), SessionStore(storage).user.value?.roles)
+    }
+
+    @Test
+    fun savedSignature_isStoredWithTheSession_andKnownAfterARestartWithNoNetwork() {
+        val storage = InMemoryTokenStorage()
+        SessionStore(storage).save(SessionTokens("access", "refresh"), testUser.copy(hasSignature = true, signature = "M1 1 L2 2"))
+
+        val restarted = SessionStore(storage).user.value
+        assertEquals(true, restarted?.hasSignature)
+        assertEquals("M1 1 L2 2", restarted?.signature)
+    }
+
+    @Test
+    fun sessionStoredBeforeTheSignatureWasKept_restoresWithNone() {
+        val json = """{"accessToken":"a","refreshToken":"r","user":{"id":"u1","name":"Ana","role":"maintenance_technician"}}"""
+        val tokens = com.ricardofrango.firebook.network.ApiJson.decodeFromString(SessionTokens.serializer(), json)
+
+        val user = SessionStore(InMemoryTokenStorage(tokens)).user.value
+        assertEquals(false, user?.hasSignature)
+        assertNull(user?.signature)
     }
 }

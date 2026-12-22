@@ -26,7 +26,7 @@ class BootstrapAdminUseCase(
                 id = UUID.randomUUID(),
                 email = normalizedEmail,
                 name = name,
-                role = Role.ADMINISTRATOR,
+                roles = setOf(Role.ADMINISTRATOR),
                 active = true,
                 passwordHash = passwordHasher.hash(password),
             ),

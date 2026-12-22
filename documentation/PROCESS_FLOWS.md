@@ -57,7 +57,7 @@ The login flow handles user authentication using email and password credentials.
 - Refresh token used to obtain new access token without re-entering password. Each refresh token works once; reusing an old one ends the session
 - Logout ends the current session on the server; other devices stay signed in
 - Logout needs a connection: the device ends its session only after the server has. With no connection the app says a connection is needed to sign out, and the user stays signed in
-- The signed-in user (ID, name, profile) is kept with the session, so after a restart with no connection the app still knows who is signed in
+- The signed-in user (ID, name, profiles, saved signature) is kept with the session, so after a restart with no connection the app still knows who is signed in
 
 ### API
 See TECHNICAL.md, Authentication and sessions: `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`.
@@ -83,7 +83,7 @@ See TECHNICAL.md, Authentication and sessions: `POST /auth/login`, `POST /auth/r
 ## User Management Flow
 
 ### Overview
-Administrators create users and give each one a profile (REQUIREMENTS sections 3.1 and 23.1). A new user starts with a temporary password and must choose their own at the first login.
+Administrators create users and give each one or more profiles (REQUIREMENTS sections 3.1 and 23.1). A new user starts with a temporary password and must choose their own at the first login.
 
 ### Sequence Diagram
 ```
@@ -91,7 +91,7 @@ Administrators create users and give each one a profile (REQUIREMENTS sections 3
 │ Administrator│          │ Backend      │          │ New user     │
 └──────┬───────┘          └──────┬───────┘          └──────┬───────┘
        │── POST /users ─────────>│                         │
-       │   (email, name, profile)│ store user,             │
+       │   (email, name, roles,  │ store user,             │
        │                         │ must_change_password    │
        │<── temporary password ──│                         │
        │   (shown once)          │                         │
@@ -105,7 +105,7 @@ Administrators create users and give each one a profile (REQUIREMENTS sections 3
 ```
 
 ### Process Steps
-1. The administrator opens "Utilizadores" and creates a user with email, name, and profile
+1. The administrator opens "Utilizadores" and creates a user with email, name, one or more profiles (checkboxes), and the NIF (required for a technician in charge, optional otherwise)
 2. The backend stores the user with a temporary password and returns it once
 3. The administrator hands the temporary password to the user
 4. The user logs in; the response says the password must be changed
@@ -117,7 +117,8 @@ Administrators create users and give each one a profile (REQUIREMENTS sections 3
 - Only administrators manage users
 - Temporary passwords are shown once and never stored in readable form
 - Passwords have 12 to 256 characters, and a new one must differ from the current one
-- Administrators cannot change their own profile, deactivate themselves, or reset their own password; at least one active administrator always remains
+- A user's permissions are those of all their profiles together; the technician in charge has the coordinator's
+- Administrators cannot change their own profiles, deactivate themselves, or reset their own password; at least one active administrator always remains
 - Deactivation and password resets end the user's sessions on every device; a password change ends the user's other sessions
 - Users are deactivated, never deleted
 
@@ -129,7 +130,35 @@ See TECHNICAL.md, User management: `GET /users`, `POST /users`, `PUT /users/{id}
 - Apps: GetUsersUseCase, CreateUserUseCase, UpdateUserUseCase, ResetUserPasswordUseCase, ChangePasswordUseCase (with UsersViewModel, UserFormViewModel, ChangePasswordViewModel)
 
 ### Storage/Database
-- Backend: `users` (with `must_change_password`), `sessions`
+- Backend: `users` (with `must_change_password`, `nif`, `signature`), `user_roles` (one row per profile), `sessions`
+
+---
+
+## Saved Signature Flow
+
+### Overview
+Each user saves their own signature once, on "A minha conta" (opened from their initials), and it is used on every report they sign (MVP-012).
+
+### Process Steps
+1. The user opens "A minha conta", which shows their name, email, profiles, and saved signature.
+2. "Assinar" (or "Assinar novamente") opens the full-screen pad; closing it saves the drawing (`PUT /auth/me/signature`). This needs a connection; a failed save keeps the drawing for "Tentar novamente".
+3. From then on a technician concludes visits with it, and, if they hold the technician in charge or coordinator profile, they are offered to whoever concludes a visit (`GET /signers`, and the offline package).
+
+### Business Rules
+- Only the user sets their own signature; an administrator cannot.
+- Replacing it never changes a report already issued: each report keeps the copy taken at validation.
+- The same screen has the change of password, the offline data (technicians, Android), the appearance, the version, and logout.
+
+### Related Entities
+- User (signature)
+
+### Affected Use Cases
+- Server: SaveOwnSignatureUseCase, ListSignersUseCase
+- App: SaveSignatureUseCase, GetSignersUseCase (AccountViewModel, VisitConcludeViewModel)
+
+### Storage/Database
+- Server: `users.signature` (migration V12)
+- App: kept with the stored session, so it is known offline
 
 ---
 
@@ -149,7 +178,7 @@ The office registers customers and their installations before maintenance can be
 - Customers and installations are never deleted; they become inactive (or blocked, for customers)
 - The customer number is the one the ERP assigned, typed by the office, unique regardless of case
 - A blocked customer (outstanding payment) keeps its maintenance scheduled and visible; the apps flag it on the customer and its installations, and the maintenance is not carried out until the invoice is paid
-- The usual technician must be an active coordinator or maintenance technician
+- The usual technician must be an active coordinator, technician in charge, or maintenance technician
 
 ### API
 See TECHNICAL.md, Customers and installations: `GET/POST /customers`, `GET/PUT /customers/{id}`, `POST /customers/{id}/installations`, `GET/PUT /installations/{id}`, `GET /technicians`.
@@ -231,57 +260,75 @@ A technician carries out an installation's yearly maintenance (MVP-007, REQUIREM
 ### Sequence Diagram
 ```
 ┌──────────────┐             ┌─────────────────┐          ┌──────────────┐
-│ Technician   │             │ Server (visits) │          │  Registry    │
+│ Technician   │             │ Server          │          │  Registry    │
 │ (App)        │             │                 │          │              │
 └──────┬───────┘             └────────┬────────┘          └──────┬───────┘
        │── Iniciar manutenção ───────>│                          │
-       │<── Totals by operation ──────│ (charges, hydraulic      │
-       │                              │  tests, new forecast)    │
-       │── Confirm/correct, workshop ─>│                          │
+       │<── Totals by operation ──────│                          │
+       │── Confirm/correct, workshop >│                          │
        │<── Visit open (in progress) ─│                          │
-       │                              │                          │
-       │── Each extinguisher: ───────>│                          │
-       │   measures, 13 checks,       │                          │
-       │   conditions, APV/REJ        │                          │
-       │   or a quick outcome         │── Replace (at once) ────>│
+       │── Each extinguisher ────────>│                          │
+       │   (or a quick outcome)       │── Replace (at once) ────>│
        │── Add one on site / move ───>│── Create / transfer ────>│
+       │── Concluir: signers ────────>│                          │
+       │<── Technicians in charge, ───│                          │
+       │    coordinators              │                          │
+       │── Submit: technician and ───>│ check the chosen signers │
+       │   customer signatures,       │                          │
+       │   chosen signers             │                          │
+       │<── A aguardar validação ─────│                          │
        │                              │                          │
-       │── Concluir + signatures ────>│                          │
-       │                              │── Dates, last maint., ──>│
-       │<── A aguardar validação ─────│   out of service         │
+┌──────┴───────┐                      │                          │
+│ Coordinator, │                      │                          │
+│ TIC or admin │── Review, correct ──>│                          │
+│              │── Validar ──────────>│── Dates, last maint., ──>│
+│              │                      │   out of service         │
+│              │                      │ number + snapshot (same  │
+│              │                      │ transaction), then draw  │
+│              │                      │ and store the PDF        │
+│              │<── Report number ────│                          │
+└──────────────┘                      │                          │
 ```
 
 ### Process Steps
-1. From an installation, "Iniciar manutenção" (administrators, coordinators, and maintenance technicians). An installation with a visit in progress continues it instead.
+1. From an installation, "Iniciar manutenção" (administrators, coordinators, technicians in charge, and maintenance technicians). An installation with a visit in progress continues it instead.
 2. The preparation shows totals by operation, not summed: every active extinguisher's annual maintenance, the charges and hydraulic tests due by the end of the month, and the forecast of new extinguishers (out of service, or rejected and not left operational last time). "Corrigir" removes charges or hydraulic tests from the plan.
 3. The opening form: date and time, the technician, the workshop (fixed or mobile), and the contacts to confirm. Opening the visit lists the installation's active extinguishers, each with its planned operations.
 4. For each extinguisher (step by step on phones, all at once beside the list on wide screens): measures, with the previous visit's values and "Igual ao anterior"; the 13 verifications (S, N, N/A, "Tudo S"); installation conditions; operations, parts, observations; APV or REJ. REJ needs at least one rejection reason, each with component, description, and recommended action, and whether the extinguisher stayed operational.
 5. Or a quick outcome: "Não encontrado", "Inacessível", "Retirado para oficina", or "Substituir por outro", which links both extinguishers in the registry at once.
 6. "Adicionar extintor" registers one missing from the registry; if its serial number belongs to another installation, "Mover para aqui" transfers it.
-7. "Concluir manutenção" lists what still blocks it; then the summary, the signatures, and "Submeter para validação".
+7. "Concluir manutenção" lists what still blocks it; then the summary, the signatures, and "Submeter para validação":
+   - the maintenance technician is whoever concludes the visit, even if someone else opened it: their saved signature is used; with none, they sign on the pad;
+   - "Técnico responsável" and "Técnico coordenador" are chosen among the active users of that profile with a saved signature: one is chosen automatically, several are for the technician to choose, and with none that line stays blank and the screen says so;
+   - the customer signs on site and their name is typed.
 8. A submitted visit waits for validation; nothing reaches the registry yet.
-9. A Coordinator Technician or an Administrator opens "Validação de manutenções" from the dashboard, reviews the visit (what was recorded, the rejections, the signatures), and corrects an extinguisher's record if needed, giving a reason that is kept with who and when (MVP-009, REQUIREMENTS section 21, decision 27).
+9. A Coordinator Technician, a technician in charge, or an Administrator opens "Validação de manutenções" from the dashboard, reviews the visit (what was recorded, the rejections, the signatures), and corrects an extinguisher's record if needed, giving a reason that is kept with who and when (MVP-009, REQUIREMENTS section 21, decision 27).
 10. "Validar manutenção" updates the registry: the installation's last maintenance, the charge and hydraulic test dates, and extinguishers taken to the workshop go out of service. A validated visit no longer changes, and the next visit shows its values as the reference.
+11. In the same step the server gives the visit a report number (`<prefix> <year>/<number>`, for example `PROV 2026/0001`, unique and never reused) and freezes the data the report prints, so a visit is validated together with its report or not at all. Afterwards it draws the PDF (the Termo and the equipment pages, ORIGINAL then CÓPIA, with the chosen signers' names and saved signatures and the technician in charge's NIF) and stores it in the bucket; if that fails, the validation stands and the PDF is rebuilt, identical, the first time someone opens it (MVP-012).
+12. Every signed-in profile opens "Relatório <número>" from the validated visit, the installation's "Relatórios", or the extinguisher's "Histórico". A provisional number is marked "Provisório". Reports are read online only.
 
 ### Business Rules
 - One visit in progress per installation.
 - Concluding needs, for every extinguisher, a result or a quick outcome; with a result, all 13 verifications answered; REJ with a reason; a non-conforming installation condition with an observation.
 - APV is unavailable while a blocking rejection reason is set.
-- Signatures: the maintenance technician's and the customer's, with the customer's legible name; the coordinator's is optional on site (to confirm).
+- Signatures: the maintenance technician's and the customer's, with the customer's legible name, are required; the app asks for a technician in charge and a coordinator when someone can be chosen (the server accepts a visit without them, and those lines of the report stay blank). When the app cannot obtain who can sign (no connection and none kept on the device), the visit can be concluded without them, and the screen says so.
+- The server accepts a chosen signer only if they are an active user of that profile with a saved signature (`invalid_signer`).
+- A visit concluded before the signers were chosen keeps its on-site coordinator signature and name, and its Termo has blank lines.
 - A submitted visit cannot change.
 - The previous values shown are those of the last submitted visit, and they never change.
 
 ### Related Entities
-- Visit (installation, status, workshop, technician, date, signatures)
+- Visit (installation, status, workshop, technician, date, signatures, technician in charge, coordinator)
+- Report (number, snapshot, PDF)
 - VisitExtinguisher (measures, checks, conditions, operations, result, rejections, quick outcome)
 - Workshop, RejectionReason (configuration)
 
 ### Affected Use Cases
-- Server: PrepareVisitUseCase, OpenVisitUseCase, GetVisitUseCase, SaveVisitRecordUseCase, AddExtinguisherToVisitUseCase, SubmitVisitUseCase
-- App: PrepareVisitUseCase, OpenVisitUseCase, GetVisitUseCase, GetVisitInProgressUseCase, SaveVisitRecordUseCase, AddVisitExtinguisherUseCase, SubmitVisitUseCase
+- Server: PrepareVisitUseCase, OpenVisitUseCase, GetVisitUseCase, SaveVisitRecordUseCase, AddExtinguisherToVisitUseCase, SubmitVisitUseCase, ListSignersUseCase, CorrectVisitRecordUseCase, ValidateVisitUseCase, IssueReportUseCase
+- App: PrepareVisitUseCase, OpenVisitUseCase, GetVisitUseCase, GetVisitInProgressUseCase, SaveVisitRecordUseCase, AddVisitExtinguisherUseCase, SubmitVisitUseCase, GetSignersUseCase
 
 ### Storage/Database
-- Server: `maintenance_visits`, `visit_extinguishers`, `workshops`, `rejection_reasons` (migration V8)
+- Server: `maintenance_visits`, `visit_extinguishers`, `workshops`, `rejection_reasons` (migration V8), `visit_corrections` (V9), `visit_reports` (V11), and the visit's chosen signers (V12); report PDFs in the bucket
 - App: on Android, visits are kept on the device and sent later (see Offline Sync Flow); iOS and the web store nothing
 
 ---
@@ -320,7 +367,7 @@ Android only (MVP-011). Before leaving, the technician downloads their installat
 ```
 
 ### Process Steps
-1. The technician taps "Preparar para sair" on the home screen. The app downloads their usual installations whose maintenance is due this month or overdue, and replaces the earlier download. After 7 days the card asks for a new download.
+1. The technician taps "Preparar para sair" on the home screen. The app downloads their usual installations whose maintenance is due this month or overdue, with who can sign as technician in charge and coordinator, and replaces the earlier download. After 7 days the card asks for a new download.
 2. With no connection, opening a visit of a downloaded installation creates it on the device with a device ID and the device's date. An installation that was not downloaded gives "no connection", unless the device already holds a visit in progress for it: the start screen then leads to that visit. After a restart with no connection the app still knows the signed-in technician, so "Iniciar manutenção" stays available.
 3. Each record, added extinguisher and the submission is saved on the device and queued in the outbox, in the same transaction. The header shows how many changes wait.
 4. A sync pass starts when a network becomes available, every 15 minutes while changes can be sent (WorkManager), or on "Enviar agora". It sends one visit at a time, each visit's changes in order.
@@ -330,7 +377,8 @@ Android only (MVP-011). Before leaving, the technician downloads their installat
 8. A conflict stops that visit, with one message per kind: the visit was changed on another device ("Esta manutenção foi alterada noutro dispositivo."), it is no longer in progress on the server ("Esta manutenção já foi concluída no servidor e não aceita mais alterações."), the server already has another visit in progress for the installation ("Já existe no servidor outra manutenção em curso nesta instalação."), or an added extinguisher is registered in another installation ("Um extintor acrescentado nesta manutenção está registado noutra instalação."). The technician chooses "Manter a minha versão" (send the device's records over the server's) or "Ver a versão do servidor" (after a confirmation that says how many queued changes of that visit are dropped).
 9. If the server no longer has a visit it once had, the device keeps the records; they are discarded only if the technician confirms (the confirmation says how many changes are lost).
 10. An extinguisher added offline with a number or serial number the installation already has is refused on the device, as online. If the server still refuses a queued add as a duplicate, the visit stops with that message and "Remover este extintor" (after a confirmation) drops only that extinguisher, its add and its records; the visit's other changes are then sent. If another extinguisher of the visit is recorded as replaced by it, the removal is refused with that reason (removing it would leave the replacement refused for good); the visit waits until the office corrects the duplicate and the technician taps "Tentar novamente".
-11. A visit's changes are sent only while the technician who made them is signed in; under another technician they wait ("N alterações aguardam o técnico que as registou"), and that technician cannot change the visit meanwhile. While the app cannot tell who is signed in, no change is saved and nothing is sent. Logout (from the account menu, and from the forced change-password screen) always needs a connection, and is refused while any change waits on the device, whoever made it: the app says how many of the signed-in technician's changes wait (changes of another technician are mentioned apart, not counted as theirs) and, when online, offers "Enviar agora"; with no connection the technician cannot log out. Nothing is deleted. Clearing the app's data loses the changes not yet sent; the technician enters them again after the next login.
+11. If the server refuses a submission because someone chosen can no longer sign, or because the technician's signature is missing, "Concluir de novo" puts the visit back in progress on the device, keeping the records and the customer's signature, and the technician chooses again.
+12. A visit's changes are sent only while the technician who made them is signed in; under another technician they wait ("N alterações aguardam o técnico que as registou"), and that technician cannot change the visit meanwhile. While the app cannot tell who is signed in, no change is saved and nothing is sent. Logout (from the account menu, and from the forced change-password screen) always needs a connection, and is refused while any change waits on the device, whoever made it: the app says how many of the signed-in technician's changes wait (changes of another technician are mentioned apart, not counted as theirs) and, when online, offers "Enviar agora"; with no connection the technician cannot log out. Nothing is deleted. Clearing the app's data loses the changes not yet sent; the technician enters them again after the next login.
 
 ### Business Rules
 - The server is the authority: nothing on the device numbers or closes a report.

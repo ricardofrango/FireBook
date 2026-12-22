@@ -25,11 +25,18 @@ val webApiBaseUrl = providers.gradleProperty("firebook.$webEnvironment.apiBaseUr
     .getOrElse(defaultApiBaseUrls.getValue(webEnvironment))
 require(!webApiBaseUrl.contains('"') && !webApiBaseUrl.contains('\\')) { "Invalid API base URL: $webApiBaseUrl" }
 
+// The version shown in "Sobre": the same version name as Android, with the build number when CI passes -PversionCode
+val webVersionName = providers.gradleProperty("firebook.versionName").get()
+val webAppVersion = providers.gradleProperty("versionCode").map { "$webVersionName ($it)" }.getOrElse(webVersionName)
+require(!webAppVersion.contains('"') && !webAppVersion.contains('\\') && !webAppVersion.contains('$')) { "Invalid version: $webAppVersion" }
+
 val generateWebBuildConfig by tasks.registering {
     val outputDir = layout.buildDirectory.dir("generated/webBuildConfig/kotlin")
     val environment = webEnvironment
     val apiBaseUrl = webApiBaseUrl
+    val appVersion = webAppVersion
     inputs.property("environment", environment)
+    inputs.property("appVersion", appVersion)
     inputs.property("apiBaseUrl", apiBaseUrl)
     outputs.dir(outputDir)
     doLast {
@@ -43,6 +50,7 @@ val generateWebBuildConfig by tasks.registering {
             |internal object WebBuildConfig {
             |    const val FIREBOOK_ENVIRONMENT = "$environment"
             |    const val API_BASE_URL = "$apiBaseUrl"
+            |    const val APP_VERSION = "$appVersion"
             |}
             |""".trimMargin(),
         )

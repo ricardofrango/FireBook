@@ -82,5 +82,5 @@ class UsersViewModel(
 internal fun ManagedUser.matches(filter: UsersFilter): Boolean {
     val query = filter.query.trim()
     val matchesQuery = query.isEmpty() || name.contains(query, ignoreCase = true) || email.contains(query, ignoreCase = true)
-    return matchesQuery && (filter.role == null || role == filter.role)
+    return matchesQuery && (filter.role == null || filter.role in roles)
 }

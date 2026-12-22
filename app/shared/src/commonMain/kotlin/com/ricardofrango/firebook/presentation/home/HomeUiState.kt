@@ -1,7 +1,7 @@
 package com.ricardofrango.firebook.presentation.home
 
-import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.domain.AuthUser
+import com.ricardofrango.firebook.auth.domain.VALIDATION_PROFILES
 import com.ricardofrango.firebook.offline.OfflineHome
 import com.ricardofrango.firebook.planning.domain.PlanningSummary
 
@@ -22,7 +22,7 @@ sealed interface HomeUiState {
         val refreshing: Boolean = false,
     ) : HomeUiState {
         /** Coordinators and administrators validate submitted visits, and see how many await them. */
-        val canValidateVisits: Boolean get() = user.role == Role.ADMINISTRATOR || user.role == Role.COORDINATOR_TECHNICIAN
+        val canValidateVisits: Boolean get() = user.holdsAny(VALIDATION_PROFILES)
     }
 
     data class Error(val error: HomeError) : HomeUiState

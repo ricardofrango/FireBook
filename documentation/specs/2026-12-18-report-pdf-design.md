@@ -99,7 +99,7 @@ Landscape A4, Inter embedded (OFL, same font as the apps), black and white frien
 - the technical lead's signature image, when configured (see 6); otherwise a blank line to sign.
 
 **Equipment pages** (8.2–8.4). Header on every page:
-- the company logo and banners (8.2), the title "RELATÓRIO DE MANUTENÇÃO DE EXTINTORES (segundo o NP 4413:2019)";
+- the company logo and banners (8.2), the title "RELATÓRIO DE MANUTENÇÃO DE EXTINTORES (segundo o NP 4413:2019)" (removed on 2026-12-21 at the user's request: the client's template has no title);
 - ORIGINAL or CÓPIA, the report number (and ATCUD when decided), page *n*/*total*;
 - customer name, NIPC, customer number, intervention address, intervention date, ANEPC number.
 
@@ -181,3 +181,43 @@ Three prompts for the FireBook canvas, to run before the app screens are built. 
 
 **3. Extinguisher "Histórico": report link**
 > Na secção "Histórico" dos detalhes do extintor, cada manutenção validada passa a mostrar, na linha da data, o número do relatório como ligação ("Relatório PROV 2026/0001") com um ícone de PDF; tocar abre o relatório. Manutenções sem relatório não mostram a ligação. Mostra um exemplo com três manutenções, uma delas REJ.
+
+## Addendum (2026-12-21): technician in charge and saved signatures
+
+Approved by the user on 2026-12-21. It replaces section 6's technical lead from configuration and the on-site coordinator signature.
+
+**Why.** The Termo is signed by the company's technician in charge ("técnico responsável"), who must hold ANEPC recognition; a coordinator may not. Signing every maintenance by hand is unnecessary: each person's signature is the same every time.
+
+**Profiles.**
+- New profile `TECHNICIAN_IN_CHARGE` ("Técnico responsável", id `technician_in_charge`). It has every permission the coordinator has (validate visits, manage customers and extinguishers, do visits) and always holds ANEPC recognition.
+- `COORDINATOR_TECHNICIAN` keeps its permissions and may not hold ANEPC recognition.
+- Users get a NIF, typed by an administrator in the user form. It is required for a technician in charge (the Termo prints it) and optional for others; when given it must pass the Portuguese NIF check digit.
+
+**Saved signature.**
+- Every user can save their own signature once on a new "A minha assinatura" screen (menu, every profile), with the existing full-screen pad (SVG path data, 600×200 box), and replace it later. Only the user sets their own signature; an administrator cannot.
+- `GET /me` says whether the user has a saved signature and returns it; `PUT /me/signature` saves it.
+
+**Concluding a visit (technician, works offline).**
+- Customer: signs on site, as today.
+- Maintenance technician: their saved signature is used; if they have none, the pad is shown as today.
+- Technician in charge and coordinator: the app offers the active users of each profile who have a saved signature ("signers", `GET /signers` and in the offline package). With one, it is chosen and shown; with several, the technician chooses. With none, that line stays blank and the screen says so; concluding is still allowed.
+- The on-site coordinator pad and the typed coordinator name are removed from the app. The visit stores `technician_in_charge_id` and `coordinator_id`.
+- The server checks each chosen id is an active user of that profile with a saved signature (`400` otherwise).
+
+**PDF.**
+- Termo: "Eu <name>, contribuinte n.º <NIF>…" and the signature under "O responsável técnico" are the chosen technician in charge's.
+- Equipment pages: "Técnico Coordenador de Manutenção" shows the chosen coordinator's saved signature and name; "Técnico de Manutenção" the technician's.
+- The snapshot copies names, NIF and signature paths at validation, so later changes never alter a report (signatures are vector paths in the snapshot; no image file is involved).
+- Removed: `REPORT_TECHNICAL_LEAD_NAME`, `REPORT_TECHNICAL_LEAD_NIF`, the bucket file `company/technical-lead-signature.png` and the per-report signature copy.
+
+**Older visits.** A visit concluded before this change keeps its on-site coordinator signature and name; it has no technician in charge, so its Termo shows blank lines.
+
+### Several profiles per user (2026-12-21)
+
+Approved by the user on 2026-12-21: a person can hold several profiles at once (for example technician in charge and maintenance technician).
+- A user has a set of profiles (`roles`, at least one), chosen by an administrator in the user form (checkboxes). Existing users are migrated with their current single profile.
+- Permissions are the union of the user's profiles: a route or screen allowed to any of them is allowed.
+- The access token carries the list of profiles. A token issued before the change (single `role` claim) is still accepted until it expires.
+- The API returns `roles`, and keeps `role` (the first profile, in the order of the `Role` enum; a technician in charge is sent as `coordinator_technician`, which older apps know) so installed app versions keep working; requests that send only `role` are read as a one-profile set.
+- Signers: the technicians in charge are the active users holding that profile with a saved signature; same for coordinators. A person holding both profiles can be chosen for both lines.
+- At least one active administrator must remain (the existing rule, now "holding the administrator profile").

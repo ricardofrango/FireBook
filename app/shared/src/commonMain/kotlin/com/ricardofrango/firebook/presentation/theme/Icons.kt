@@ -107,6 +107,9 @@ object FireBookIcons {
     /** Arrow into a tray, for "Exportar". */
     val Download: ImageVector = icon("Download", stroke = "M12 4v11M7 10l5 5 5-5M5 20h14")
 
+    /** Page with a folded corner and two lines, for a PDF. */
+    val Pdf: ImageVector = icon("Pdf", stroke = "M6 3h8l5 5v13H6zM14 3v5h5M9 14h6M9 17h6")
+
     /** Camera, for photos and "Tirar foto". */
     val Camera: ImageVector = icon("Camera", stroke = "M4 7h3l2-3h6l2 3h3v12H4zM8.5 13a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0")
 

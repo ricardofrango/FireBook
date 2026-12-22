@@ -30,11 +30,15 @@ class InMemoryUserRepository : UserRepository {
     }
     override fun update(user: User, now: Instant) {
         check(user.id in users) { "No user ${user.id}" }
-        users[user.id] = user
+        // Like the real repository: the signature is changed only by updateSignature
+        users[user.id] = user.copy(signature = users.getValue(user.id).signature)
+    }
+    override fun updateSignature(id: UUID, signature: String, now: Instant) {
+        users[id] = users.getValue(id).copy(signature = signature)
     }
     override fun findAll() = users.values.sortedBy { it.name.lowercase() }
     override fun count() = users.size.toLong()
-    override fun countActiveAdministrators() = users.values.count { it.role == Role.ADMINISTRATOR && it.active }.toLong()
+    override fun countActiveAdministrators() = users.values.count { Role.ADMINISTRATOR in it.roles && it.active }.toLong()
 
     fun deactivate(id: UUID) {
         users[id] = users.getValue(id).copy(active = false)

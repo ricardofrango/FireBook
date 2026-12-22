@@ -1,0 +1,4 @@
+-- Schema 3 -> 4: package_meta gains signers (MVP-012 addendum).
+-- Who can sign a visit as technician in charge and as coordinator, as the offline package returns them (JSON). A
+-- package downloaded by an earlier build has none (NULL) until the next download; the app then asks the server.
+ALTER TABLE package_meta ADD COLUMN signers TEXT;

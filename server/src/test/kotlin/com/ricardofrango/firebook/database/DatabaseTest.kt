@@ -67,6 +67,38 @@ class DatabaseTest {
         assertFalse(dataSource.isReachable())
     }
 
+    @Test
+    fun migration13_keepsEveryUsersProfile() {
+        createDataSource(TestDatabase.newDatabase()).use { dataSource ->
+            Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").target("12").load().migrate()
+            val profiles = listOf("administrator", "coordinator_technician", "technician_in_charge", "maintenance_technician", "administrative")
+            dataSource.connection.use { connection ->
+                profiles.forEachIndexed { index, role ->
+                    connection.prepareStatement(
+                        "INSERT INTO users (id, email, name, password_hash, role, active, must_change_password, created_at, updated_at) " +
+                            "VALUES (gen_random_uuid(), ?, ?, 'hash', ?, true, false, now(), now())",
+                    ).use {
+                        it.setString(1, "u$index@alarmes24.pt")
+                        it.setString(2, "User $index")
+                        it.setString(3, role)
+                        it.executeUpdate()
+                    }
+                }
+            }
+
+            migrate(dataSource)
+
+            val migrated = dataSource.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.executeQuery("SELECT u.email, r.role FROM users u JOIN user_roles r ON r.user_id = u.id ORDER BY u.email").use {
+                        buildList { while (it.next()) add(it.getString(1) to it.getString(2)) }
+                    }
+                }
+            }
+            assertEquals(profiles.mapIndexed { index, role -> "u$index@alarmes24.pt" to role }, migrated)
+        }
+    }
+
     private fun appliedMigrationCount(dataSource: javax.sql.DataSource): Int =
         Flyway.configure().dataSource(dataSource).load().info().applied().count { it.state.isApplied }
 }

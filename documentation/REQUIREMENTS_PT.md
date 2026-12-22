@@ -50,6 +50,14 @@ A possibilidade de acrescentar outros sistemas deve ser guardada como ideia de e
 
 O Técnico Coordenador participa e efetua a manutenção em conjunto com o Técnico de Manutenção, ficando ambos identificados e assinando o relatório.
 
+### 3.2.1 Técnico responsável
+
+O técnico responsável da empresa, que assina o termo de responsabilidade do relatório (secção 8.4.1). Decidido em 21/12/2026:
+
+- Tem sempre reconhecimento pela ANEPC. O Técnico Coordenador pode não o ter;
+- Tem todas as permissões do Técnico Coordenador;
+- Tem de ter o número de contribuinte (NIF) no seu utilizador, escrito por um administrador, porque o termo de responsabilidade o imprime. Para os outros utilizadores é opcional.
+
 ### 3.3 Técnico de Manutenção
 
 - Consultar intervenções atribuídas;
@@ -67,6 +75,15 @@ O Técnico Coordenador participa e efetua a manutenção em conjunto com o Técn
 - Agendar intervenções e atribuir técnicos;
 - Emitir e enviar relatórios validados;
 - Não alterar resultados técnicos de intervenções fechadas.
+
+### 3.5 Vários perfis, assinaturas guardadas e conta
+
+Decidido em 21/12/2026:
+
+- Uma pessoa pode ter vários perfis ao mesmo tempo (por exemplo técnico responsável e técnico de manutenção), escolhidos por um administrador. As permissões são as de todos os seus perfis em conjunto;
+- Cada utilizador guarda a sua assinatura uma vez na aplicação, e pode substituí-la mais tarde. Mais ninguém a pode definir. É usada em todos os relatórios que assina, pelo que não assina cada manutenção à mão. O cliente continua a assinar no local;
+- Ao concluir uma manutenção (secção 7.7), o técnico escolhe o técnico responsável e o Técnico Coordenador entre os utilizadores ativos de cada perfil com assinatura guardada. Havendo apenas um, é escolhido automaticamente; não havendo nenhum, essa linha de assinatura fica em branco e a manutenção pode ser concluída na mesma;
+- Cada utilizador tem um ecrã de conta: nome, email e perfis (alterados apenas por um administrador), a assinatura guardada, alteração da palavra-passe, os dados guardados para trabalhar sem ligação (técnicos, Android), aparência (sistema, claro ou escuro), a versão e o ambiente da aplicação, e terminar sessão.
 
 ## 4. Estrutura dos dados
 
@@ -391,9 +408,9 @@ O relatório deve distinguir claramente entre `resultado da manutenção do exti
 - Resumo de equipamentos aprovados, rejeitados, substituídos e não verificados;
 - Lista de anomalias;
 - Confirmação da operação efetuada;
-- Assinatura do Técnico de Manutenção;
-- Assinatura do Técnico Coordenador de Manutenção;
-- Assinatura do cliente ou representante;
+- Assinatura do Técnico de Manutenção (a assinatura guardada; assina no local se não tiver nenhuma);
+- Escolha do técnico responsável e do Técnico Coordenador de Manutenção, cujas assinaturas guardadas são usadas (secção 3.5);
+- Assinatura do cliente ou representante, no local;
 - Nome legível do representante do cliente;
 - Submissão para validação do Técnico Coordenador.
 
@@ -463,11 +480,11 @@ Por cada extintor, o PDF deve apresentar:
 
 ### 8.4.1 Termo de responsabilidade
 
-O relatório da empresa (`Relatório Extintores tipo AL24`) começa com um termo de responsabilidade do técnico responsável da empresa, com capacidade técnica reconhecida pela ANEPC no âmbito da Portaria n.º 773/2009. Declara que foi concluída numa data, no edifício identificado, a manutenção dos equipamentos listados («Meios de 1ª Intervenção (Extintores)»), cumprindo as normas técnicas aplicáveis, o Decreto-Lei 220/2008 (republicado pela Lei n.º 123/2019) e a Portaria 1532/2008 (atualizada pela Portaria 135/2020), e que a lista de equipamentos faz parte dele. Mostra:
+O relatório da empresa (`Relatório Extintores tipo AL24`) começa com um termo de responsabilidade do técnico responsável da empresa (secção 3.2.1), com capacidade técnica reconhecida pela ANEPC no âmbito da Portaria n.º 773/2009. Declara que foi concluída numa data, no edifício identificado, a manutenção dos equipamentos listados («Meios de 1ª Intervenção (Extintores)»), cumprindo as normas técnicas aplicáveis, o Decreto-Lei 220/2008 (republicado pela Lei n.º 123/2019) e a Portaria 1532/2008 (atualizada pela Portaria 135/2020), e que a lista de equipamentos faz parte dele. Mostra:
 
 - O edifício ou recinto, a sua morada, o cliente e o contribuinte do cliente;
-- O nome e o contribuinte do técnico responsável, e o nome, o NIF, a sede e o registo ANEPC da empresa (configuração, não escritos em cada relatório);
-- A data de conclusão, o local e a data da assinatura, e a assinatura do técnico responsável.
+- O nome e o contribuinte do técnico responsável (do seu utilizador), e o nome, o NIF, a sede e o registo ANEPC da empresa (configuração, não escritos em cada relatório);
+- A data de conclusão, o local e a data da assinatura, e a assinatura guardada do técnico responsável.
 
 ### 8.5 Numeração e imutabilidade
 
@@ -798,7 +815,7 @@ O MVP será aceite quando for possível:
 6. Oficinas. Decidido: uma oficina fixa, Quinta Dr. Beirão, Lote 14, Loja R/C, 6000-140 Castelo Branco, e uma oficina móvel, a viatura com matrícula 70-LA-05. O técnico seleciona a oficina ao abrir a intervenção de manutenção (secção 7.1). As oficinas são configuração, para se poderem acrescentar outras;
 7. Se ORIGINAL e CÓPIA devem integrar um único PDF ou ficheiros separados;
 8. Plataformas obrigatórias do backoffice: web, desktop ou ambas;
-9. Fornecedor de email e notificações;
+9. Fornecedor de email e notificações. Decidido (2026-12-21): Resend. A chave da API é definida no Railway, nunca no repositório; o domínio de envio tem de ser verificado no Resend com registos DNS;
 10. ERP a integrar e campos de correspondência. Decidido: não há importação inicial; clientes e instalações são introduzidos manualmente no arranque. Uma integração futura com o ERP da empresa (número de cliente, nome, NIF, morada e outros dados) tem de ser possível, e a arquitetura deve facilitá-la (o ERP e os campos ainda estão por definir);
 11. Regras finais das checklists por tipo/capacidade de extintor. Decidido em princípio: o relatório oficial de manutenção de extintores da empresa é a base dos campos de verificação obrigatórios para cada tipo e capacidade de extintor; as checklists adaptam-se ao agente extintor e às características do equipamento, conforme a NP 4413 aplicável. A aguardar o relatório, que a empresa vai enviar;
 12. Critérios de rejeição. Decidido: os previstos na NP 4413, na edição em vigor; a aplicação permite selecionar os motivos de rejeição aplicáveis ao equipamento. A aguardar a lista de critérios da edição que a empresa aplica;
@@ -815,8 +832,8 @@ O MVP será aceite quando for possível:
 23. Regras do cadastro de extintores (secção 4.4). Valores em uso, a confirmar: apenas o Administrador e o Técnico Coordenador registam e alteram extintores, os restantes perfis consultam; o número de identificação visível é único entre os extintores em serviço de uma instalação e o número de série é único em todos; os tipos são uma lista fixa (pó ABC, pó BC, CO₂, água, água com aditivo, espuma, outro com descrição); um extintor pode ser transferido para qualquer instalação ativa. Decidido: os técnicos podem registar no local, durante uma intervenção de manutenção, um extintor que não esteja no cadastro do cliente, com a identificação e as características; passa a integrar o cadastro do cliente e fica associado à intervenção em curso;
 24. Códigos QR. Decidido para já: a aplicação não usa códigos QR. Os equipamentos são identificados pelo número de cliente e pelo número visível do extintor (secções 4.4 e 7.2). Os códigos QR poderão ser adotados mais tarde, por isso os pontos sobre QR são mantidos, assinalados como não usados, em vez de removidos;
 25. Regras do planeamento de manutenções (secções 5.1 a 5.3). Valores em uso, a confirmar: enquanto as visitas de manutenção não forem registadas na aplicação, o escritório indica a data da última manutenção de cada instalação; a próxima manutenção é o primeiro mês do plano (o mês previsto e depois a cada periodicidade) pelo menos meio período depois da última, ou o mês da última mais a periodicidade se não houver mês previsto, ou o primeiro mês do plano a partir de agora se não houver última manutenção; sem nenhum dos dois fica «por agendar»; fica em atraso quando o seu mês passa; alertas 60 e 30 dias antes do primeiro dia desse mês (configuráveis), durante o mês, no último dia e quando em atraso.
-26. Manutenções (secções 6 e 7). Valores em uso, a confirmar: todos os tipos de extintor têm as 13 verificações, com N/A quando não se aplicam; uma lista inicial de motivos de rejeição, todos a impedir APV, até chegarem os critérios da NP 4413:2019 (decisão 12); a assinatura do Técnico Coordenador é opcional no local, e as do Técnico de Manutenção e do cliente (com o nome legível) são obrigatórias; o cadastro segue a manutenção quando esta é validada (decisão 27).
-27. Validação das manutenções (secções 3.2, 5.1, 9 e 13). Decidido: um Técnico Coordenador ou um Administrador valida cada manutenção submetida. Quando encontra um erro, corrige ele próprio o registo antes de validar, com um motivo obrigatório que fica guardado com quem corrigiu, quando, e o registo como estava; as assinaturas recolhidas no local mantêm-se. Devolver a manutenção ao técnico pode ser acrescentado mais tarde, se for preciso. Valores em uso, a confirmar: validar atualiza o cadastro (última manutenção, datas de carregamento e prova hidráulica, extintores retirados para oficina ficam fora de serviço); uma manutenção validada já não pode ser corrigida; um coordenador pode validar uma manutenção feita por si; o número do relatório e o PDF chegam com o relatório (decisão 5).
+26. Manutenções (secções 6 e 7). Valores em uso, a confirmar: todos os tipos de extintor têm as 13 verificações, com N/A quando não se aplicam; uma lista inicial de motivos de rejeição, todos a impedir APV, até chegarem os critérios da NP 4413:2019 (decisão 12); as assinaturas do Técnico de Manutenção e do cliente (com o nome legível) são obrigatórias; o técnico responsável e o Técnico Coordenador são escolhidos ao concluir e são usadas as assinaturas guardadas, ficando em branco a linha sem ninguém para escolher (decidido em 21/12/2026, secção 3.5); o cadastro segue a manutenção quando esta é validada (decisão 27).
+27. Validação das manutenções (secções 3.2, 5.1, 9 e 13). Decidido: um Técnico Coordenador, um técnico responsável ou um Administrador valida cada manutenção submetida. Quando encontra um erro, corrige ele próprio o registo antes de validar, com um motivo obrigatório que fica guardado com quem corrigiu, quando, e o registo como estava; as assinaturas recolhidas no local mantêm-se. Devolver a manutenção ao técnico pode ser acrescentado mais tarde, se for preciso. Valores em uso, a confirmar: validar atualiza o cadastro (última manutenção, datas de carregamento e prova hidráulica, extintores retirados para oficina ficam fora de serviço); uma manutenção validada já não pode ser corrigida; um coordenador pode validar uma manutenção feita por si; o número do relatório e o PDF chegam com o relatório (decisão 5).
 
 ## 22. Documento de referência
 

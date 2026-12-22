@@ -7,6 +7,10 @@ import com.ricardofrango.firebook.auth.domain.GetCurrentUserUseCase
 import com.ricardofrango.firebook.auth.domain.LogoutResult
 import com.ricardofrango.firebook.auth.domain.LogoutUseCase
 import com.ricardofrango.firebook.auth.domain.ObserveSignedInUserUseCase
+import com.ricardofrango.firebook.auth.domain.SaveSignatureUseCase
+import com.ricardofrango.firebook.config.AppConfig
+import com.ricardofrango.firebook.presentation.theme.ThemeSettings
+import com.ricardofrango.firebook.settings.InMemoryDeviceSettings
 import com.ricardofrango.firebook.auth.testUser
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.planning.FakePlanningRepository
@@ -70,13 +74,34 @@ class HomeViewModelTest : ViewModelTest() {
 
     @Test
     fun office_seesEverything() = runTest(dispatcher) {
-        repository.currentUserResult = CurrentUserResult.Success(testUser.copy(role = Role.ADMINISTRATIVE))
+        repository.currentUserResult = CurrentUserResult.Success(testUser.copy(roles = setOf(Role.ADMINISTRATIVE)))
         val viewModel = viewModel()
         testScheduler.advanceUntilIdle()
 
         val content = assertIs<HomeUiState.Content>(viewModel.uiState.value)
         assertFalse(content.canChooseMine)
         assertEquals(TechnicianChoice.Any, planning.summaries.single())
+    }
+
+    @Test
+    fun technicianInCharge_whoIsAlsoMaintenanceTechnician_validatesVisitsAndSeesOnlyTheirsFirst() = runTest(dispatcher) {
+        repository.currentUserResult = CurrentUserResult.Success(testUser.copy(roles = setOf(Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN)))
+        val viewModel = viewModel()
+        testScheduler.advanceUntilIdle()
+
+        val content = assertIs<HomeUiState.Content>(viewModel.uiState.value)
+        assertTrue(content.canValidateVisits)
+        assertTrue(content.canChooseMine)
+        assertEquals(TechnicianChoice.Is(testUser.id), planning.summaries.single())
+    }
+
+    @Test
+    fun maintenanceTechnician_aloneDoesNotValidateVisits() = runTest(dispatcher) {
+        repository.currentUserResult = CurrentUserResult.Success(testUser)
+        val viewModel = viewModel()
+        testScheduler.advanceUntilIdle()
+
+        assertFalse(assertIs<HomeUiState.Content>(viewModel.uiState.value).canValidateVisits)
     }
 
     @Test
@@ -101,7 +126,14 @@ class HomeViewModelTest : ViewModelTest() {
     private fun account(pending: FakePendingOfflineChanges): AccountViewModel {
         repository.isSignedIn.value = true
         repository.signedInUser.value = testUser
-        return AccountViewModel(ObserveSignedInUserUseCase(repository), LogoutUseCase(repository), pending)
+        return AccountViewModel(
+            ObserveSignedInUserUseCase(repository),
+            LogoutUseCase(repository),
+            pending,
+            SaveSignatureUseCase(repository),
+            ThemeSettings(InMemoryDeviceSettings()),
+            AppConfig.create("dev", ""),
+        )
     }
 
     @Test

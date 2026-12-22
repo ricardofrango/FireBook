@@ -44,6 +44,13 @@ enum class FailureReason {
     /** As [DUPLICATE_NUMBER], for its serial number. */
     DUPLICATE_SERIAL,
 
+    /**
+     * The submission was refused for its signatures: a chosen technician in charge or coordinator can no longer sign
+     * (deactivated, or their signature removed since it was chosen), or no technician signature. A retry is refused
+     * the same way: the user concludes the visit again ([SyncEngine.concludeAgain]) and chooses again.
+     */
+    SIGNERS_REFUSED,
+
     /** Any other refusal or error: only a retry is offered. */
     OTHER,
 }
@@ -342,6 +349,22 @@ class SyncEngine(
         RemoveAddedResult.REMOVED
     }
 
+    /**
+     * "Concluir de novo": takes back the submission of [visitId] the server refused for its signatures, putting the
+     * visit back in progress on the device so the technician concludes it again and chooses who signs. What was
+     * recorded stays. Does nothing (false) unless the engine is still in [SyncState.Failed] with
+     * [FailureReason.SIGNERS_REFUSED] for [visitId] and the signed-in user made the visit's changes. Then the state
+     * moves to the next conflict or refusal, or [SyncState.Idle].
+     */
+    suspend fun concludeAgain(visitId: String): Boolean = running.withLock {
+        val current = _state.value
+        if (current !is SyncState.Failed || current.visitId != visitId || current.reason != FailureReason.SIGNERS_REFUSED) return@withLock false
+        if (!ownedBySignedInUser(visitId)) return@withLock false.also { settle() }
+        val reopened = db { store.reopenSubmission(visitId) }
+        settle()
+        reopened
+    }
+
     /** True while another extinguisher of [visitId] names [extinguisherId] as its replacement: it cannot be removed. */
     suspend fun replacesAnother(visitId: String, extinguisherId: String): Boolean =
         db { store.namedAsReplacement(visitId, extinguisherId) }
@@ -409,6 +432,7 @@ class SyncEngine(
                 when {
                     conflictKind != null -> SyncState.Conflict(visitId, conflictKind)
                     duplicate != null && added != null -> SyncState.Failed(visitId, error.message, duplicate, added)
+                    refused && row.change.signersRefused(error.code) -> SyncState.Failed(visitId, error.message, FailureReason.SIGNERS_REFUSED)
                     else -> SyncState.Failed(visitId, error.message)
                 },
             )
@@ -526,8 +550,16 @@ class SyncEngine(
         val message = row.refusedMessage ?: row.lastError.orEmpty()
         val duplicate = duplicateReason(row.lastError)
         val added = row.change.addedExtinguisherId()
-        return if (duplicate != null && added != null) SyncState.Failed(visitId, message, duplicate, added) else SyncState.Failed(visitId, message)
+        return when {
+            duplicate != null && added != null -> SyncState.Failed(visitId, message, duplicate, added)
+            row.change.signersRefused(row.lastError) -> SyncState.Failed(visitId, message, FailureReason.SIGNERS_REFUSED)
+            else -> SyncState.Failed(visitId, message)
+        }
     }
+
+    /** A submission refused with [code] for its signatures: concluding the visit again is the way out. */
+    private fun OutboxChange.signersRefused(code: String?): Boolean =
+        kind == ChangeKind.SUBMIT && (code == ErrorCodes.INVALID_SIGNER || code == ErrorCodes.MISSING_SIGNATURE)
 
     /**
      * A pass with nothing to send: the state from the outbox alone. With the user the app holds, another user's

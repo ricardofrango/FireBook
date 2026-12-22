@@ -12,13 +12,22 @@ object UsersTable : Table("users") {
     val email = text("email")
     val name = text("name")
     val passwordHash = text("password_hash")
-    val role = text("role")
     val active = bool("active")
     val mustChangePassword = bool("must_change_password")
+    val nif = text("nif").nullable()
+    val signature = text("signature").nullable()
     val createdAt = timestampWithTimeZone("created_at")
     val updatedAt = timestampWithTimeZone("updated_at")
 
     override val primaryKey = PrimaryKey(id)
+}
+
+/** One row per profile a user holds (V13). */
+object UserRolesTable : Table("user_roles") {
+    val userId = javaUUID("user_id").references(UsersTable.id)
+    val role = text("role")
+
+    override val primaryKey = PrimaryKey(userId, role)
 }
 
 object SessionsTable : Table("sessions") {

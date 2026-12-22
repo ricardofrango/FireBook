@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToOne
 import com.ricardofrango.firebook.offline.db.FireBookDatabase
 import com.ricardofrango.firebook.offline.db.Outbox
+import com.ricardofrango.firebook.users.api.SignersResponse
 import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.api.OfflineInstallationDto
 import com.ricardofrango.firebook.visits.api.OfflinePackageResponse
@@ -70,6 +71,7 @@ class OfflineVisitStore(
                 downloaded_at = pkg.downloadedAt,
                 workshops = json.encodeToString(workshopsSerializer, pkg.workshops),
                 rejection_reasons = json.encodeToString(reasonsSerializer, pkg.rejectionReasons),
+                signers = json.encodeToString(SignersResponse.serializer(), pkg.signers),
             )
             pkg.installations.forEach { installation ->
                 queries.upsertInstallation(
@@ -100,6 +102,19 @@ class OfflineVisitStore(
         queries.selectPackageMeta().executeAsOneOrNull()
             ?.let { json.decodeFromString(reasonsSerializer, it.rejection_reasons) }
             .orEmpty()
+
+    /**
+     * Who can sign a visit as technician in charge and as coordinator, as the package returned them. Null with no
+     * package, or for one downloaded by a build before the signers were kept (until the next download).
+     */
+    fun signers(): SignersResponse? =
+        queries.selectPackageMeta().executeAsOneOrNull()?.signers
+            ?.let { json.decodeFromString(SignersResponse.serializer(), it) }
+
+    /** Replaces the package's signers with [signers], fresh from the server; nothing without a package. */
+    fun replaceSigners(signers: SignersResponse) {
+        queries.updatePackageSigners(json.encodeToString(SignersResponse.serializer(), signers))
+    }
 
     fun visit(id: String): VisitResponse? =
         queries.selectVisit(id).executeAsOneOrNull()?.let { decodeVisit(it.payload) }
@@ -221,6 +236,27 @@ class OfflineVisitStore(
             queries.deleteOutboxForVisit(visitId)
             queries.deleteVisit(visitId)
         }
+    }
+
+    /**
+     * Takes back the submission of [visitId] that the server refused for its signatures (a signer who can no longer
+     * sign): drops its queued submit and puts the local visit back in progress, without its signers, so the technician
+     * concludes it again. What was recorded stays, and so do the signatures: the customer signed on site and is gone;
+     * [VisitResponse.submittedBy] stays with them, to tell whose the technician's is.
+     * One transaction. Returns whether a submit was dropped.
+     */
+    fun reopenSubmission(visitId: String): Boolean = database.transactionWithResult {
+        val submits = queries.outboxForVisit(visitId).executeAsList().map { it.toEntry() }.filter { it.change.kind == ChangeKind.SUBMIT }
+        if (submits.isEmpty()) return@transactionWithResult false
+        queries.deleteOutboxEntries(submits.map { it.seq })
+        queries.selectVisit(visitId).executeAsOneOrNull()?.let { row ->
+            val local = decodeVisit(row.payload)
+            upsert(
+                local.copy(status = VisitStatus.IN_PROGRESS, submittedAt = null, technicianInChargeId = null, coordinatorId = null, technicianInCharge = null, coordinator = null),
+                row.opened_by,
+            )
+        }
+        true
     }
 
     /**

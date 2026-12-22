@@ -40,6 +40,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ricardofrango.firebook.common.CalendarDate
 import com.ricardofrango.firebook.common.timeInPortugal
 import com.ricardofrango.firebook.presentation.common.IconChip
+import com.ricardofrango.firebook.presentation.components.ReportCard
+import com.ricardofrango.firebook.presentation.components.ReportOpenState
+import com.ricardofrango.firebook.presentation.components.rememberReportOpening
 import com.ricardofrango.firebook.presentation.common.RefreshOnReturn
 import com.ricardofrango.firebook.presentation.components.BackLink
 import com.ricardofrango.firebook.presentation.components.DetailsTopBar
@@ -103,8 +106,11 @@ import firebook.app.shared.generated.resources.visit_error_load
 import firebook.app.shared.generated.resources.visit_error_not_found
 import firebook.app.shared.generated.resources.visit_installation_line
 import firebook.app.shared.generated.resources.visit_signature_customer
+import firebook.app.shared.generated.resources.visit_signature_coordinator_technician
 import firebook.app.shared.generated.resources.visit_signature_technician
+import firebook.app.shared.generated.resources.visit_signature_technician_in_charge
 import firebook.app.shared.generated.resources.visit_validated
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
@@ -226,6 +232,8 @@ fun VisitReviewScreen(viewModel: VisitReviewViewModel, onBack: () -> Unit, onOpe
     RefreshOnReturn { viewModel.load(quietly = true) }
     val wide = LocalWideLayout.current
     val content = uiState as? VisitReviewUiState.Content
+    val reportState by viewModel.reportOpening.state.collectAsStateWithLifecycle()
+    val openReport = rememberReportOpening(viewModel.reportOpening)
     var confirm by remember { mutableStateOf(false) }
     val title = stringResource(if (content?.visit?.status == VisitStatus.VALIDATED) Res.string.review_title_validated else Res.string.review_title)
 
@@ -257,7 +265,7 @@ fun VisitReviewScreen(viewModel: VisitReviewViewModel, onBack: () -> Unit, onOpe
                         retryText = if (state.error == LoadError.NOT_FOUND) null else stringResource(Res.string.action_retry),
                         onRetry = { viewModel.load() },
                     )
-                    is VisitReviewUiState.Content -> Review(state, onOpenExtinguisher)
+                    is VisitReviewUiState.Content -> Review(state, reportState, openReport, onOpenExtinguisher)
                 }
             }
         }
@@ -287,7 +295,12 @@ fun VisitReviewScreen(viewModel: VisitReviewViewModel, onBack: () -> Unit, onOpe
 }
 
 @Composable
-private fun ColumnScope.Review(state: VisitReviewUiState.Content, onOpenExtinguisher: (String) -> Unit) {
+private fun ColumnScope.Review(
+    state: VisitReviewUiState.Content,
+    reportState: ReportOpenState,
+    openReport: (visitId: String, fileName: String) -> Unit,
+    onOpenExtinguisher: (String) -> Unit,
+) {
     val visit = state.visit
     val validated = visit.status == VisitStatus.VALIDATED
     if (state.justValidated) {
@@ -338,6 +351,8 @@ private fun ColumnScope.Review(state: VisitReviewUiState.Content, onOpenExtingui
     SectionTitle(stringResource(Res.string.review_section_summary))
     VisitOutcomeSummary(visit)
 
+    visit.report?.let { report -> ReportCard(report, reportState, onOpen = { openReport(report.visitId, report.fileName) }) }
+
     SectionTitle(stringResource(Res.string.review_section_extinguishers))
     Text(
         stringResource(if (validated) Res.string.review_extinguishers_hint_validated else Res.string.review_extinguishers_hint),
@@ -373,10 +388,7 @@ private fun ColumnScope.Review(state: VisitReviewUiState.Content, onOpenExtingui
     }
 
     SectionTitle(stringResource(Res.string.review_section_signatures))
-    val signatures = visit.signatures
-    SignatureCard(stringResource(Res.string.visit_signature_technician), visit.technician.name, signatures?.technician)
-    SignatureCard(stringResource(Res.string.review_signature_coordinator), signatures?.coordinatorName, signatures?.coordinator)
-    SignatureCard(stringResource(Res.string.visit_signature_customer), signatures?.customerName, signatures?.customer)
+    visit.reviewSignatures().forEach { SignatureCard(stringResource(it.who.title()), it.name, it.signature) }
     if (!validated) HintText(stringResource(Res.string.review_validate_hint))
 }
 
@@ -390,6 +402,14 @@ private fun Fact(label: String, value: String) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
+}
+
+private fun ReviewSigner.title(): StringResource = when (this) {
+    ReviewSigner.TECHNICIAN -> Res.string.visit_signature_technician
+    ReviewSigner.TECHNICIAN_IN_CHARGE -> Res.string.visit_signature_technician_in_charge
+    ReviewSigner.COORDINATOR -> Res.string.visit_signature_coordinator_technician
+    ReviewSigner.ON_SITE_COORDINATOR -> Res.string.review_signature_coordinator
+    ReviewSigner.CUSTOMER -> Res.string.visit_signature_customer
 }
 
 /** Who signed and the signature as drawn; "Sem assinatura" when there is none (the coordinator's is optional on site). */

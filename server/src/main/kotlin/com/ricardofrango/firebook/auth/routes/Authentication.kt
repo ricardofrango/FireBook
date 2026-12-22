@@ -17,9 +17,10 @@ import java.util.UUID
 /**
  * The signed-in user of an authenticated request.
  *
- * @property mustChangePassword The user has a temporary password; [withRoles] routes refuse the request.
+ * @property roles The user's profiles; a route is allowed if any of them is.
+ * @property mustChangePassword The user has a temporary password; [withRoles] routes, and saving a signature, refuse the request.
  */
-data class UserPrincipal(val userId: UUID, val sessionId: UUID, val role: Role, val mustChangePassword: Boolean = false)
+data class UserPrincipal(val userId: UUID, val sessionId: UUID, val roles: Set<Role>, val mustChangePassword: Boolean = false)
 
 /**
  * Installs bearer-token authentication. A request is accepted only if its access token is valid
@@ -36,8 +37,9 @@ fun Application.configureAuthentication(jwtService: JwtService, validateSession:
                 val sessionId = credential.payload.getClaim(JwtService.SESSION_ID_CLAIM).asString()?.toUuidOrNull()
                     ?: return@validate null
                 val user = withContext(Dispatchers.IO) { validateSession(userId, sessionId) } ?: return@validate null
-                // The role comes from the database, so a role change applies to existing sessions
-                UserPrincipal(user.id, sessionId, user.role, user.mustChangePassword)
+                // The profiles come from the database, not the token, so a change applies to existing sessions and an older
+                // token with a single `role` claim keeps working
+                UserPrincipal(user.id, sessionId, user.roles, user.mustChangePassword)
             }
             challenge { _, _ ->
                 call.respond(

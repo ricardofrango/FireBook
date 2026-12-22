@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * User profile that decides which functions a user can access (REQUIREMENTS section 3).
- * Each user has exactly one role.
+ * Each user has one or more; what they may do is the union of what each allows.
  *
  * @property id Identifier stored in the database and sent in tokens and API responses.
  */
@@ -18,6 +18,13 @@ enum class Role(val id: String) {
     /** Plans, assigns, and validates interventions, and signs reports (section 3.2). */
     @SerialName("coordinator_technician")
     COORDINATOR_TECHNICIAN("coordinator_technician"),
+
+    /**
+     * The company's technician in charge ("técnico responsável"): has every permission of the coordinator, always holds
+     * ANEPC recognition, and signs the responsibility term with their NIF.
+     */
+    @SerialName("technician_in_charge")
+    TECHNICIAN_IN_CHARGE("technician_in_charge"),
 
     /** Executes assigned interventions in the field (section 3.3). */
     @SerialName("maintenance_technician")

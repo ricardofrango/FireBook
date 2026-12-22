@@ -2,8 +2,8 @@ package com.ricardofrango.firebook.presentation.dueextinguishers
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.domain.AuthUser
+import com.ricardofrango.firebook.auth.domain.TECHNICIAN_PROFILES
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.planning.domain.GetDueExtinguishersUseCase
 import com.ricardofrango.firebook.planning.domain.TechnicianChoice
@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
  */
 class DueExtinguishersViewModel(private val user: AuthUser?, private val getDueExtinguishersUseCase: GetDueExtinguishersUseCase) : ViewModel() {
 
-    private val technician = user?.role in setOf(Role.COORDINATOR_TECHNICIAN, Role.MAINTENANCE_TECHNICIAN)
+    private val technician = user?.holdsAny(TECHNICIAN_PROFILES) == true
 
     private val _query = MutableStateFlow(DueExtinguishersQuery(mine = technician, canChooseMine = technician))
     val query: StateFlow<DueExtinguishersQuery> = _query.asStateFlow()

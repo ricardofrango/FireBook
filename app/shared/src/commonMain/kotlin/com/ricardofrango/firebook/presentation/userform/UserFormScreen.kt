@@ -33,9 +33,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,7 +72,6 @@ import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.presentation.common.label
 import com.ricardofrango.firebook.presentation.components.ConfirmDialog
 import com.ricardofrango.firebook.presentation.components.ErrorAlert
-import com.ricardofrango.firebook.presentation.components.FireBookSelectField
 import com.ricardofrango.firebook.presentation.components.FireBookTextField
 import com.ricardofrango.firebook.presentation.components.HintText
 import com.ricardofrango.firebook.presentation.components.IconBadge
@@ -114,8 +115,12 @@ import firebook.app.shared.generated.resources.user_form_name
 import firebook.app.shared.generated.resources.user_form_new_title
 import firebook.app.shared.generated.resources.user_form_own_account
 import firebook.app.shared.generated.resources.user_form_reset_password
+import firebook.app.shared.generated.resources.user_form_nif
 import firebook.app.shared.generated.resources.user_form_role
-import firebook.app.shared.generated.resources.user_form_role_placeholder
+import firebook.app.shared.generated.resources.user_form_nif_required
+import firebook.app.shared.generated.resources.user_form_error_missing_nif
+import firebook.app.shared.generated.resources.user_form_error_invalid_nif
+import firebook.app.shared.generated.resources.customer_form_tax_number_hint
 import firebook.app.shared.generated.resources.user_form_save
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -157,8 +162,8 @@ fun UserFormContent(
     editing: ManagedUser?,
     isOwnAccount: Boolean,
     uiState: UserFormUiState,
-    onCreate: (name: String, email: String, role: Role?) -> Unit,
-    onSave: (name: String, email: String, role: Role, active: Boolean) -> Unit,
+    onCreate: (name: String, email: String, roles: Set<Role>, nif: String) -> Unit,
+    onSave: (name: String, email: String, roles: Set<Role>, active: Boolean, nif: String) -> Unit,
     onResetPassword: () -> Unit,
     onInputChanged: () -> Unit,
     onClose: () -> Unit,
@@ -214,17 +219,20 @@ fun UserFormContent(
     val error = (uiState as? UserFormUiState.Error)?.error
     var name by rememberSaveable { mutableStateOf(editing?.name.orEmpty()) }
     var email by rememberSaveable { mutableStateOf(editing?.email.orEmpty()) }
-    var role by rememberSaveable { mutableStateOf(editing?.role) }
+    // The ids of the ticked profiles, comma separated: a plain string survives the screen being recreated
+    var rolesText by rememberSaveable { mutableStateOf(editing?.roles.orEmpty().joinToString(",") { it.id }) }
+    val roles = rolesText.split(",").mapNotNull { id -> Role.entries.firstOrNull { it.id == id } }.toSet()
+    var nif by rememberSaveable { mutableStateOf(editing?.nif.orEmpty()) }
     var active by rememberSaveable { mutableStateOf(editing?.active ?: true) }
     var confirmReset by remember { mutableStateOf(false) }
     var confirmDeactivate by remember { mutableStateOf(false) }
     val title = stringResource(if (editing == null) Res.string.user_form_new_title else Res.string.user_form_edit_title)
     val submit = {
         when {
-            editing == null -> onCreate(name, email, role)
+            editing == null -> onCreate(name, email, roles, nif)
             // Deactivating ends the user's sessions, so it is confirmed first
             editing.active && !active -> confirmDeactivate = true
-            else -> onSave(name, email, role ?: editing.role, active)
+            else -> onSave(name, email, roles, active, nif)
         }
     }
 
@@ -249,16 +257,26 @@ fun UserFormContent(
             ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
         )
-        FireBookSelectField(
-            label = stringResource(Res.string.user_form_role),
-            selected = role,
-            options = Role.entries,
-            optionLabel = { stringResource(it.label()) },
-            onSelect = { role = it; onInputChanged() },
-            placeholder = stringResource(Res.string.user_form_role_placeholder),
+        RoleCheckboxes(
+            selected = roles,
+            onToggle = { role ->
+                val next = if (role in roles) roles - role else roles + role
+                rolesText = next.joinToString(",") { it.id }
+                onInputChanged()
+            },
             enabled = !saving && !isOwnAccount,
             isError = error == UserFormError.MISSING_ROLE || error == UserFormError.LAST_ADMINISTRATOR,
             errorMessage = if (error == UserFormError.MISSING_ROLE) stringResource(Res.string.user_form_error_missing_role) else null,
+        )
+        FireBookTextField(
+            value = nif,
+            onValueChange = { nif = it; onInputChanged() },
+            label = stringResource(if (Role.TECHNICIAN_IN_CHARGE in roles) Res.string.user_form_nif_required else Res.string.user_form_nif),
+            enabled = !saving,
+            isError = error == UserFormError.MISSING_NIF || error == UserFormError.INVALID_NIF,
+            errorMessage = stringResource(if (error == UserFormError.MISSING_NIF) Res.string.user_form_error_missing_nif else Res.string.user_form_error_invalid_nif),
+            placeholder = stringResource(Res.string.customer_form_tax_number_hint),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         )
         if (editing != null) {
             SwitchRow(
@@ -386,10 +404,36 @@ fun UserFormContent(
             dismissText = stringResource(Res.string.action_cancel),
             onConfirm = {
                 confirmDeactivate = false
-                onSave(name, email, role ?: editing.role, active)
+                onSave(name, email, roles, active, nif)
             },
             onDismiss = { confirmDeactivate = false },
         )
+    }
+}
+
+/** The profiles to tick, one checkbox each: a user may hold several. */
+@Composable
+private fun RoleCheckboxes(selected: Set<Role>, onToggle: (Role) -> Unit, enabled: Boolean, isError: Boolean, errorMessage: String?) {
+    Column {
+        Text(
+            stringResource(Res.string.user_form_role),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Role.entries.forEach { role ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(value = role in selected, enabled = enabled, role = androidx.compose.ui.semantics.Role.Checkbox) { onToggle(role) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Checkbox(checked = role in selected, onCheckedChange = null, enabled = enabled)
+                Text(stringResource(role.label()), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+        if (errorMessage != null) Text(errorMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -499,28 +543,28 @@ private fun UserFormError.generalMessage() = when (this) {
     UserFormError.NO_CONNECTION -> Res.string.error_no_connection
     UserFormError.UNEXPECTED -> Res.string.error_unexpected
     // Shown next to the field it concerns
-    UserFormError.MISSING_NAME, UserFormError.INVALID_EMAIL, UserFormError.MISSING_ROLE,
+    UserFormError.MISSING_NAME, UserFormError.INVALID_EMAIL, UserFormError.MISSING_ROLE, UserFormError.MISSING_NIF, UserFormError.INVALID_NIF,
     UserFormError.EMAIL_IN_USE, UserFormError.LAST_ADMINISTRATOR -> null
 }
 
-private val previewUser = ManagedUser("2", "bruno.carvalho@alarmes24.pt", "Bruno Carvalho", Role.MAINTENANCE_TECHNICIAN, active = true, mustChangePassword = false)
+private val previewUser = ManagedUser("2", "bruno.carvalho@alarmes24.pt", "Bruno Carvalho", setOf(Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN), active = true, mustChangePassword = false, nif = "123456789")
 
 @Preview
 @Composable
 private fun NewUserPreview() {
-    FireBookTheme { UserFormContent(null, false, UserFormUiState.Idle, { _, _, _ -> }, { _, _, _, _ -> }, {}, {}, {}) }
+    FireBookTheme { UserFormContent(null, false, UserFormUiState.Idle, { _, _, _, _ -> }, { _, _, _, _, _ -> }, {}, {}, {}) }
 }
 
 @Preview
 @Composable
 private fun EditUserPreview() {
-    FireBookTheme { UserFormContent(previewUser, false, UserFormUiState.Idle, { _, _, _ -> }, { _, _, _, _ -> }, {}, {}, {}) }
+    FireBookTheme { UserFormContent(previewUser, false, UserFormUiState.Idle, { _, _, _, _ -> }, { _, _, _, _, _ -> }, {}, {}, {}) }
 }
 
 @Preview
 @Composable
 private fun TemporaryPasswordPreview() {
     FireBookTheme {
-        UserFormContent(null, false, UserFormUiState.TemporaryPassword("Kd7Wq2Lm9Vt4Rz8B", reset = false), { _, _, _ -> }, { _, _, _, _ -> }, {}, {}, {})
+        UserFormContent(null, false, UserFormUiState.TemporaryPassword("Kd7Wq2Lm9Vt4Rz8B", reset = false), { _, _, _, _ -> }, { _, _, _, _, _ -> }, {}, {}, {})
     }
 }

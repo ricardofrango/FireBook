@@ -7,6 +7,9 @@ import androidx.compose.ui.Modifier
 /** Opens the "Sincronização" screen; provided by the navigation host. */
 val LocalOpenSync = staticCompositionLocalOf<() -> Unit> { {} }
 
+/** Opens the conclusion of a visit ("Concluir manutenção"); provided by the navigation host. */
+val LocalOpenVisitConclusion = staticCompositionLocalOf<(visitId: String) -> Unit> { {} }
+
 /** True when the offline mode is on: Android only. iOS and the web keep the visit screens as they were. */
 expect val offlineModeEnabled: Boolean
 

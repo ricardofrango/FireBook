@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.offline
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.ricardofrango.firebook.users.api.SignersResponse
 import com.ricardofrango.firebook.network.ApiJson
 import com.ricardofrango.firebook.offline.db.FireBookDatabase
 import com.ricardofrango.firebook.customers.api.UserRefDto
@@ -188,6 +189,21 @@ class OfflinePackageRefresherTest {
         assertNull(refresher().refreshIfDue())
 
         assertEquals(0, requests)
+    }
+
+    @Test
+    fun aFreshPackageOfAnOlderBuild_withoutSigners_isDownloadedAgain_once() = runTest {
+        storePackage(downloadedAt, "i1")
+        // As the migration from a build that did not keep the signers leaves it
+        driver.execute(null, "UPDATE package_meta SET signers = NULL", 0)
+        clock.now = downloadedAt + 1.hours
+        reply = { pkg(clock.now(), "i1") }
+
+        assertEquals(DownloadResult.Done(1), refresher().refreshIfDue())
+        assertNull(refresher().refreshIfDue())
+
+        assertEquals(1, requests)
+        assertEquals(SignersResponse(emptyList(), emptyList()), store.signers())
     }
 
     @Test

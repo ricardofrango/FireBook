@@ -12,13 +12,17 @@ import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
 import com.ricardofrango.firebook.extinguishers.domain.Extinguisher
 import com.ricardofrango.firebook.extinguishers.routes.respondError
 import com.ricardofrango.firebook.extinguishers.routes.toInput
+import com.ricardofrango.firebook.reports.domain.ReportRepository
+import com.ricardofrango.firebook.reports.routes.toDto
 import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
+import com.ricardofrango.firebook.visits.api.ReportDto
 import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
 import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryItemDto
 import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryResponse
 import com.ricardofrango.firebook.visits.api.HistoryCorrectionDto
 import com.ricardofrango.firebook.visits.domain.ExtinguisherHistoryUseCase
 import com.ricardofrango.firebook.visits.api.OfflineInstallationDto
+import com.ricardofrango.firebook.users.routes.toResponse
 import com.ricardofrango.firebook.visits.api.OfflinePackageResponse
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
 import com.ricardofrango.firebook.visits.api.PlannedExtinguisherDto
@@ -36,6 +40,7 @@ import com.ricardofrango.firebook.visits.api.VisitPreparationResponse
 import com.ricardofrango.firebook.visits.api.VisitRecordDto
 import com.ricardofrango.firebook.visits.api.VisitResponse
 import com.ricardofrango.firebook.visits.api.VisitSignaturesDto
+import com.ricardofrango.firebook.visits.api.VisitSignerDto
 import com.ricardofrango.firebook.visits.api.VisitSummaryDto
 import com.ricardofrango.firebook.visits.api.WorkshopDto
 import com.ricardofrango.firebook.visits.domain.AddExtinguisherToVisitUseCase
@@ -61,7 +66,7 @@ import com.ricardofrango.firebook.visits.domain.VisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.PreviousRecord
 import com.ricardofrango.firebook.visits.domain.VisitRecord
 import com.ricardofrango.firebook.visits.domain.VisitRepository
-import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.VisitSubmission
 import com.ricardofrango.firebook.visits.domain.Workshop
 import com.ricardofrango.firebook.visits.VisitExtinguisherStatus
 import com.ricardofrango.firebook.visits.VisitResult
@@ -86,10 +91,10 @@ import java.util.UUID
 private val READ_ROLES = Role.entries.toTypedArray()
 
 /** Those who carry out maintenance: technicians, their coordinators, and administrators. */
-private val VISIT_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.MAINTENANCE_TECHNICIAN)
+private val VISIT_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN)
 
 /** Those who validate visits (REQUIREMENTS sections 3.1 and 3.2). */
-val VALIDATION_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN)
+val VALIDATION_ROLES = arrayOf(Role.ADMINISTRATOR, Role.COORDINATOR_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE)
 
 class VisitUseCases(
     val prepare: PrepareVisitUseCase,
@@ -103,6 +108,7 @@ class VisitUseCases(
     val correct: CorrectVisitRecordUseCase,
     val validate: ValidateVisitUseCase,
     val visits: VisitRepository,
+    val reports: ReportRepository,
     val offlinePackage: OfflinePackageUseCase,
 )
 
@@ -161,6 +167,7 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
                             corrections = e.corrections.map {
                                 HistoryCorrectionDto(it.reason, it.correctedAt.toString(), UserRefDto(it.correctedBy.toString(), users.findById(it.correctedBy)?.name.orEmpty()))
                             },
+                            reportNumber = useCases.reports.findByVisit(e.visit.id)?.number?.display,
                         )
                     }
                 }
@@ -200,6 +207,7 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
                         installations = offline.installations.map { it.toDto(users) },
                         workshops = offline.workshops.map { it.toDto() },
                         rejectionReasons = offline.rejectionReasons.map { RejectionReasonDto(it.code, it.name, it.component, it.blocking) },
+                        signers = offline.signers.toResponse(),
                     )
                 }
                 call.respond(response)
@@ -253,9 +261,17 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
             }
             post("/visits/{id}/submit") {
                 val id = call.idParameter() ?: return@post call.respondNotFound()
-                val s = call.receive<SubmitVisitRequest>().signatures
-                val signatures = VisitSignatures(s.technician, s.coordinator, s.coordinatorName, s.customer, s.customerName)
-                val result = withContext(Dispatchers.IO) { useCases.submit(call.actorId(), id, signatures) }
+                val request = call.receive<SubmitVisitRequest>()
+                val s = request.signatures
+                // An id that is not one cannot name a signer
+                val technicianInChargeId = request.technicianInChargeId?.let { it.toUuidOrNull() ?: return@post call.respondVisitError(VisitError.INVALID_SIGNER) }
+                val coordinatorId = request.coordinatorId?.let { it.toUuidOrNull() ?: return@post call.respondVisitError(VisitError.INVALID_SIGNER) }
+                val submission = VisitSubmission(
+                    technicianSignature = s.technician, customerSignature = s.customer, customerName = s.customerName,
+                    coordinatorSignature = s.coordinator, coordinatorName = s.coordinatorName,
+                    technicianInChargeId = technicianInChargeId, coordinatorId = coordinatorId,
+                )
+                val result = withContext(Dispatchers.IO) { useCases.submit(call.actorId(), id, submission) }
                 call.respondChange(result, id, useCases, users)
             }
         }
@@ -264,7 +280,7 @@ fun Route.visitsRoutes(useCases: VisitUseCases, users: UserRepository) {
 
 private suspend fun ApplicationCall.respondVisit(id: UUID, useCases: VisitUseCases, users: UserRepository, status: HttpStatusCode) {
     val details = withContext(Dispatchers.IO) { useCases.get(id) } ?: return respondNotFound()
-    val response = withContext(Dispatchers.IO) { details.toResponse(users) }
+    val response = withContext(Dispatchers.IO) { details.toResponse(users, useCases.reports.findByVisit(id)?.toDto(users)) }
     respond(status, response)
 }
 
@@ -281,8 +297,10 @@ private fun VisitPreparation.toResponse() = VisitPreparationResponse(
 )
 
 /** The visit with everything its screens show. Resolves user names, so it reads the database. */
-private fun VisitDetails.toResponse(users: UserRepository): VisitResponse {
+private fun VisitDetails.toResponse(users: UserRepository, report: ReportDto? = null): VisitResponse {
     fun userRef(userId: UUID) = UserRefDto(userId.toString(), users.findById(userId)?.name.orEmpty())
+    // As the user is now: the report freezes its own copy when the visit is validated
+    fun signer(userId: UUID) = users.findById(userId)?.let { VisitSignerDto(it.id.toString(), it.name, it.signature) }
     val numbers = extinguishers.associate { (_, e) -> e.id to e.number }
     return VisitResponse(
         id = visit.id.toString(),
@@ -293,15 +311,21 @@ private fun VisitDetails.toResponse(users: UserRepository): VisitResponse {
         openedAt = visit.openedAt.toString(),
         visitDate = visit.visitDate.toString(),
         submittedAt = visit.submittedAt?.toString(),
+        submittedBy = visit.submittedBy?.let(::userRef),
         validatedAt = visit.validatedAt?.toString(),
         validatedBy = visit.validatedBy?.let(::userRef),
         signatures = visit.signatures?.let { VisitSignaturesDto(it.technician, it.coordinator, it.coordinatorName, it.customer, it.customerName) },
+        technicianInChargeId = visit.technicianInChargeId?.toString(),
+        coordinatorId = visit.coordinatorId?.toString(),
+        technicianInCharge = visit.technicianInChargeId?.let(::signer),
+        coordinator = visit.coordinatorId?.let(::signer),
         extinguishers = extinguishers.map { (row, e) -> e.toVisitDto(row, previous[e.id]) },
         blockers = blockers.map { (extinguisherId, kind, count) -> VisitBlockerDto(extinguisherId.toString(), kind, count) },
         rejectionReasons = rejectionReasons.map { RejectionReasonDto(it.code, it.name, it.component, it.blocking) },
         corrections = corrections.map {
             VisitCorrectionDto(it.extinguisherId.toString(), numbers[it.extinguisherId].orEmpty(), it.reason, it.correctedAt.toString(), userRef(it.correctedBy))
         },
+        report = report,
     )
 }
 
@@ -350,6 +374,8 @@ private suspend fun ApplicationCall.respondVisitError(error: VisitError, invalid
         VisitError.INVALID_REPLACEMENT -> Triple(HttpStatusCode.BadRequest, ErrorCodes.INVALID_REPLACEMENT, "Choose another active extinguisher of this visit")
         VisitError.INCOMPLETE -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_INCOMPLETE, "Some extinguishers are still to verify")
         VisitError.MISSING_SIGNATURE -> Triple(HttpStatusCode.BadRequest, ErrorCodes.MISSING_SIGNATURE, "The technician's and the customer's signatures are required")
+        VisitError.SIGNATURE_TOO_LONG -> Triple(HttpStatusCode.BadRequest, ErrorCodes.SIGNATURE_TOO_LONG, "A signature is too long")
+        VisitError.INVALID_SIGNER -> Triple(HttpStatusCode.BadRequest, ErrorCodes.INVALID_SIGNER, "Choose a technician in charge and a coordinator who can sign")
         VisitError.NOT_SUBMITTED -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_NOT_SUBMITTED, "The visit is not awaiting validation")
         VisitError.MISSING_REASON -> Triple(HttpStatusCode.BadRequest, ErrorCodes.MISSING_REASON, "A correction needs its reason")
         VisitError.CHANGED -> Triple(HttpStatusCode.Conflict, ErrorCodes.VISIT_CHANGED, "The record changed since this version")

@@ -4,6 +4,7 @@ import com.ricardofrango.firebook.extinguishers.domain.today
 import com.ricardofrango.firebook.planning.MaintenanceStatus
 import com.ricardofrango.firebook.planning.domain.MaintenanceSchedule
 import com.ricardofrango.firebook.planning.domain.PlanningRepository
+import com.ricardofrango.firebook.users.domain.ListSignersUseCase
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
@@ -21,6 +22,8 @@ data class OfflinePackage(
     val installations: List<OfflineInstallation>,
     val workshops: List<Workshop>,
     val rejectionReasons: List<RejectionReason>,
+    /** Who can be chosen to sign as technician in charge and as coordinator. */
+    val signers: ListSignersUseCase.Signers,
 )
 
 /**
@@ -34,6 +37,7 @@ class OfflinePackageUseCase(
     private val prepare: PrepareVisitUseCase,
     private val getVisit: GetVisitUseCase,
     private val visits: VisitRepository,
+    private val listSigners: ListSignersUseCase,
     private val clock: Clock,
 ) {
     operator fun invoke(technicianId: UUID): OfflinePackage {
@@ -50,7 +54,7 @@ class OfflinePackageUseCase(
                     visitInProgress = preparation.visitInProgress?.let { getVisit(it.id) },
                 )
             }
-        return OfflinePackage(clock.instant(), installations, visits.workshops(), visits.rejectionReasons())
+        return OfflinePackage(clock.instant(), installations, visits.workshops(), visits.rejectionReasons(), listSigners())
     }
 
     private companion object {

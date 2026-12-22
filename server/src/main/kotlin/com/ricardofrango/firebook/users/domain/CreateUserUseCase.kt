@@ -11,7 +11,7 @@ import java.time.Clock
 import java.util.UUID
 
 /**
- * An administrator creates a user with a profile. The user gets a generated temporary password, returned
+ * An administrator creates a user with one or more profiles. The user gets a generated temporary password, returned
  * once so the administrator can hand it over, and must choose their own at the first login.
  */
 class CreateUserUseCase(
@@ -27,14 +27,21 @@ class CreateUserUseCase(
         }
         data object InvalidEmail : Result
         data object InvalidName : Result
+        data object MissingRoles : Result
+        data object InvalidTaxNumber : Result
         data object EmailInUse : Result
     }
 
-    operator fun invoke(email: String, name: String, role: Role): Result {
+    operator fun invoke(email: String, name: String, roles: Set<Role>, nif: String? = null): Result {
         val normalizedEmail = normalizeEmail(email)
         val normalizedName = normalizeName(name)
         if (!isValidEmail(normalizedEmail)) return Result.InvalidEmail
         if (!isValidName(normalizedName)) return Result.InvalidName
+        if (roles.isEmpty()) return Result.MissingRoles
+        val checkedNif = when (val result = checkNif(nif, roles)) {
+            NifResult.Invalid -> return Result.InvalidTaxNumber
+            is NifResult.Valid -> result.nif
+        }
         if (users.findByEmail(normalizedEmail) != null) return Result.EmailInUse
 
         val temporaryPassword = passwordGenerator.generate()
@@ -42,10 +49,11 @@ class CreateUserUseCase(
             id = UUID.randomUUID(),
             email = normalizedEmail,
             name = normalizedName,
-            role = role,
+            roles = roles,
             active = true,
             passwordHash = passwordHasher.hash(temporaryPassword),
             mustChangePassword = true,
+            nif = checkedNif,
         )
         users.create(user, clock.instant())
         return Result.Created(user, temporaryPassword)

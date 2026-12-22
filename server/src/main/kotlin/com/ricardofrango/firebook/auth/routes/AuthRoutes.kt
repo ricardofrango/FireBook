@@ -14,7 +14,9 @@ import com.ricardofrango.firebook.auth.domain.LogoutUseCase
 import com.ricardofrango.firebook.auth.domain.RefreshSessionUseCase
 import com.ricardofrango.firebook.auth.domain.User
 import com.ricardofrango.firebook.auth.domain.UserRepository
+import com.ricardofrango.firebook.auth.api.SaveSignatureRequest
 import com.ricardofrango.firebook.logging.logSignedIn
+import com.ricardofrango.firebook.users.domain.SaveOwnSignatureUseCase
 import io.ktor.http.*
 import io.ktor.server.auth.*
 import io.ktor.server.request.*
@@ -29,7 +31,9 @@ import kotlinx.coroutines.withContext
  * - `POST /auth/logout`: ends the current session (requires sign-in).
  * - `POST /auth/change-password`: replaces the password and ends the user's other sessions (requires sign-in;
  *   works with a temporary password).
- * - `GET /auth/me`: the signed-in user (requires sign-in).
+ * - `GET /auth/me`: the signed-in user, with their saved signature if any (requires sign-in).
+ * - `PUT /auth/me/signature`: saves or replaces the user's own signature (requires sign-in; `403
+ *   password_change_required` with a temporary password, which an administrator knows and could sign with).
  */
 fun Route.authRoutes(
     login: LoginUseCase,
@@ -37,6 +41,7 @@ fun Route.authRoutes(
     logout: LogoutUseCase,
     changePassword: ChangePasswordUseCase,
     users: UserRepository,
+    saveSignature: SaveOwnSignatureUseCase,
 ) {
     route("/auth") {
         post("/login") {
@@ -101,6 +106,28 @@ fun Route.authRoutes(
                 }
             }
 
+            put("/me/signature") {
+                val principal = call.principal<UserPrincipal>()!!
+                // The administrator who gave the temporary password knows it, and could sign as the user
+                if (principal.mustChangePassword) return@put call.respondPasswordChangeRequired()
+                val request = call.receive<SaveSignatureRequest>()
+                when (withContext(Dispatchers.IO) { saveSignature(principal.userId, request.signature) }) {
+                    SaveOwnSignatureUseCase.Result.Saved -> call.respond(HttpStatusCode.NoContent)
+                    SaveOwnSignatureUseCase.Result.Missing -> call.respond(
+                        HttpStatusCode.BadRequest,
+                        ErrorResponse(ErrorCodes.MISSING_SIGNATURE, "Draw a signature"),
+                    )
+                    SaveOwnSignatureUseCase.Result.TooLong -> call.respond(
+                        HttpStatusCode.BadRequest,
+                        ErrorResponse(ErrorCodes.SIGNATURE_TOO_LONG, "The signature is too long"),
+                    )
+                    SaveOwnSignatureUseCase.Result.NotFound -> call.respond(
+                        HttpStatusCode.NotFound,
+                        ErrorResponse(ErrorCodes.NOT_FOUND, "User not found"),
+                    )
+                }
+            }
+
             get("/me") {
                 val principal = call.principal<UserPrincipal>()!!
                 val user = withContext(Dispatchers.IO) { users.findById(principal.userId) }!!
@@ -118,5 +145,13 @@ private fun AuthenticatedSession.toResponse() = AuthResponse(
     user = user.toResponse(),
 )
 
-private fun User.toResponse() =
-    UserResponse(id = id.toString(), email = email, name = name, role = role, mustChangePassword = mustChangePassword)
+private fun User.toResponse() = UserResponse(
+    id = id.toString(),
+    email = email,
+    name = name,
+    role = legacyRole,
+    roles = roles,
+    mustChangePassword = mustChangePassword,
+    hasSignature = !signature.isNullOrBlank(),
+    signature = signature?.takeIf { it.isNotBlank() },
+)

@@ -89,6 +89,8 @@ object VisitsTable : Table("maintenance_visits") {
     val coordinatorName = text("coordinator_name").nullable()
     val customerSignature = text("customer_signature").nullable()
     val customerName = text("customer_name").nullable()
+    val technicianInChargeId = javaUUID("technician_in_charge_id").references(UsersTable.id).nullable()
+    val coordinatorId = javaUUID("coordinator_id").references(UsersTable.id).nullable()
     val validatedAt = timestampWithTimeZone("validated_at").nullable()
     val validatedBy = javaUUID("validated_by").references(UsersTable.id).nullable()
     val updatedAt = timestampWithTimeZone("updated_at")
@@ -322,6 +324,8 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
         this[VisitsTable.coordinatorName] = visit.signatures?.coordinatorName
         this[VisitsTable.customerSignature] = visit.signatures?.customer
         this[VisitsTable.customerName] = visit.signatures?.customerName
+        this[VisitsTable.technicianInChargeId] = visit.technicianInChargeId
+        this[VisitsTable.coordinatorId] = visit.coordinatorId
         this[VisitsTable.validatedAt] = visit.validatedAt?.toUtc()
         this[VisitsTable.validatedBy] = visit.validatedBy
         this[VisitsTable.updatedAt] = visit.updatedAt.toUtc()
@@ -376,6 +380,8 @@ class PostgresVisitRepository(private val database: Database) : VisitRepository 
                 this[VisitsTable.customerSignature].orEmpty(), this[VisitsTable.customerName].orEmpty(),
             )
         },
+        technicianInChargeId = this[VisitsTable.technicianInChargeId],
+        coordinatorId = this[VisitsTable.coordinatorId],
         validatedAt = this[VisitsTable.validatedAt]?.toInstant(),
         validatedBy = this[VisitsTable.validatedBy],
         updatedAt = this[VisitsTable.updatedAt].toInstant(),

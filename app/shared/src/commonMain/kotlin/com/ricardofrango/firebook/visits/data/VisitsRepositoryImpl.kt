@@ -8,13 +8,16 @@ import com.ricardofrango.firebook.customers.domain.UserRef
 import com.ricardofrango.firebook.extinguishers.api.ExtinguisherRequest
 import com.ricardofrango.firebook.network.bodyOrNull
 import com.ricardofrango.firebook.network.sendOrNull
+import com.ricardofrango.firebook.users.api.SignersResponse
 import com.ricardofrango.firebook.visits.api.CorrectVisitRecordRequest
 import com.ricardofrango.firebook.visits.api.ExtinguisherElsewhereResponse
 import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryItemDto
 import com.ricardofrango.firebook.visits.api.ExtinguisherHistoryResponse
+import com.ricardofrango.firebook.visits.api.InstallationReportsResponse
 import com.ricardofrango.firebook.visits.api.OpenVisitRequest
 import com.ricardofrango.firebook.visits.api.PlannedExtinguisherDto
 import com.ricardofrango.firebook.visits.api.RejectionDto
+import com.ricardofrango.firebook.visits.api.ReportDto
 import com.ricardofrango.firebook.visits.api.SubmitVisitRequest
 import com.ricardofrango.firebook.visits.api.VisitInstallationDto
 import com.ricardofrango.firebook.visits.api.VisitListResponse
@@ -31,7 +34,10 @@ import com.ricardofrango.firebook.visits.domain.NewVisitExtinguisher
 import com.ricardofrango.firebook.visits.domain.PlannedExtinguisher
 import com.ricardofrango.firebook.visits.domain.PreviousRecord
 import com.ricardofrango.firebook.visits.domain.Rejection
+import com.ricardofrango.firebook.visits.domain.Report
 import com.ricardofrango.firebook.visits.domain.RejectionReason
+import com.ricardofrango.firebook.visits.domain.Signer
+import com.ricardofrango.firebook.visits.domain.Signers
 import com.ricardofrango.firebook.visits.domain.Visit
 import com.ricardofrango.firebook.visits.domain.VisitBlocker
 import com.ricardofrango.firebook.visits.domain.VisitChangeResult
@@ -43,6 +49,8 @@ import com.ricardofrango.firebook.visits.domain.VisitInstallation
 import com.ricardofrango.firebook.visits.domain.VisitPreparation
 import com.ricardofrango.firebook.visits.domain.VisitRecord
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
+import com.ricardofrango.firebook.visits.domain.VisitSigner
+import com.ricardofrango.firebook.visits.domain.VisitSubmission
 import com.ricardofrango.firebook.visits.domain.VisitSummary
 import com.ricardofrango.firebook.visits.domain.VisitsRepository
 import com.ricardofrango.firebook.visits.domain.Workshop
@@ -91,11 +99,14 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
     override suspend fun moveExtinguisher(visitId: String, extinguisherId: String): AddToVisitResult =
         added { client.post("visits/$visitId/extinguishers/$extinguisherId/move") }
 
-    override suspend fun submit(visitId: String, signatures: VisitSignatures) = change {
-        client.post("visits/$visitId/submit") {
-            json(SubmitVisitRequest(VisitSignaturesDto(signatures.technician, signatures.coordinator, signatures.coordinatorName, signatures.customer, signatures.customerName)))
-        }
+    override suspend fun submit(visitId: String, submission: VisitSubmission) = change {
+        client.post("visits/$visitId/submit") { json(submission.toRequest()) }
     }
+
+    override suspend fun signers(): LoadResult<Signers> = load<SignersResponse, Signers>({ client.get("signers") }) { it.toDomain() }
+
+    /** Nothing is kept on the device: the signers come from the server only. */
+    override suspend fun signersOnDevice(): Signers? = null
 
     override suspend fun awaitingValidation(): LoadResult<List<VisitSummary>> =
         load<VisitListResponse, List<VisitSummary>>({ client.get("visits") { parameter("status", "submitted") } }) { response ->
@@ -117,6 +128,12 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
         load<ExtinguisherHistoryResponse, List<ExtinguisherHistoryItem>>({ client.get("extinguishers/$extinguisherId/history") }) { response ->
             response.items.map { it.toDomain() }
         }
+
+    override suspend fun installationReports(installationId: String): LoadResult<List<Report>> =
+        load<InstallationReportsResponse, List<Report>>({ client.get("installations/$installationId/reports") }) { response -> response.items.map { it.toDomain() } }
+
+    override suspend fun reportPdf(visitId: String): LoadResult<ByteArray> =
+        load<ByteArray, ByteArray>({ client.get("visits/$visitId/report/pdf") }) { it }
 
     private suspend fun change(request: suspend () -> HttpResponse): VisitChangeResult {
         val response = sendOrNull(request) ?: return VisitChangeResult.Failed(VisitError.NO_CONNECTION)
@@ -148,6 +165,7 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
         ErrorCodes.INVALID_REPLACEMENT -> VisitError.INVALID_REPLACEMENT
         ErrorCodes.VISIT_INCOMPLETE -> VisitError.INCOMPLETE
         ErrorCodes.MISSING_SIGNATURE -> VisitError.MISSING_SIGNATURE
+        ErrorCodes.INVALID_SIGNER -> VisitError.INVALID_SIGNER
         ErrorCodes.VISIT_NOT_SUBMITTED -> VisitError.NOT_SUBMITTED
         ErrorCodes.MISSING_REASON -> VisitError.MISSING_REASON
         ErrorCodes.EXTINGUISHER_NUMBER_IN_USE -> VisitError.NUMBER_IN_USE
@@ -173,6 +191,25 @@ class VisitsRepositoryImpl(private val client: HttpClient) : VisitsRepository {
 }
 
 private fun String?.toDate(): CalendarDate? = this?.let(CalendarDate::parseIso)
+
+/**
+ * The request for [VisitSubmission]: the technician's saved signature is left out, so the server uses the one it
+ * holds. The on-site coordinator signature and name are no longer sent.
+ */
+internal fun VisitSubmission.toRequest() = SubmitVisitRequest(
+    signatures = VisitSignaturesDto(
+        technician = technicianSignature.trim().takeUnless { savedTechnicianSignature },
+        customer = customerSignature.trim(),
+        customerName = customerName.trim(),
+    ),
+    technicianInChargeId = technicianInChargeId,
+    coordinatorId = coordinatorId,
+)
+
+internal fun SignersResponse.toDomain() = Signers(
+    techniciansInCharge = techniciansInCharge.map { Signer(it.id, it.name, it.signature) },
+    coordinators = coordinators.map { Signer(it.id, it.name, it.signature) },
+)
 
 private fun VisitInstallationDto.toDomain() = VisitInstallation(id, name, customerId, customerName, customerNumber)
 
@@ -218,7 +255,10 @@ private fun ExtinguisherHistoryItemDto.toDomain() = ExtinguisherHistoryItem(
     status = status,
     record = record.toDomain(),
     corrections = corrections.map { HistoryCorrection(it.reason, Instant.parse(it.correctedAt), UserRef(it.correctedBy.id, it.correctedBy.name)) },
+    reportNumber = reportNumber,
 )
+
+private fun ReportDto.toDomain() = Report(visitId, number, provisional, issuedAt, issuedBy.name, visitDate, fileName, approved, rejected)
 
 internal fun VisitResponse.toDomain() = Visit(
     id = id,
@@ -229,6 +269,7 @@ internal fun VisitResponse.toDomain() = Visit(
     openedAt = Instant.parse(openedAt),
     visitDate = visitDate.toDate() ?: CalendarDate.inPortugal(Instant.parse(openedAt)),
     submittedAt = submittedAt?.let(Instant::parse),
+    submittedBy = submittedBy?.let { UserRef(it.id, it.name) },
     extinguishers = extinguishers.map { e ->
         VisitExtinguisher(
             id = e.id, number = e.number, serialNumber = e.serialNumber, brand = e.brand, agent = e.agent, agentDescription = e.agentDescription,
@@ -244,6 +285,9 @@ internal fun VisitResponse.toDomain() = Visit(
     rejectionReasons = rejectionReasons.map { RejectionReason(it.code, it.name, it.component, it.blocking) },
     validatedAt = validatedAt?.let(Instant::parse),
     validatedBy = validatedBy?.let { UserRef(it.id, it.name) },
-    signatures = signatures?.let { VisitSignatures(it.technician, it.coordinator, it.coordinatorName, it.customer, it.customerName) },
+    signatures = signatures?.let { VisitSignatures(it.technician.orEmpty(), it.coordinator, it.coordinatorName, it.customer, it.customerName) },
+    technicianInCharge = technicianInCharge?.let { VisitSigner(it.id, it.name, it.signature) },
+    coordinator = coordinator?.let { VisitSigner(it.id, it.name, it.signature) },
     corrections = corrections.map { VisitCorrection(it.extinguisherId, it.extinguisherNumber, it.reason, Instant.parse(it.correctedAt), UserRef(it.correctedBy.id, it.correctedBy.name)) },
+    report = report?.toDomain(),
 )

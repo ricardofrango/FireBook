@@ -57,12 +57,21 @@ class AddVisitExtinguisherUseCase(private val repository: VisitsRepository) {
 
 /** Submits the visit for validation. The maintenance technician's and the customer's signatures and name are required. */
 class SubmitVisitUseCase(private val repository: VisitsRepository) {
-    suspend operator fun invoke(visitId: String, signatures: VisitSignatures): VisitChangeResult {
-        if (signatures.technician.isBlank() || signatures.customer.isBlank() || signatures.customerName.isBlank()) {
+    suspend operator fun invoke(visitId: String, submission: VisitSubmission): VisitChangeResult {
+        if (submission.technicianSignature.isBlank() || submission.customerSignature.isBlank() || submission.customerName.isBlank()) {
             return VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE)
         }
-        return repository.submit(visitId, signatures)
+        return repository.submit(visitId, submission)
     }
+}
+
+/** Who can be chosen to sign a visit as technician in charge and as coordinator. */
+class GetSignersUseCase(private val repository: VisitsRepository) {
+    /** As the server has them, or, when it does not answer, as kept on the device. */
+    suspend operator fun invoke(): LoadResult<Signers> = repository.signers()
+
+    /** As kept on the device, without the network; null when none are. */
+    suspend fun onDevice(): Signers? = repository.signersOnDevice()
 }
 
 /** "Tudo S": answers yes to every verification still unanswered, keeping the ones already answered. */
@@ -95,4 +104,14 @@ class ValidateVisitUseCase(private val repository: VisitsRepository) {
 /** The validated visits of an extinguisher, for its details screen. */
 class GetExtinguisherHistoryUseCase(private val repository: VisitsRepository) {
     suspend operator fun invoke(extinguisherId: String): LoadResult<List<ExtinguisherHistoryItem>> = repository.extinguisherHistory(extinguisherId)
+}
+
+/** The reports of an installation's validated visits, newest first. */
+class ListInstallationReportsUseCase(private val repository: VisitsRepository) {
+    suspend operator fun invoke(installationId: String): LoadResult<List<Report>> = repository.installationReports(installationId)
+}
+
+/** The PDF of a visit's report. */
+class GetReportPdfUseCase(private val repository: VisitsRepository) {
+    suspend operator fun invoke(visitId: String): LoadResult<ByteArray> = repository.reportPdf(visitId)
 }

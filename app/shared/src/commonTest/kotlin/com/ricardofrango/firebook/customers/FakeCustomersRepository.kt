@@ -40,7 +40,7 @@ class FakeCustomersRepository : CustomersRepository {
     var searchResult: LoadResult<CustomerPage> = LoadResult.Loaded(CustomerPage(emptyList(), 0))
     var customerResult: LoadResult<Customer> = LoadResult.Loaded(testCustomer())
     var installationResult: LoadResult<Installation> = LoadResult.Loaded(testInstallation())
-    var techniciansResult: LoadResult<List<Technician>> = LoadResult.Loaded(listOf(Technician("t1", "Bruno", Role.MAINTENANCE_TECHNICIAN)))
+    var techniciansResult: LoadResult<List<Technician>> = LoadResult.Loaded(listOf(Technician("t1", "Bruno", setOf(Role.MAINTENANCE_TECHNICIAN))))
     var saveCustomerResult: SaveResult<Customer>? = null
     var saveInstallationResult: SaveResult<Installation>? = null
     val searches = mutableListOf<Pair<String, CustomerStatus?>>()

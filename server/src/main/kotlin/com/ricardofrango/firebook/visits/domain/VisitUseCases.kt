@@ -1,8 +1,13 @@
 package com.ricardofrango.firebook.visits.domain
 
+import com.ricardofrango.firebook.auth.Role
+import com.ricardofrango.firebook.auth.domain.UserRepository
+import com.ricardofrango.firebook.users.domain.MAX_SIGNATURE_LENGTH
+import com.ricardofrango.firebook.users.domain.canSignAs
 import com.ricardofrango.firebook.customers.domain.InstallationDetails
 import com.ricardofrango.firebook.customers.domain.InstallationRepository
 import com.ricardofrango.firebook.customers.domain.GetInstallationUseCase
+import com.ricardofrango.firebook.database.Transactor
 import com.ricardofrango.firebook.extinguishers.DueStatus
 import com.ricardofrango.firebook.extinguishers.domain.ChangeExtinguisherStatusUseCase
 import com.ricardofrango.firebook.extinguishers.domain.ChangeStatusResult
@@ -15,6 +20,8 @@ import com.ricardofrango.firebook.extinguishers.domain.ExtinguisherRepository
 import com.ricardofrango.firebook.extinguishers.domain.RegistryStatus
 import com.ricardofrango.firebook.extinguishers.domain.SaveExtinguisherResult
 import com.ricardofrango.firebook.extinguishers.domain.today
+import com.ricardofrango.firebook.reports.domain.IssueReportUseCase
+import com.ricardofrango.firebook.reports.domain.VisitReport
 import com.ricardofrango.firebook.visits.QuickOutcome
 import com.ricardofrango.firebook.visits.VisitBlockerKind
 import com.ricardofrango.firebook.visits.VisitOperation
@@ -23,6 +30,7 @@ import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.cleanText
 import com.ricardofrango.firebook.visits.keptOperationalOnSite
 import com.ricardofrango.firebook.visits.storedMeasure
+import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -191,6 +199,12 @@ enum class VisitError {
     INVALID_REPLACEMENT,
     INCOMPLETE,
     MISSING_SIGNATURE,
+
+    /** A signature is longer than allowed. */
+    SIGNATURE_TOO_LONG,
+
+    /** The chosen technician in charge or coordinator is not an active user of that profile with a saved signature. */
+    INVALID_SIGNER,
 
     /** Validating or correcting a visit that is not awaiting validation. */
     NOT_SUBMITTED,
@@ -362,33 +376,71 @@ class AddExtinguisherToVisitUseCase(
 }
 
 /**
+ * What a technician sends to conclude a visit. A [technicianSignature] left out is their saved one. The coordinator's
+ * on-site signature and name come only from app versions that predate choosing the coordinator ([coordinatorId]).
+ */
+data class VisitSubmission(
+    val technicianSignature: String?,
+    val customerSignature: String,
+    val customerName: String,
+    val coordinatorSignature: String? = null,
+    val coordinatorName: String? = null,
+    val technicianInChargeId: UUID? = null,
+    val coordinatorId: UUID? = null,
+)
+
+/**
  * Concludes a visit on site with its signatures (REQUIREMENTS section 7.7) and submits it for validation. The registry
- * follows only once the visit is validated ([ValidateVisitUseCase]).
+ * follows only once the visit is validated ([ValidateVisitUseCase]). The chosen technician in charge and coordinator
+ * must be able to sign as such now; what the report prints of them is read when the visit is validated.
  */
 class SubmitVisitUseCase(
     private val getVisit: GetVisitUseCase,
     private val visits: VisitRepository,
+    private val users: UserRepository,
     private val clock: Clock,
 ) {
-    operator fun invoke(actorId: UUID, visitId: UUID, signatures: VisitSignatures): VisitChangeResult {
+    operator fun invoke(actorId: UUID, visitId: UUID, submission: VisitSubmission): VisitChangeResult {
         val details = getVisit(visitId) ?: return VisitChangeResult.NotFound
         val visit = details.visit
-        val cleaned = signatures.copy(
-            technician = signatures.technician.trim(), coordinator = signatures.coordinator.clean(),
-            coordinatorName = signatures.coordinatorName.clean(), customer = signatures.customer.trim(), customerName = signatures.customerName.trim(),
+        val sentTechnician = submission.technicianSignature.clean()
+        val sent = VisitSignatures(
+            technician = sentTechnician.orEmpty(), coordinator = submission.coordinatorSignature.clean(),
+            coordinatorName = submission.coordinatorName.clean(), customer = submission.customerSignature.trim(),
+            customerName = submission.customerName.trim(),
         )
         if (visit.status != VisitStatus.IN_PROGRESS) {
-            // A resend of this same submission (the device did not hear back) succeeds and changes nothing
-            return if (visit.signatures == cleaned) VisitChangeResult.Changed else VisitChangeResult.Invalid(VisitError.NOT_IN_PROGRESS)
+            // A resend of this same submission (the device did not hear back) succeeds and changes nothing. One that
+            // left the technician's signature out matches whatever saved signature was used.
+            val stored = visit.signatures
+            val same = stored != null && sent.copy(technician = sentTechnician ?: stored.technician) == stored &&
+                visit.technicianInChargeId == submission.technicianInChargeId && visit.coordinatorId == submission.coordinatorId
+            return if (same) VisitChangeResult.Changed else VisitChangeResult.Invalid(VisitError.NOT_IN_PROGRESS)
         }
         if (details.blockers.isNotEmpty()) return VisitChangeResult.Invalid(VisitError.INCOMPLETE)
+        val cleaned = sent.copy(technician = sentTechnician ?: users.findById(actorId)?.signature.clean().orEmpty())
         if (cleaned.technician.isEmpty() || cleaned.customer.isEmpty() || cleaned.customerName.isEmpty()) {
             return VisitChangeResult.Invalid(VisitError.MISSING_SIGNATURE)
         }
+        if (listOf(cleaned.technician, cleaned.coordinator.orEmpty(), cleaned.customer).any { it.length > MAX_SIGNATURE_LENGTH }) {
+            return VisitChangeResult.Invalid(VisitError.SIGNATURE_TOO_LONG)
+        }
+        if (!canSign(submission.technicianInChargeId, Role.TECHNICIAN_IN_CHARGE) || !canSign(submission.coordinatorId, Role.COORDINATOR_TECHNICIAN)) {
+            return VisitChangeResult.Invalid(VisitError.INVALID_SIGNER)
+        }
         val now = clock.instant()
-        visits.update(visit.copy(status = VisitStatus.SUBMITTED, submittedAt = now, submittedBy = actorId, signatures = cleaned, updatedAt = now, updatedBy = actorId))
+        visits.update(
+            visit.copy(
+                status = VisitStatus.SUBMITTED, submittedAt = now, submittedBy = actorId, signatures = cleaned,
+                technicianInChargeId = submission.technicianInChargeId, coordinatorId = submission.coordinatorId,
+                updatedAt = now, updatedBy = actorId,
+            ),
+        )
         return VisitChangeResult.Changed
     }
+
+    // No one chosen leaves that line of the report blank
+    private fun canSign(userId: UUID?, role: Role) = userId == null || users.findById(userId)?.canSignAs(role) == true
 }
 
 /** The visits awaiting validation, oldest submission first, with what their list shows. */
@@ -423,6 +475,8 @@ class CorrectVisitRecordUseCase(private val visits: VisitRepository, private val
  * Validates a submitted visit (REQUIREMENTS sections 5.1 and 13). The registry follows it: the installation's last
  * maintenance becomes the visit's date; charges and hydraulic tests set the extinguishers' dates (as recorded, or the
  * visit's date); extinguishers taken to the workshop are removed from service. Nothing in the visit can change afterwards.
+ * The report is numbered and frozen in the same transaction, so a visit is validated with its report or not at all;
+ * [afterValidation] (drawing and storing the PDF) runs once that has committed, and its failure never undoes it.
  */
 class ValidateVisitUseCase(
     private val getVisit: GetVisitUseCase,
@@ -431,18 +485,35 @@ class ValidateVisitUseCase(
     private val extinguishers: ExtinguisherRepository,
     private val changeStatus: ChangeExtinguisherStatusUseCase,
     private val clock: Clock,
+    private val transactor: Transactor,
+    private val issueReport: IssueReportUseCase,
+    private val afterValidation: (VisitReport) -> Unit = {},
 ) {
     operator fun invoke(actorId: UUID, visitId: UUID): VisitChangeResult {
-        val details = getVisit(visitId) ?: return VisitChangeResult.NotFound
-        val visit = details.visit
-        if (visit.status != VisitStatus.SUBMITTED) return VisitChangeResult.Invalid(VisitError.NOT_SUBMITTED)
+        val first = getVisit(visitId) ?: return VisitChangeResult.NotFound
+        if (first.visit.status != VisitStatus.SUBMITTED) return VisitChangeResult.Invalid(VisitError.NOT_SUBMITTED)
         val now = clock.instant()
-        details.extinguishers.forEach { (row, extinguisher) -> applyToRegistry(actorId, visit, row.record, extinguisher, now) }
-        val installation = details.installation.installation
-        if (installation.lastMaintenanceOn == null || installation.lastMaintenanceOn.isBefore(visit.visitDate)) {
-            installations.update(installation.copy(lastMaintenanceOn = visit.visitDate, audit = installation.audit.copy(updatedAt = now, updatedBy = actorId)))
+        val report = transactor.inTransaction {
+            // With the visit locked, a second validation of the same visit waits here and then finds it already validated
+            visits.withVisitLocked(visitId) {
+                val details = getVisit(visitId) ?: return@withVisitLocked null
+                val visit = details.visit
+                if (visit.status != VisitStatus.SUBMITTED) return@withVisitLocked null
+                details.extinguishers.forEach { (row, extinguisher) -> applyToRegistry(actorId, visit, row.record, extinguisher, now) }
+                val installation = details.installation.installation
+                if (installation.lastMaintenanceOn == null || installation.lastMaintenanceOn.isBefore(visit.visitDate)) {
+                    installations.update(installation.copy(lastMaintenanceOn = visit.visitDate, audit = installation.audit.copy(updatedAt = now, updatedBy = actorId)))
+                }
+                visits.update(visit.copy(status = VisitStatus.VALIDATED, validatedAt = now, validatedBy = actorId, updatedAt = now, updatedBy = actorId))
+                issueReport(details, actorId)
+            }
+        } ?: return VisitChangeResult.Invalid(VisitError.NOT_SUBMITTED)
+        try {
+            afterValidation(report)
+        } catch (e: Exception) {
+            // The visit is validated and its report numbered; the PDF is rebuilt when it is first opened
+            log.error("Report ${report.number.display} of visit $visitId was issued but its file was not prepared", e)
         }
-        visits.update(visit.copy(status = VisitStatus.VALIDATED, validatedAt = now, validatedBy = actorId, updatedAt = now, updatedBy = actorId))
         return VisitChangeResult.Changed
     }
 
@@ -465,6 +536,7 @@ class ValidateVisitUseCase(
 
     private companion object {
         val PT_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+        val log = LoggerFactory.getLogger(ValidateVisitUseCase::class.java)
     }
 }
 

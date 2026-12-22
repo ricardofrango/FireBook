@@ -55,8 +55,8 @@ class UsersRepositoryImplTest {
     private fun MockRequestHandleScope.error(status: HttpStatusCode, code: String) =
         json(status, ApiJson.encodeToString(ErrorResponse(code, "message")))
 
-    private val response = ManagedUserResponse("2", "bruno@alarmes24.pt", "Bruno", Role.MAINTENANCE_TECHNICIAN, active = true, mustChangePassword = true)
-    private val user = ManagedUser("2", "bruno@alarmes24.pt", "Bruno", Role.MAINTENANCE_TECHNICIAN, active = true, mustChangePassword = true)
+    private val response = ManagedUserResponse("2", "bruno@alarmes24.pt", "Bruno", Role.MAINTENANCE_TECHNICIAN, active = true, mustChangePassword = true, roles = setOf(Role.MAINTENANCE_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE), nif = "123456789")
+    private val user = ManagedUser("2", "bruno@alarmes24.pt", "Bruno", setOf(Role.MAINTENANCE_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE), active = true, mustChangePassword = true, nif = "123456789")
 
     @Test
     fun list() = runTest {
@@ -80,13 +80,13 @@ class UsersRepositoryImplTest {
     fun create_sendsTheUser_andReturnsTheTemporaryPassword() = runTest {
         handler = { json(HttpStatusCode.Created, ApiJson.encodeToString(TemporaryPasswordResponse(response, "temporary-1"))) }
 
-        val result = repository().create("bruno@alarmes24.pt", "Bruno", Role.MAINTENANCE_TECHNICIAN)
+        val result = repository().create("bruno@alarmes24.pt", "Bruno", setOf(Role.MAINTENANCE_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE), "123456789")
 
         assertEquals(CreateUserResult.Success(user, "temporary-1"), result)
         val request = requests.single()
         assertEquals(HttpMethod.Post, request.method)
         assertEquals(
-            CreateUserRequest("bruno@alarmes24.pt", "Bruno", Role.MAINTENANCE_TECHNICIAN),
+            CreateUserRequest("bruno@alarmes24.pt", "Bruno", nif = "123456789", roles = setOf(Role.MAINTENANCE_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE)),
             ApiJson.decodeFromString(request.body.toByteArray().decodeToString()),
         )
     }
@@ -97,11 +97,12 @@ class UsersRepositoryImplTest {
             ErrorCodes.EMAIL_IN_USE to CreateUserResult.EmailInUse,
             ErrorCodes.INVALID_EMAIL to CreateUserResult.InvalidEmail,
             ErrorCodes.INVALID_NAME to CreateUserResult.MissingName,
+            ErrorCodes.INVALID_TAX_NUMBER to CreateUserResult.InvalidNif,
             "something_else" to CreateUserResult.UnexpectedError,
         )
         cases.forEach { (code, expected) ->
             handler = { error(HttpStatusCode.Conflict, code) }
-            assertEquals(expected, repository().create("a@b.pt", "A", Role.ADMINISTRATIVE), code)
+            assertEquals(expected, repository().create("a@b.pt", "A", setOf(Role.ADMINISTRATIVE), ""), code)
         }
     }
 
@@ -109,14 +110,14 @@ class UsersRepositoryImplTest {
     fun update_sendsTheFullUser() = runTest {
         handler = { json(HttpStatusCode.OK, ApiJson.encodeToString(response.copy(active = false))) }
 
-        val result = repository().update("2", "bruno@alarmes24.pt", "Bruno", Role.MAINTENANCE_TECHNICIAN, active = false)
+        val result = repository().update("2", "bruno@alarmes24.pt", "Bruno", setOf(Role.MAINTENANCE_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE), active = false, nif = "123456789")
 
         assertEquals(UpdateUserResult.Success(user.copy(active = false)), result)
         val request = requests.single()
         assertEquals(HttpMethod.Put, request.method)
         assertEquals("/users/2", request.url.encodedPath)
         assertEquals(
-            UpdateUserRequest("bruno@alarmes24.pt", "Bruno", Role.MAINTENANCE_TECHNICIAN, active = false),
+            UpdateUserRequest("bruno@alarmes24.pt", "Bruno", active = false, nif = "123456789", roles = setOf(Role.MAINTENANCE_TECHNICIAN, Role.TECHNICIAN_IN_CHARGE)),
             ApiJson.decodeFromString(request.body.toByteArray().decodeToString()),
         )
     }
@@ -128,11 +129,30 @@ class UsersRepositoryImplTest {
             ErrorCodes.LAST_ADMINISTRATOR to UpdateUserResult.LastAdministrator,
             ErrorCodes.NOT_FOUND to UpdateUserResult.NotFound,
             ErrorCodes.EMAIL_IN_USE to UpdateUserResult.EmailInUse,
+            ErrorCodes.INVALID_TAX_NUMBER to UpdateUserResult.InvalidNif,
         )
         cases.forEach { (code, expected) ->
             handler = { error(HttpStatusCode.Conflict, code) }
-            assertEquals(expected, repository().update("2", "a@b.pt", "A", Role.ADMINISTRATIVE, true), code)
+            assertEquals(expected, repository().update("2", "a@b.pt", "A", setOf(Role.ADMINISTRATIVE), true, ""), code)
         }
+    }
+
+    @Test
+    fun update_withAnEmptyNif_sendsItEmptyToClearTheSavedOne() = runTest {
+        handler = { json(HttpStatusCode.OK, ApiJson.encodeToString(response)) }
+
+        repository().update("2", "bruno@alarmes24.pt", "Bruno", setOf(Role.MAINTENANCE_TECHNICIAN), active = true, nif = "")
+
+        assertEquals("", ApiJson.decodeFromString<UpdateUserRequest>(requests.single().body.toByteArray().decodeToString()).nif)
+    }
+
+    @Test
+    fun list_fromAServerThatSendsOnlyTheSingleRole() = runTest {
+        handler = { json(HttpStatusCode.OK, ApiJson.encodeToString(listOf(response.copy(roles = emptySet(), nif = null)))) }
+
+        val users = (repository().list() as UsersResult.Success).users
+
+        assertEquals(setOf(Role.MAINTENANCE_TECHNICIAN), users.single().roles)
     }
 
     @Test

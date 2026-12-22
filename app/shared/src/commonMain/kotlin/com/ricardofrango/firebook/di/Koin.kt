@@ -6,6 +6,7 @@ import com.ricardofrango.firebook.credentials.PasswordSaveRequests
 import com.ricardofrango.firebook.auth.data.TokenStorage
 import com.ricardofrango.firebook.auth.domain.AuthRepository
 import com.ricardofrango.firebook.auth.domain.ChangePasswordUseCase
+import com.ricardofrango.firebook.auth.domain.SaveSignatureUseCase
 import com.ricardofrango.firebook.auth.domain.GetCurrentUserUseCase
 import com.ricardofrango.firebook.auth.domain.LoginUseCase
 import com.ricardofrango.firebook.auth.domain.LogoutUseCase
@@ -53,6 +54,8 @@ import com.ricardofrango.firebook.presentation.planning.PlanningViewModel
 import com.ricardofrango.firebook.network.createHttpClient
 import com.ricardofrango.firebook.presentation.app.AppViewModel
 import com.ricardofrango.firebook.presentation.changepassword.ChangePasswordViewModel
+import com.ricardofrango.firebook.presentation.theme.ThemeSettings
+import com.ricardofrango.firebook.settings.DeviceSettings
 import com.ricardofrango.firebook.offline.NoOfflineHome
 import com.ricardofrango.firebook.offline.OfflineHomeSource
 import com.ricardofrango.firebook.presentation.home.HomeViewModel
@@ -74,9 +77,12 @@ import com.ricardofrango.firebook.presentation.visit.VisitViewModel
 import com.ricardofrango.firebook.visits.data.VisitsRepositoryImpl
 import com.ricardofrango.firebook.visits.domain.AddVisitExtinguisherUseCase
 import com.ricardofrango.firebook.visits.domain.CorrectVisitRecordUseCase
+import com.ricardofrango.firebook.visits.domain.GetSignersUseCase
 import com.ricardofrango.firebook.visits.domain.ListVisitsAwaitingValidationUseCase
 import com.ricardofrango.firebook.visits.domain.ValidateVisitUseCase
 import com.ricardofrango.firebook.visits.domain.GetExtinguisherHistoryUseCase
+import com.ricardofrango.firebook.visits.domain.GetReportPdfUseCase
+import com.ricardofrango.firebook.visits.domain.ListInstallationReportsUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitInProgressUseCase
 import com.ricardofrango.firebook.visits.domain.GetVisitUseCase
 import com.ricardofrango.firebook.visits.domain.OpenVisitUseCase
@@ -104,6 +110,7 @@ private val dataModule = module {
     single<VisitsRepository> { VisitsRepositoryImpl(get()) }
     // Replaced on Android by the offline module, which counts the outbox
     single { PendingOfflineChanges.None }
+    single { ThemeSettings(get()) }
 }
 
 private val useCaseModule = module {
@@ -113,6 +120,7 @@ private val useCaseModule = module {
     factory { ObserveSignedInUseCase(get()) }
     factory { ObserveSignedInUserUseCase(get()) }
     factory { ChangePasswordUseCase(get()) }
+    factory { SaveSignatureUseCase(get()) }
     factory { GetUsersUseCase(get()) }
     factory { CreateUserUseCase(get()) }
     factory { UpdateUserUseCase(get()) }
@@ -141,7 +149,10 @@ private val useCaseModule = module {
     factory { SaveVisitRecordUseCase(get()) }
     factory { AddVisitExtinguisherUseCase(get()) }
     factory { SubmitVisitUseCase(get()) }
+    factory { GetSignersUseCase(get()) }
     factory { GetExtinguisherHistoryUseCase(get()) }
+    factory { ListInstallationReportsUseCase(get()) }
+    factory { GetReportPdfUseCase(get()) }
     factory { ListVisitsAwaitingValidationUseCase(get()) }
     factory { CorrectVisitRecordUseCase(get()) }
     factory { ValidateVisitUseCase(get()) }
@@ -151,7 +162,7 @@ private val viewModelModule = module {
     viewModel { AppViewModel(get(), get()) }
     viewModel { LoginViewModel(get(), get()) }
     viewModel { HomeViewModel(get(), get(), getOrNull<OfflineHomeSource>() ?: NoOfflineHome) }
-    viewModel { AccountViewModel(get(), get(), get()) }
+    viewModel { AccountViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { params -> PlanningViewModel(params.get(), get(), get()) }
     // The signed-in user, or null before it is loaded
     viewModel { params -> DueExtinguishersViewModel(params.getOrNull(), get()) }
@@ -161,9 +172,9 @@ private val viewModelModule = module {
     viewModel { CustomersViewModel(get()) }
     viewModel { params -> CustomerDetailsViewModel(params.get(), get()) }
     viewModel { params -> CustomerFormViewModel(params.getOrNull(), get()) }
-    viewModel { params -> InstallationDetailsViewModel(params.get(), get(), get()) }
+    viewModel { params -> InstallationDetailsViewModel(params.get(), get(), get(), get(), get()) }
     viewModel { params -> ExtinguishersViewModel(params.get(), get(), get()) }
-    viewModel { params -> ExtinguisherDetailsViewModel(params.get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { params -> ExtinguisherDetailsViewModel(params.get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     // Installation id, the extinguisher being edited (or null), and the one a new extinguisher replaces (or null)
     viewModel { params -> ExtinguisherFormViewModel(params[0], params[1], params[2], get(), get(), get()) }
     viewModel { params -> InstallationFormViewModel(params.get(), params.get(), params.getOrNull(), get(), get()) }
@@ -172,30 +183,32 @@ private val viewModelModule = module {
     // Visit id, extinguisher id, and whether the user may correct a submitted visit
     viewModel { params -> VisitRecordViewModel(params[0], params[1], get(), get(), get(), canCorrect = params[2]) }
     viewModel { VisitValidationViewModel(get()) }
-    viewModel { params -> VisitReviewViewModel(params.get(), get(), get()) }
-    viewModel { params -> VisitConcludeViewModel(params.get(), get(), get()) }
+    viewModel { params -> VisitReviewViewModel(params.get(), get(), get(), get()) }
+    viewModel { params -> VisitConcludeViewModel(params.get(), get(), get(), get(), get(), get()) }
 }
 
 /** The modules every platform loads, in order. */
-internal fun appModules(config: AppConfig, tokenStorage: TokenStorage): List<Module> {
+internal fun appModules(config: AppConfig, tokenStorage: TokenStorage, deviceSettings: DeviceSettings): List<Module> {
     val platformModule: Module = module {
         single { config }
         single { tokenStorage }
+        single { deviceSettings }
     }
     return listOf(platformModule, dataModule, useCaseModule, viewModelModule)
 }
 
 /**
  * Starts dependency injection. Each platform entry point calls it once, before showing [com.ricardofrango.firebook.App],
- * with its build configuration and its secure [tokenStorage]. Later calls do nothing.
+ * with its build configuration, its secure [tokenStorage], and its [deviceSettings] (plain settings such as the theme).
+ * Later calls do nothing.
  *
  * [extraModules] are loaded after the shared ones and may replace their bindings: the Android app passes its offline
  * module, which replaces the online `VisitsRepository`. iOS and the web pass none.
  */
-fun initKoin(config: AppConfig, tokenStorage: TokenStorage, extraModules: List<Module> = emptyList()) {
+fun initKoin(config: AppConfig, tokenStorage: TokenStorage, deviceSettings: DeviceSettings, extraModules: List<Module> = emptyList()) {
     if (KoinPlatformTools.defaultContext().getOrNull() != null) return
     startKoin {
         allowOverride(true)
-        modules(appModules(config, tokenStorage) + extraModules)
+        modules(appModules(config, tokenStorage, deviceSettings) + extraModules)
     }
 }

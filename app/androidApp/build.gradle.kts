@@ -82,7 +82,7 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         // CI passes -PversionCode=<run number>, so every build is newer than the last one distributed.
         versionCode = providers.gradleProperty("versionCode").map(String::toInt).getOrElse(1)
-        versionName = "1.0"
+        versionName = providers.gradleProperty("firebook.versionName").get()
     }
     flavorDimensions += "environment"
     productFlavors {

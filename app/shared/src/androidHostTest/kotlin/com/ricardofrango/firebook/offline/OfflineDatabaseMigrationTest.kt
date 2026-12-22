@@ -11,6 +11,7 @@ import java.util.Properties
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 /**
  * Schema 1 (builds up to 64144d4) to 2 (local_visit.opened_by). The database is a file at version 1 with rows, opened
@@ -29,8 +30,8 @@ class OfflineDatabaseMigrationTest {
     }
 
     @Test
-    fun schemaVersion_isThree() {
-        assertEquals(3L, FireBookDatabase.Schema.version)
+    fun schemaVersion_isFour() {
+        assertEquals(4L, FireBookDatabase.Schema.version)
     }
 
     @Test
@@ -48,7 +49,7 @@ class OfflineDatabaseMigrationTest {
         }
 
         JdbcSqliteDriver(url, Properties(), FireBookDatabase.Schema).use { driver ->
-            assertEquals(3L, driver.userVersion())
+            assertEquals(4L, driver.userVersion())
             val entry = OfflineVisitStore(FireBookDatabase(driver), ApiJson).pending().single()
             assertEquals("/visits/v1/submit", entry.change.path)
             assertEquals(4, entry.attempts)
@@ -56,6 +57,22 @@ class OfflineDatabaseMigrationTest {
             // A change that failed under an earlier build is tried once more before it can be parked
             assertEquals(false, entry.refused)
             assertEquals(null, entry.refusedMessage)
+        }
+    }
+
+    @Test
+    fun version3Database_upgradesInPlace_andItsPackageHasNoSignersUntilTheNextDownload() {
+        JdbcSqliteDriver(url).use { old ->
+            SCHEMA_3.forEach { old.execute(null, it, 0) }
+            old.execute(null, "INSERT INTO package_meta(id, downloaded_at, workshops, rejection_reasons) VALUES (1, '2026-12-10T08:00:00Z', '[]', '[]')", 0)
+            old.execute(null, "PRAGMA user_version = 3", 0)
+        }
+
+        JdbcSqliteDriver(url, Properties(), FireBookDatabase.Schema).use { driver ->
+            assertEquals(4L, driver.userVersion())
+            val store = OfflineVisitStore(FireBookDatabase(driver), ApiJson)
+            assertEquals(null, store.signers())
+            assertNotNull(store.packageInfo())
         }
     }
 
@@ -74,7 +91,7 @@ class OfflineDatabaseMigrationTest {
         }
 
         JdbcSqliteDriver(url, Properties(), FireBookDatabase.Schema).use { driver ->
-            assertEquals(3L, driver.userVersion())
+            assertEquals(4L, driver.userVersion())
             val queries = FireBookDatabase(driver).offlineQueries
 
             val visit = queries.selectVisit("v1").executeAsOne()
@@ -156,5 +173,8 @@ class OfflineDatabaseMigrationTest {
 
         /** Version 2: version 1 with local_visit.opened_by (1.sqm). */
         val SCHEMA_2 = SCHEMA_1 + "ALTER TABLE local_visit ADD COLUMN opened_by TEXT NOT NULL DEFAULT ''"
+
+        /** Version 3: version 2 with outbox.refused and refused_message (2.sqm). */
+        val SCHEMA_3 = SCHEMA_2 + "ALTER TABLE outbox ADD COLUMN refused INTEGER NOT NULL DEFAULT 0" + "ALTER TABLE outbox ADD COLUMN refused_message TEXT"
     }
 }

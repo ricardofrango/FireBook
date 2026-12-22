@@ -44,8 +44,27 @@ data class UserResponse(
     val id: String,
     val email: String,
     val name: String,
+    /**
+     * One profile, for app versions that know a single one: the first in the order of [Role], with technician in charge
+     * sent as coordinator (the same permissions), because those versions cannot read it. Read [roles] instead.
+     */
     val role: Role,
     val mustChangePassword: Boolean = false,
+    /** True when the user saved their own signature. */
+    val hasSignature: Boolean = false,
+    /** The user's saved signature as SVG path data (600×200 box), or null. */
+    val signature: String? = null,
+    /** Every profile of the user; empty only in a response from a server older than the several-profiles change. */
+    val roles: Set<Role> = emptySet(),
+)
+
+/**
+ * Body of `PUT /auth/me/signature`: the user's own signature as SVG path data, drawn in a 600×200 box. Refused with
+ * `403 password_change_required` while the user has a temporary password, which an administrator knows.
+ */
+@Serializable
+data class SaveSignatureRequest(
+    val signature: String,
 )
 
 /** Body of `POST /auth/change-password`. */
@@ -73,7 +92,7 @@ object ErrorCodes {
     const val UNAUTHORIZED = "unauthorized"
     const val FORBIDDEN = "forbidden"
 
-    /** The user still has a temporary password; only `/auth/me`, `/auth/change-password`, and `/auth/logout` work. */
+    /** The user still has a temporary password; only `GET /auth/me`, `/auth/change-password`, and `/auth/logout` work. */
     const val PASSWORD_CHANGE_REQUIRED = "password_change_required"
     const val WRONG_PASSWORD = "wrong_password"
 
@@ -153,6 +172,12 @@ object ErrorCodes {
 
     /** The maintenance technician's or the customer's signature, or the customer's name, is missing. */
     const val MISSING_SIGNATURE = "missing_signature"
+
+    /** A saved signature is longer than allowed. */
+    const val SIGNATURE_TOO_LONG = "signature_too_long"
+
+    /** A chosen technician in charge or coordinator is not an active user of that profile with a saved signature. */
+    const val INVALID_SIGNER = "invalid_signer"
 
     /** Validating or correcting a visit that is not awaiting validation. */
     const val VISIT_NOT_SUBMITTED = "visit_not_submitted"

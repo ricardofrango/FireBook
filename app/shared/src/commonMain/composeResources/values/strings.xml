@@ -201,15 +201,18 @@
     <string name="user_form_edit_title">Editar utilizador</string>
     <string name="user_form_name">Nome</string>
     <string name="user_form_email">Email</string>
-    <string name="user_form_role">Perfil</string>
-    <string name="user_form_role_placeholder">Selecionar perfil</string>
+    <string name="user_form_role">Perfis</string>
+    <string name="user_form_nif">NIF (opcional)</string>
+    <string name="user_form_nif_required">NIF (obrigatório para técnico responsável)</string>
+    <string name="user_form_error_missing_nif">Introduza o NIF do técnico responsável.</string>
+    <string name="user_form_error_invalid_nif">NIF inválido. Deve ter 9 dígitos.</string>
     <string name="user_form_active">Ativo</string>
     <string name="user_form_create">Criar utilizador</string>
     <string name="user_form_save">Guardar</string>
     <string name="user_form_reset_password">Repor palavra-passe</string>
     <string name="user_form_own_account">Não pode alterar o seu próprio perfil nem desativar a sua conta.</string>
     <string name="user_form_error_missing_name">Introduza o nome.</string>
-    <string name="user_form_error_missing_role">Selecione o perfil.</string>
+    <string name="user_form_error_missing_role">Selecione pelo menos um perfil.</string>
     <string name="user_form_error_email_in_use">Já existe um utilizador com este email.</string>
     <string name="user_form_error_last_administrator">Tem de existir pelo menos um administrador ativo.</string>
     <string name="user_form_error_not_found">Este utilizador já não existe. Volte à lista e atualize-a.</string>
@@ -225,6 +228,13 @@
     <string name="action_copy">Copiar</string>
     <string name="action_copied">Copiado</string>
     <string name="action_done">Concluído</string>
+
+    <string name="my_signature_title">A minha assinatura</string>
+    <string name="my_signature_none">Ainda não guardou a sua assinatura.</string>
+    <string name="my_signature_sign">Assinar</string>
+    <string name="my_signature_sign_again">Assinar novamente</string>
+    <string name="my_signature_saved">Assinatura guardada.</string>
+    <string name="my_signature_error_too_long">A assinatura é demasiado complexa. Desenhe-a de novo com menos traços.</string>
 
     <string name="change_password_forced_title">Escolha uma nova palavra-passe</string>
     <string name="change_password_forced_lead">Iniciou sessão com uma palavra-passe temporária. Para continuar, escolha a sua.</string>
@@ -250,6 +260,7 @@
 
     <string name="role_administrator">Administrador</string>
     <string name="role_coordinator_technician">Técnico Coordenador de Manutenção</string>
+    <string name="role_technician_in_charge">Técnico responsável</string>
     <string name="role_maintenance_technician">Técnico de Manutenção</string>
     <string name="role_administrative">Administrativo</string>
 
@@ -486,8 +497,44 @@
     <string name="dashboard_mine">As minhas</string>
     <string name="dashboard_all">Todas</string>
     <string name="dashboard_error_load">Não foi possível carregar o painel.</string>
-    <!-- Account -->
-    <string name="account_menu">Conta</string>
+    <!-- Account ("A minha conta") -->
+    <string name="account_title">A minha conta</string>
+    <string name="account_managed_by_admin">Estes dados são alterados por um administrador.</string>
+    <string name="account_offline_banner">Sem ligação. As alterações ficam guardadas no dispositivo.</string>
+    <string name="account_signature">Assinatura</string>
+    <string name="account_signature_lead">É usada automaticamente nos relatórios das manutenções.</string>
+    <string name="account_signature_saving">A guardar assinatura…</string>
+    <string name="account_signature_saving_button">A guardar…</string>
+    <string name="account_signature_error">Não foi possível guardar a assinatura. Tente novamente.</string>
+    <string name="account_signature_needs_connection">Precisa de ligação à internet para guardar a assinatura.</string>
+    <string name="account_security">Segurança</string>
+    <string name="account_offline_data">Dados offline</string>
+    <string name="account_offline_last">Última transferência</string>
+    <string name="account_offline_age_now">Atualizado agora</string>
+    <string name="account_offline_age_minutes_one">Atualizado há 1 minuto</string>
+    <string name="account_offline_age_minutes_other">Atualizado há %1$d minutos</string>
+    <string name="account_offline_age_hours_one">Atualizado há 1 hora</string>
+    <string name="account_offline_age_hours_other">Atualizado há %1$d horas</string>
+    <string name="account_offline_age_days_one">Atualizado há 1 dia</string>
+    <string name="account_offline_age_days_other">Atualizado há %1$d dias</string>
+    <string name="account_offline_never">Nunca</string>
+    <string name="account_offline_pending_none">Sem alterações por enviar</string>
+    <string name="account_offline_pending_one">1 alteração por enviar</string>
+    <string name="account_offline_pending_other">%1$d alterações por enviar</string>
+    <string name="account_offline_pending_link">Alterações pendentes</string>
+    <string name="account_offline_refresh">Atualizar dados offline</string>
+    <string name="account_offline_refreshing">A atualizar…</string>
+    <string name="account_offline_needs_connection">Precisa de ligação à internet para atualizar.</string>
+    <string name="account_appearance">Aparência</string>
+    <string name="account_theme_system">Sistema</string>
+    <string name="account_theme_light">Claro</string>
+    <string name="account_theme_dark">Escuro</string>
+    <string name="account_about">Sobre</string>
+    <string name="account_version">Versão</string>
+    <string name="account_environment">Ambiente</string>
+    <string name="environment_dev">Desenvolvimento</string>
+    <string name="environment_stg">Testes</string>
+    <string name="environment_prod">Produção</string>
     <!-- Due extinguishers -->
     <string name="due_extinguishers_title">Extintores a vencer</string>
     <string name="due_extinguishers_tab_due_soon">A vencer (%1$d)</string>
@@ -746,6 +793,7 @@
     <string name="visit_error_missing_number">Introduza o número do extintor.</string>
     <string name="visit_error_incomplete">Ainda há extintores por verificar.</string>
     <string name="visit_error_missing_signature">Faltam assinaturas obrigatórias.</string>
+    <string name="visit_error_invalid_signer">Quem foi escolhido para assinar já não pode assinar. Escolha de novo o técnico responsável e o técnico coordenador.</string>
 
     <string name="visit_conclude_blocked">Não é possível concluir: %1$s.</string>
     <string name="visit_blocked_unverified_one">1 extintor por verificar</string>
@@ -778,7 +826,14 @@
     <string name="visit_summary_conditions">Condições: %1$s</string>
     <string name="visit_signatures">Assinaturas</string>
     <string name="visit_signature_technician">Técnico de Manutenção</string>
-    <string name="visit_signature_coordinator">Técnico Coordenador de Manutenção (opcional)</string>
+    <string name="visit_signature_technician_in_charge">Técnico responsável</string>
+    <string name="visit_signature_coordinator_technician">Técnico coordenador</string>
+    <string name="visit_signature_saved">Assinatura guardada</string>
+    <string name="visit_signer_choose">Escolha quem assina</string>
+    <string name="visit_signer_none_technician_in_charge">Nenhum técnico responsável com assinatura guardada.</string>
+    <string name="visit_signers_failed">Não foi possível obter quem pode assinar. Verifique a ligação à internet e tente novamente.</string>
+    <string name="visit_signers_failed_note">Pode concluir a manutenção assim, mas o relatório ficará sem a assinatura do técnico responsável e do técnico coordenador.</string>
+    <string name="visit_signer_none_coordinator">Nenhum técnico coordenador com assinatura guardada.</string>
     <string name="visit_signature_customer">Cliente ou representante</string>
     <string name="visit_signature_name">Nome</string>
     <string name="visit_signature_name_hint">Nome de quem assina</string>
@@ -788,7 +843,7 @@
     <string name="visit_signature_clear">Limpar</string>
     <string name="visit_signature_open">Toque para assinar</string>
     <string name="visit_submit">Submeter para validação</string>
-    <string name="visit_submit_missing">Para submeter: assinatura do técnico de manutenção, nome e assinatura do cliente.</string>
+    <string name="visit_submit_missing">Para submeter: assinatura do técnico de manutenção, nome e assinatura do cliente, e quem assina como técnico responsável e técnico coordenador.</string>
     <string name="visit_state_title">Estado da manutenção</string>
     <string name="visit_submitted_title">Manutenção submetida</string>
     <string name="visit_awaiting_validation">A aguardar validação</string>
@@ -879,6 +934,8 @@
     <string name="sync_duplicate_number">Já existe um extintor com este número nesta instalação. O extintor acrescentado sem ligação não pode ser enviado.</string>
     <string name="sync_duplicate_serial">Já existe um extintor com este número de série. O extintor acrescentado sem ligação não pode ser enviado.</string>
     <string name="sync_remove_added">Remover este extintor</string>
+    <string name="sync_signers_refused">O técnico responsável ou o técnico coordenador escolhido já não pode assinar. Conclua a manutenção de novo e escolha quem assina.</string>
+    <string name="sync_conclude_again">Concluir de novo</string>
     <string name="sync_remove_added_message">O extintor acrescentado sem ligação e os registos feitos nele serão removidos deste dispositivo. As restantes alterações da manutenção serão enviadas.</string>
     <string name="sync_remove_added_replaces_another">Este extintor substitui outro nesta manutenção e não pode ser removido. Peça ao escritório para corrigir o número ou o número de série repetido e depois toque em «Tentar novamente».</string>
     <string name="sync_held_for_technician">%1$d alterações aguardam o técnico que as registou</string>
@@ -904,4 +961,17 @@
     <string name="home_offline_sending">A enviar: visita concluída neste dispositivo</string>
     <string name="home_offline_refused">Por resolver: veja "Sincronização"</string>
     <string name="home_offline_sent">Enviada: visita concluída este mês</string>
+
+    <!-- Maintenance reports (PDF) -->
+    <string name="report_title">Relatório</string>
+    <string name="report_number">Relatório %1$s</string>
+    <string name="report_issued">Emitido em %1$s por %2$s</string>
+    <string name="report_provisional">Provisório</string>
+    <string name="report_open">Abrir relatório</string>
+    <string name="report_preparing">A preparar o relatório…</string>
+    <string name="reports_section">Relatórios</string>
+    <string name="reports_view_all">Ver todos</string>
+    <string name="reports_empty">Ainda não há relatórios. O relatório é emitido quando a manutenção é validada.</string>
+    <string name="reports_error_load">Não foi possível carregar os relatórios.</string>
+    <string name="reports_row_summary">%1$s · %2$d APV · %3$d REJ</string>
 </resources>

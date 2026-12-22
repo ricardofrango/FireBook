@@ -20,7 +20,13 @@ interface VisitsRepository {
     /** Moves [extinguisherId] from its installation into the visit's ("Mover para aqui"). */
     suspend fun moveExtinguisher(visitId: String, extinguisherId: String): AddToVisitResult
 
-    suspend fun submit(visitId: String, signatures: VisitSignatures): VisitChangeResult
+    suspend fun submit(visitId: String, submission: VisitSubmission): VisitChangeResult
+
+    /** Who can be chosen to sign a visit as technician in charge and as coordinator. */
+    suspend fun signers(): LoadResult<Signers>
+
+    /** The signers kept on the device (the offline package's), read without the network; null when none are. */
+    suspend fun signersOnDevice(): Signers?
 
     /** The visits submitted and not yet validated, oldest submission first. */
     suspend fun awaitingValidation(): LoadResult<List<VisitSummary>>
@@ -32,4 +38,10 @@ interface VisitsRepository {
 
     /** The validated visits of an extinguisher, newest first. */
     suspend fun extinguisherHistory(extinguisherId: String): LoadResult<List<ExtinguisherHistoryItem>>
+
+    /** The reports of the installation's validated visits, newest first. */
+    suspend fun installationReports(installationId: String): LoadResult<List<Report>>
+
+    /** The PDF of the visit's report; the server rebuilds it if its file was lost. */
+    suspend fun reportPdf(visitId: String): LoadResult<ByteArray>
 }

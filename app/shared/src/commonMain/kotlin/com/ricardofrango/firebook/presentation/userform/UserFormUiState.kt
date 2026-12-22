@@ -25,6 +25,8 @@ enum class UserFormError {
     MISSING_NAME,
     INVALID_EMAIL,
     MISSING_ROLE,
+    MISSING_NIF,
+    INVALID_NIF,
     EMAIL_IN_USE,
     OWN_ACCOUNT,
     LAST_ADMINISTRATOR,

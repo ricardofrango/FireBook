@@ -1,6 +1,7 @@
 package com.ricardofrango.firebook.visits.api
 
 import com.ricardofrango.firebook.customers.api.UserRefDto
+import com.ricardofrango.firebook.users.api.SignersResponse
 import com.ricardofrango.firebook.extinguishers.CapacityUnit
 import com.ricardofrango.firebook.extinguishers.ExtinguisherAgent
 import com.ricardofrango.firebook.visits.CheckCode
@@ -143,12 +144,24 @@ data class VisitBlockerDto(val extinguisherId: String, val kind: VisitBlockerKin
 
 @Serializable
 data class VisitSignaturesDto(
-    /** Each signature is SVG path data ("M10 20 L12 22 ..."), drawn in a 600×200 box. */
-    val technician: String,
+    /**
+     * Each signature is SVG path data ("M10 20 L12 22 ..."), drawn in a 600×200 box. On submit the technician's may be
+     * left out to use their saved signature; a submitted visit always has it.
+     */
+    val technician: String? = null,
+    /** Signed on site by visits concluded before the coordinator was chosen ([SubmitVisitRequest.coordinatorId]). */
     val coordinator: String? = null,
     val coordinatorName: String? = null,
     val customer: String,
     val customerName: String,
+)
+
+/** A user chosen to sign a visit, with their saved signature (SVG path data) if they have one. */
+@Serializable
+data class VisitSignerDto(
+    val id: String,
+    val name: String,
+    val signature: String? = null,
 )
 
 /** A change a coordinator made to an extinguisher's record after the visit was submitted, with its reason. */
@@ -172,16 +185,50 @@ data class VisitResponse(
     val openedAt: String,
     val visitDate: String,
     val submittedAt: String? = null,
+    /**
+     * Who submitted the visit: the maintenance technician whose signature [signatures] holds, and whose name the report
+     * prints. It can be someone other than [technician], who opened it. Null before then, and from an older server.
+     */
+    val submittedBy: UserRefDto? = null,
     val validatedAt: String? = null,
     val validatedBy: UserRefDto? = null,
     /** Set once the visit is submitted. */
     val signatures: VisitSignaturesDto? = null,
+    /** Chosen when the visit was submitted ([SubmitVisitRequest]); null when none was, or before then. */
+    val technicianInChargeId: String? = null,
+    val coordinatorId: String? = null,
+    /** Who [technicianInChargeId] and [coordinatorId] are, as their user is now (read when the visit is read). */
+    val technicianInCharge: VisitSignerDto? = null,
+    val coordinator: VisitSignerDto? = null,
     val extinguishers: List<VisitExtinguisherDto>,
     val blockers: List<VisitBlockerDto>,
     val rejectionReasons: List<RejectionReasonDto>,
     /** Corrections made after the visit was submitted, oldest first. */
     val corrections: List<VisitCorrectionDto> = emptyList(),
+    /** Set once the visit is validated: its maintenance report. */
+    val report: ReportDto? = null,
 )
+
+/**
+ * The maintenance report issued when a visit is validated. [number] reads like `PROV 2026/0001`; [provisional] is true
+ * for a non-official series. [issuedAt] is an ISO instant and [visitDate] an ISO date. [fileName] is what the PDF is saved as.
+ */
+@Serializable
+data class ReportDto(
+    val visitId: String,
+    val number: String,
+    val provisional: Boolean,
+    val issuedAt: String,
+    val issuedBy: UserRefDto,
+    val visitDate: String,
+    val fileName: String,
+    val approved: Int,
+    val rejected: Int,
+)
+
+/** `GET /installations/{id}/reports`: the reports of an installation's visits, newest first. */
+@Serializable
+data class InstallationReportsResponse(val items: List<ReportDto>)
 
 /** A visit in the list of those awaiting validation. */
 @Serializable
@@ -221,15 +268,25 @@ data class ExtinguisherHistoryItemDto(
     val status: VisitExtinguisherStatus,
     val record: VisitRecordDto,
     val corrections: List<HistoryCorrectionDto> = emptyList(),
+    /** The number of the visit's report, e.g. `PROV 2026/0001`. */
+    val reportNumber: String? = null,
 )
 
 /** `GET /extinguishers/{id}/history`: the validated visits of an extinguisher, newest first. */
 @Serializable
 data class ExtinguisherHistoryResponse(val items: List<ExtinguisherHistoryItemDto>)
 
-/** `POST /visits/{id}/submit`. */
+/**
+ * `POST /visits/{id}/submit`. [technicianInChargeId] and [coordinatorId] are the people chosen to sign the report as
+ * technician in charge and as coordinator (from `GET /signers` or the offline package); without one, that line of the
+ * report stays blank.
+ */
 @Serializable
-data class SubmitVisitRequest(val signatures: VisitSignaturesDto)
+data class SubmitVisitRequest(
+    val signatures: VisitSignaturesDto,
+    val technicianInChargeId: String? = null,
+    val coordinatorId: String? = null,
+)
 
 /**
  * Body of `409 extinguisher_in_other_installation` when an extinguisher added on site is already registered in another
@@ -271,4 +328,6 @@ data class OfflinePackageResponse(
     val installations: List<OfflineInstallationDto>,
     val workshops: List<WorkshopDto>,
     val rejectionReasons: List<RejectionReasonDto>,
+    /** Who can be chosen to sign as technician in charge and as coordinator, as `GET /signers`. */
+    val signers: SignersResponse = SignersResponse(emptyList(), emptyList()),
 )

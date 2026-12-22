@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window theme before Compose draws: the app's light background. values-night has the dark one, so a dark
+         system shows no light flash at cold start. The choice made in "A minha conta" applies once Compose starts. -->
+    <style name="Theme.FireBook" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/firebook_background</item>
+    </style>
+    <color name="firebook_background">#F7F8FA</color>
+</resources>

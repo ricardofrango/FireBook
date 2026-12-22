@@ -4,14 +4,17 @@ import com.ricardofrango.firebook.auth.InMemoryTokenStorage
 import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.auth.api.AuthResponse
 import com.ricardofrango.firebook.auth.api.ChangePasswordRequest
+import com.ricardofrango.firebook.auth.api.ErrorCodes
 import com.ricardofrango.firebook.auth.api.ErrorResponse
 import com.ricardofrango.firebook.auth.api.LoginRequest
 import com.ricardofrango.firebook.auth.api.RefreshRequest
+import com.ricardofrango.firebook.auth.api.SaveSignatureRequest
 import com.ricardofrango.firebook.auth.api.UserResponse
 import com.ricardofrango.firebook.auth.domain.ChangePasswordResult
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.LoginResult
 import com.ricardofrango.firebook.auth.domain.LogoutResult
+import com.ricardofrango.firebook.auth.domain.SaveSignatureResult
 import com.ricardofrango.firebook.auth.testUser
 import com.ricardofrango.firebook.config.AppConfig
 import com.ricardofrango.firebook.config.Environment
@@ -26,6 +29,7 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
@@ -37,7 +41,7 @@ import kotlin.test.assertTrue
 
 class AuthRepositoryImplTest {
 
-    private val storedTestUser = StoredUser(testUser.id, testUser.name, testUser.role.id, email = testUser.email)
+    private val storedTestUser = StoredUser(testUser.id, testUser.name, testUser.roles.single().id, email = testUser.email, roles = listOf(testUser.roles.single().id))
 
     private val config = AppConfig(Environment.DEV, "http://api.test")
     private val storage = InMemoryTokenStorage()
@@ -63,7 +67,7 @@ class AuthRepositoryImplTest {
 
     private fun errorBody(code: String) = ApiJson.encodeToString(ErrorResponse(code, "message"))
 
-    private fun userJson() = ApiJson.encodeToString(UserResponse(testUser.id, testUser.email, testUser.name, testUser.role))
+    private fun userJson() = ApiJson.encodeToString(UserResponse(testUser.id, testUser.email, testUser.name, testUser.roles.single()))
 
     @Test
     fun login_success_storesTokensAndSignsIn() = runTest {
@@ -198,7 +202,7 @@ class AuthRepositoryImplTest {
             when (request.url.encodedPath) {
                 "/auth/login" -> json(HttpStatusCode.OK, authResponse("access-1", "refresh-1"))
                 "/auth/logout" -> respond("", HttpStatusCode.NoContent)
-                else -> json(HttpStatusCode.OK, ApiJson.encodeToString(UserResponse(testUser.id, testUser.email, "New Name", testUser.role, mustChangePassword = true)))
+                else -> json(HttpStatusCode.OK, ApiJson.encodeToString(UserResponse(testUser.id, testUser.email, "New Name", testUser.roles.single(), mustChangePassword = true)))
             }
         }
         val repository = repository()
@@ -219,7 +223,7 @@ class AuthRepositoryImplTest {
         storage.tokens = SessionTokens("access-1", "refresh-1")
         handler = { request ->
             when (request.url.encodedPath) {
-                "/auth/me" -> json(HttpStatusCode.OK, ApiJson.encodeToString(UserResponse(testUser.id, testUser.email, testUser.name, testUser.role, mustChangePassword = true)))
+                "/auth/me" -> json(HttpStatusCode.OK, ApiJson.encodeToString(UserResponse(testUser.id, testUser.email, testUser.name, testUser.roles.single(), mustChangePassword = true)))
                 else -> respond("", HttpStatusCode.NoContent)
             }
         }
@@ -232,6 +236,64 @@ class AuthRepositoryImplTest {
         val request = requests.last()
         assertEquals("/auth/change-password", request.url.encodedPath)
         assertEquals(ChangePasswordRequest("temporary-1", "my-new-password"), ApiJson.decodeFromString(request.body.toByteArray().decodeToString()))
+    }
+
+    @Test
+    fun currentUser_readsEveryProfileAndTheSavedSignature() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1")
+        val roles = setOf(Role.TECHNICIAN_IN_CHARGE, Role.MAINTENANCE_TECHNICIAN)
+        handler = {
+            json(
+                HttpStatusCode.OK,
+                ApiJson.encodeToString(
+                    UserResponse(testUser.id, testUser.email, testUser.name, Role.TECHNICIAN_IN_CHARGE, hasSignature = true, signature = "M1 2 L3 4", roles = roles),
+                ),
+            )
+        }
+
+        val user = (repository().currentUser() as CurrentUserResult.Success).user
+
+        assertEquals(roles, user.roles)
+        assertTrue(user.hasSignature)
+        assertEquals("M1 2 L3 4", user.signature)
+    }
+
+    @Test
+    fun saveSignature_sendsIt_andUpdatesTheSignedInUser() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1")
+        handler = { request ->
+            when (request.url.encodedPath) {
+                "/auth/me" -> json(HttpStatusCode.OK, userJson())
+                else -> respond("", HttpStatusCode.NoContent)
+            }
+        }
+        val repository = repository()
+        repository.currentUser()
+
+        assertEquals(SaveSignatureResult.Saved, repository.saveSignature("M1 2 L3 4"))
+
+        val request = requests.last()
+        assertEquals(HttpMethod.Put, request.method)
+        assertEquals("/auth/me/signature", request.url.encodedPath)
+        assertEquals(SaveSignatureRequest("M1 2 L3 4"), ApiJson.decodeFromString(request.body.toByteArray().decodeToString()))
+        assertTrue(repository.signedInUser.value!!.hasSignature)
+        assertEquals("M1 2 L3 4", repository.signedInUser.value!!.signature)
+    }
+
+    @Test
+    fun saveSignature_errors() = runTest {
+        storage.tokens = SessionTokens("access-1", "refresh-1")
+        val cases = mapOf(
+            ErrorCodes.MISSING_SIGNATURE to SaveSignatureResult.Missing,
+            ErrorCodes.SIGNATURE_TOO_LONG to SaveSignatureResult.TooLong,
+            "other" to SaveSignatureResult.UnexpectedError,
+        )
+        cases.forEach { (code, expected) ->
+            handler = { json(HttpStatusCode.BadRequest, errorBody(code)) }
+            assertEquals(expected, repository().saveSignature("M1 2 L3 4"), code)
+        }
+        handler = { throw RuntimeException("offline") }
+        assertEquals(SaveSignatureResult.NoConnection, repository().saveSignature("M1 2 L3 4"))
     }
 
     @Test
