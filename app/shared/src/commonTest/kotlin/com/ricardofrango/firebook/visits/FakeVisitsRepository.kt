@@ -164,7 +164,11 @@ class FakeVisitsRepository : VisitsRepository {
 
     override suspend fun signersOnDevice(): Signers? = signersOnDeviceResult
 
+    /** While set, [submit] waits for it: the server has not answered yet. */
+    var submitGate: CompletableDeferred<Unit>? = null
+
     override suspend fun submit(visitId: String, submission: VisitSubmission): VisitChangeResult {
+        submitGate?.await()
         failure()?.let { return it }
         submitted += submission
         visit = visit.copy(status = VisitStatus.SUBMITTED, submittedAt = Instant.parse("2026-11-11T12:00:00Z"))

@@ -2,6 +2,7 @@ package com.ricardofrango.firebook.presentation.installationform
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ricardofrango.firebook.auth.Role
 import com.ricardofrango.firebook.common.LoadResult
 import com.ricardofrango.firebook.customers.domain.GetTechniciansUseCase
 import com.ricardofrango.firebook.customers.domain.Installation
@@ -30,7 +31,7 @@ class InstallationFormViewModel(
     private val _uiState = MutableStateFlow<InstallationFormUiState>(InstallationFormUiState.Idle)
     val uiState: StateFlow<InstallationFormUiState> = _uiState.asStateFlow()
 
-    private val _technicians = MutableStateFlow(listOfNotNull(editing?.usualTechnician?.let { Technician(it.id, it.name, com.ricardofrango.firebook.auth.Role.MAINTENANCE_TECHNICIAN) }))
+    private val _technicians = MutableStateFlow(listOfNotNull(editing?.usualTechnician?.let { Technician(it.id, it.name, setOf(Role.MAINTENANCE_TECHNICIAN)) }))
 
     /** Choices for "Técnico habitual". Keeps the current one even if they are no longer an active technician. */
     val technicians: StateFlow<List<Technician>> = _technicians.asStateFlow()
@@ -41,7 +42,7 @@ class InstallationFormViewModel(
             if (result is LoadResult.Loaded) {
                 val current = editing?.usualTechnician
                 _technicians.value = result.value +
-                    listOfNotNull(current?.takeIf { c -> result.value.none { it.id == c.id } }?.let { Technician(it.id, it.name, com.ricardofrango.firebook.auth.Role.MAINTENANCE_TECHNICIAN) })
+                    listOfNotNull(current?.takeIf { c -> result.value.none { it.id == c.id } }?.let { Technician(it.id, it.name, setOf(Role.MAINTENANCE_TECHNICIAN)) })
             }
         }
     }

@@ -22,7 +22,7 @@ class OfflinePackageRefresher(
     suspend fun refreshIfDue(): DownloadResult? {
         val result = engine.whenNotSyncing {
             val downloadedAt = store.packageInfo()?.downloadedAt
-            if (isPackageDue(downloadedAt, clock.now(), maxAge)) download() else null
+            if (isPackageDue(downloadedAt, clock.now(), maxAge, hasSigners = store.signers() != null)) download() else null
         }
         if (result is DownloadResult.Done) engine.retryRefused()
         return result

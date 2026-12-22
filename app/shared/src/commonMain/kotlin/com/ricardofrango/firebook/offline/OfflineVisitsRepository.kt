@@ -225,7 +225,8 @@ class OfflineVisitsRepository(
                 return@io VisitChangeResult.Failed(VisitError.MISSING_SIGNATURE)
             }
             val changed = visit.copy(
-                status = VisitStatus.SUBMITTED, submittedAt = clock.now().toString(), signatures = signatures,
+                status = VisitStatus.SUBMITTED, submittedAt = clock.now().toString(),
+                submittedBy = UserRefDto(user.id, user.name), signatures = signatures,
                 technicianInChargeId = request.technicianInChargeId, coordinatorId = request.coordinatorId,
             )
             store.saveAndEnqueue(

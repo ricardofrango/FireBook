@@ -114,6 +114,7 @@ import firebook.app.shared.generated.resources.visit_signatures
 import firebook.app.shared.generated.resources.visit_signer_choose
 import firebook.app.shared.generated.resources.visit_signer_none_coordinator
 import firebook.app.shared.generated.resources.visit_signers_failed
+import firebook.app.shared.generated.resources.visit_signers_failed_note
 import firebook.app.shared.generated.resources.visit_signer_none_technician_in_charge
 import firebook.app.shared.generated.resources.visit_state_title
 import firebook.app.shared.generated.resources.visit_submit
@@ -149,7 +150,7 @@ fun VisitConcludeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val latest by rememberUpdatedState(uiState)
-    // Back from finishing a blocked extinguisher; never while signing, which a reload would wipe
+    // Back from finishing a blocked extinguisher, or the app resumed; what was signed stays. Not needed while signing
     RefreshOnReturn {
         val step = (latest as? VisitConcludeUiState.Content)?.step
         if (step == null || step == ConcludeStep.SUMMARY) viewModel.load()
@@ -337,15 +338,17 @@ private fun ColumnScope.Signatures(state: VisitConcludeUiState.Content, viewMode
     val enabled = !state.submitting
     val technicianTitle = stringResource(Res.string.visit_signature_technician)
     val saved = state.savedTechnicianSignature
-    if (saved != null) {
-        SavedSignatureBlock(technicianTitle, state.visit.technician.name, saved)
+    if (saved != null && state.usesSavedSignature) {
+        SavedSignatureBlock(technicianTitle, state.technicianName, saved)
     } else {
         SignatureBlock(
             title = technicianTitle,
-            name = state.visit.technician.name,
+            name = state.technicianName,
             onNameChange = null,
             path = state.technicianSignature,
             onPathChange = viewModel::setTechnicianSignature,
+            signing = state.technicianSigning,
+            onSigningChange = viewModel::setTechnicianSigning,
             enabled = enabled,
         )
     }
@@ -371,12 +374,17 @@ private fun ColumnScope.Signatures(state: VisitConcludeUiState.Content, viewMode
         none = stringResource(Res.string.visit_signer_none_coordinator),
         enabled = enabled,
     )
+    if (state.signersFailed) HintText(stringResource(Res.string.visit_signers_failed_note))
+    // Saved, so a rotation that recreates the activity to lock landscape reopens the pad instead of closing it
+    var customerSigning by rememberSaveable { mutableStateOf(false) }
     SignatureBlock(
         title = stringResource(Res.string.visit_signature_customer),
         name = state.customerName,
         onNameChange = viewModel::setCustomerName,
         path = state.customerSignature,
         onPathChange = viewModel::setCustomerSignature,
+        signing = customerSigning,
+        onSigningChange = { customerSigning = it },
         enabled = enabled,
     )
     if (!state.canSubmit) HintText(stringResource(Res.string.visit_submit_missing))
@@ -457,11 +465,21 @@ private fun ReadOnlySignature(path: String, title: String) {
     }
 }
 
-/** Who signs (fixed, or typed when [onNameChange] is set), the signature as a small image, and "Limpar". */
+/**
+ * Who signs (fixed, or typed when [onNameChange] is set), the signature as a small image, and "Limpar". [signing]: the
+ * full-screen pad is open.
+ */
 @Composable
-private fun SignatureBlock(title: String, name: String, onNameChange: ((String) -> Unit)?, path: String, onPathChange: (String) -> Unit, enabled: Boolean) {
-    // Saved, so a rotation that recreates the activity to lock landscape reopens the pad instead of closing it
-    var signing by rememberSaveable { mutableStateOf(false) }
+private fun SignatureBlock(
+    title: String,
+    name: String,
+    onNameChange: ((String) -> Unit)?,
+    path: String,
+    onPathChange: (String) -> Unit,
+    signing: Boolean,
+    onSigningChange: (Boolean) -> Unit,
+    enabled: Boolean,
+) {
     VisitCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { heading() })
@@ -481,9 +499,9 @@ private fun SignatureBlock(title: String, name: String, onNameChange: ((String) 
                 description = stringResource(Res.string.visit_signature_area, title),
                 state = stringResource(if (path.isBlank()) Res.string.visit_signature_empty else Res.string.visit_signature_signed),
                 enabled = enabled,
-                onOpen = { signing = true },
+                onOpen = { onSigningChange(true) },
             )
-            if (signing) SignatureDialog(title, path, onPathChange, onDone = { signing = false })
+            if (signing) SignatureDialog(title, path, onPathChange, onDone = { onSigningChange(false) })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(if (path.isBlank()) Res.string.visit_signature_empty else Res.string.visit_signature_signed),

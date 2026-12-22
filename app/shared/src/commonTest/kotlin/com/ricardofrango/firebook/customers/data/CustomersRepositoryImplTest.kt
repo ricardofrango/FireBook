@@ -172,9 +172,14 @@ class CustomersRepositoryImplTest {
 
     @Test
     fun technicians() = runTest {
-        handler = { json(HttpStatusCode.OK, ApiJson.encodeToString(listOf(TechnicianResponse("t1", "Bruno", Role.MAINTENANCE_TECHNICIAN)))) }
+        handler = { json(HttpStatusCode.OK, ApiJson.encodeToString(listOf(
+            // An older server sends only the single role
+            TechnicianResponse("t1", "Bruno", Role.MAINTENANCE_TECHNICIAN),
+            TechnicianResponse("t2", "Rita", Role.COORDINATOR_TECHNICIAN, roles = setOf(Role.TECHNICIAN_IN_CHARGE)),
+        ))) }
 
         val technicians = assertIs<LoadResult.Loaded<List<com.ricardofrango.firebook.customers.domain.Technician>>>(repository().technicians()).value
-        assertEquals(listOf("Bruno"), technicians.map { it.name })
+        assertEquals(listOf("Bruno", "Rita"), technicians.map { it.name })
+        assertEquals(listOf(setOf(Role.MAINTENANCE_TECHNICIAN), setOf(Role.TECHNICIAN_IN_CHARGE)), technicians.map { it.roles })
     }
 }

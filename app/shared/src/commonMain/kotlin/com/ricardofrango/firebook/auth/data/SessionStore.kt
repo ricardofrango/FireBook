@@ -72,7 +72,7 @@ class SessionStore(private val storage: TokenStorage) {
 private fun AuthUser.toStored() = StoredUser(
     id = id,
     name = name,
-    // The first profile in the order of Role, as the server's single role: a build that knows only one still reads it
+    // The first profile in the order of Role: a build that knows only one still reads it
     role = roles.minBy { it.ordinal }.id,
     mustChangePassword = mustChangePassword,
     email = email,

@@ -1,6 +1,8 @@
 package com.ricardofrango.firebook.presentation
 
 import androidx.compose.ui.geometry.Offset
+import com.ricardofrango.firebook.common.CalendarDate
+import com.ricardofrango.firebook.customers.domain.UserRef
 import com.ricardofrango.firebook.auth.FakeAuthRepository
 import com.ricardofrango.firebook.auth.domain.CurrentUserResult
 import com.ricardofrango.firebook.auth.domain.GetCurrentUserUseCase
@@ -725,7 +727,10 @@ class VisitViewModelsTest : ViewModelTest() {
     fun conclude_aVisitConcludedAgain_keepsWhatWasSigned() = runTest(dispatcher) {
         // Its submission was refused for its signers: the customer signed on site and is gone
         val approved = testVisitExtinguisher("e1", VisitExtinguisherStatus.APPROVED, VisitRecord(result = VisitResult.APPROVED))
-        repository.visit = testVisit(approved).copy(signatures = VisitSignatures("M1 1", null, null, "M2 2", "Sofia Silva"))
+        auth.signIn(testUser)
+        repository.visit = testVisit(approved).copy(
+            signatures = VisitSignatures("M1 1", null, null, "M2 2", "Sofia Silva"), submittedBy = UserRef(testUser.id, testUser.name),
+        )
         val viewModel = concludeViewModel()
         testScheduler.advanceUntilIdle()
 
@@ -733,6 +738,136 @@ class VisitViewModelsTest : ViewModelTest() {
         assertEquals("M1 1", content.technicianSignature)
         assertEquals("M2 2", content.customerSignature)
         assertEquals("Sofia Silva", content.customerName)
+    }
+
+    @Test
+    fun conclude_again_byAnotherTechnician_keepsOnlyWhatTheCustomerSigned() = runTest(dispatcher) {
+        val approved = testVisitExtinguisher("e1", VisitExtinguisherStatus.APPROVED, VisitRecord(result = VisitResult.APPROVED))
+        auth.signIn(testUser)
+        repository.visit = testVisit(approved).copy(
+            signatures = VisitSignatures("M1 1", null, null, "M2 2", "Sofia Silva"), submittedBy = UserRef("someone-else", "Bruno Dias"),
+        )
+        val viewModel = concludeViewModel()
+        testScheduler.advanceUntilIdle()
+
+        val content = viewModel.content()
+        assertEquals("", content.technicianSignature)
+        assertEquals("M2 2", content.customerSignature)
+        assertEquals("Sofia Silva", content.customerName)
+    }
+
+    @Test
+    fun conclude_namesTheSignedInTechnician_notWhoOpenedTheVisit() = runTest(dispatcher) {
+        auth.signIn(testUser)
+        val viewModel = signingViewModel()
+
+        assertEquals("Ana Mendes", viewModel.content().visit.technician.name)
+        assertEquals("Ana Silva", viewModel.content().technicianName)
+    }
+
+    @Test
+    fun conclude_aSavedSignatureArrivingLate_neverReplacesTheOneDrawn() = runTest(dispatcher) {
+        auth.signIn(testUser)
+        auth.currentUserGate = CompletableDeferred()
+        auth.currentUserResult = CurrentUserResult.Success(testUser.copy(hasSignature = true, signature = "M8 8"))
+        val viewModel = signingViewModel()
+        viewModel.setTechnicianSignature("M1 1")
+
+        auth.currentUserGate?.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertFalse(viewModel.content().usesSavedSignature)
+        viewModel.setCustomerSignature("M2 2")
+        viewModel.setCustomerName("Sofia Silva")
+        viewModel.submit()
+        testScheduler.advanceUntilIdle()
+        val submission = repository.submitted.single()
+        assertEquals("M1 1", submission.technicianSignature)
+        assertFalse(submission.savedTechnicianSignature)
+    }
+
+    @Test
+    fun conclude_aSavedSignatureArrivingWhileThePadIsOpen_waitsForIt() = runTest(dispatcher) {
+        auth.signIn(testUser)
+        auth.currentUserGate = CompletableDeferred()
+        auth.currentUserResult = CurrentUserResult.Success(testUser.copy(hasSignature = true, signature = "M8 8"))
+        val viewModel = signingViewModel()
+        viewModel.setTechnicianSigning(true)
+
+        auth.currentUserGate?.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        // The pad stays, even with no stroke finished yet
+        assertFalse(viewModel.content().usesSavedSignature)
+        viewModel.setTechnicianSignature("M1 1")
+        viewModel.setTechnicianSigning(false)
+        assertEquals("M1 1", viewModel.content().technicianSignatureUsed)
+        // Cleared, with the pad closed, the saved one is used
+        viewModel.setTechnicianSignature("")
+        assertEquals("M8 8", viewModel.content().technicianSignatureUsed)
+    }
+
+    @Test
+    fun conclude_loadedAgain_refreshesTheVisit_andKeepsWhatWasSignedAndChosen() = runTest(dispatcher) {
+        repository.signersResult = LoadResult.Loaded(Signers(listOf(ana, rui), listOf(carla, ana)))
+        val viewModel = signingViewModel()
+        viewModel.setTechnicianSignature("M1 1")
+        viewModel.setCustomerSignature("M2 2")
+        viewModel.setCustomerName("Sofia Silva")
+        viewModel.chooseTechnicianInCharge("t2")
+        viewModel.chooseCoordinator("c1")
+        assertTrue(viewModel.back())
+        repository.visit = repository.visit.copy(visitDate = CalendarDate(2026, 11, 12))
+
+        viewModel.load()
+        // Never back to the loading state, which would drop them
+        assertIs<VisitConcludeUiState.Content>(viewModel.uiState.value)
+        testScheduler.advanceUntilIdle()
+
+        val content = viewModel.content()
+        assertEquals(CalendarDate(2026, 11, 12), content.visit.visitDate)
+        assertEquals(ConcludeStep.SUMMARY, content.step)
+        assertEquals(listOf("M1 1", "M2 2", "Sofia Silva"), listOf(content.technicianSignature, content.customerSignature, content.customerName))
+        assertEquals(listOf("t2", "c1"), listOf(content.technicianInChargeId, content.coordinatorId))
+        viewModel.toSignatures()
+        assertTrue(viewModel.content().canSubmit)
+
+        // A failed refresh keeps them too
+        repository.loadError = LoadResult.NoConnection
+        viewModel.back()
+        viewModel.load()
+        testScheduler.advanceUntilIdle()
+        assertEquals("M2 2", viewModel.content().customerSignature)
+    }
+
+    @Test
+    fun conclude_aFailedSubmission_keepsWhatTheServerAnsweredMeanwhile() = runTest(dispatcher) {
+        auth.signIn(testUser.copy(hasSignature = true, signature = "M9 9"))
+        auth.currentUserGate = CompletableDeferred()
+        auth.currentUserResult = CurrentUserResult.Success(testUser.copy(hasSignature = true, signature = "M8 8"))
+        repository.signersOnDeviceResult = Signers(listOf(ana), emptyList())
+        repository.signersGate = CompletableDeferred()
+        val viewModel = signingViewModel()
+        viewModel.setCustomerSignature("M2 2")
+        viewModel.setCustomerName("Sofia Silva")
+        repository.submitGate = CompletableDeferred()
+        repository.failNext = VisitError.NO_CONNECTION
+        viewModel.submit()
+        testScheduler.advanceUntilIdle()
+
+        // Both answers arrive while the submission is being sent
+        repository.signersResult = LoadResult.Loaded(Signers(listOf(rui), emptyList()))
+        repository.signersGate?.complete(Unit)
+        auth.currentUserGate?.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        repository.submitGate?.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        val content = viewModel.content()
+        assertEquals(VisitError.NO_CONNECTION, content.error)
+        assertFalse(content.submitting)
+        assertEquals("M8 8", content.savedTechnicianSignature)
+        assertEquals("t2", content.technicianInChargeId)
     }
 
     @Test
@@ -838,7 +973,8 @@ class VisitViewModelsTest : ViewModelTest() {
         testScheduler.advanceUntilIdle()
         assertFalse(viewModel.content().signersLoading)
         assertTrue(viewModel.content().signersFailed)
-        assertFalse(viewModel.content().canSubmit)
+        // Concluding is allowed, with those lines blank; the screen says so and still offers the retry
+        assertTrue(viewModel.content().canSubmit)
 
         repository.signersGate = null
         repository.signersResult = LoadResult.Loaded(Signers(listOf(ana), emptyList()))
@@ -847,6 +983,24 @@ class VisitViewModelsTest : ViewModelTest() {
         assertFalse(viewModel.content().signersFailed)
         assertEquals("t1", viewModel.content().technicianInChargeId)
         assertTrue(viewModel.content().canSubmit)
+    }
+
+    @Test
+    fun conclude_whenTheSignersCannotBeObtained_submitsWithTheirLinesBlank() = runTest(dispatcher) {
+        repository.signersResult = LoadResult.NoConnection
+        val viewModel = signingViewModel()
+        viewModel.setTechnicianSignature("M1 1")
+        viewModel.setCustomerSignature("M2 2")
+        viewModel.setCustomerName("Sofia Silva")
+        assertTrue(viewModel.content().signersFailed)
+
+        viewModel.submit()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(ConcludeStep.SUBMITTED, viewModel.content().step)
+        val submission = repository.submitted.single()
+        assertNull(submission.technicianInChargeId)
+        assertNull(submission.coordinatorId)
     }
 
     @Test

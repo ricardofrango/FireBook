@@ -3,6 +3,7 @@ package com.ricardofrango.firebook.presentation
 import com.ricardofrango.firebook.presentation.visit.ReviewSignature
 import com.ricardofrango.firebook.presentation.visit.ReviewSigner
 import com.ricardofrango.firebook.presentation.visit.reviewSignatures
+import com.ricardofrango.firebook.customers.domain.UserRef
 import com.ricardofrango.firebook.visits.VisitStatus
 import com.ricardofrango.firebook.visits.domain.VisitSignatures
 import com.ricardofrango.firebook.visits.domain.VisitSigner
@@ -33,6 +34,15 @@ class VisitReviewSignaturesTest {
     }
 
     @Test
+    fun aVisitSubmittedByAnotherTechnician_namesWhoSigned_notWhoOpened() {
+        val visit = submitted.copy(
+            submittedBy = UserRef("u2", "Bruno Dias"), signatures = VisitSignatures("M1 1", null, null, "M2 2", "Sofia Silva"),
+        )
+
+        assertEquals(ReviewSignature(ReviewSigner.TECHNICIAN, "Bruno Dias", "M1 1"), visit.reviewSignatures().first())
+    }
+
+    @Test
     fun aVisitWithNoOneToChoose_showsThoseLinesBlank() {
         val visit = submitted.copy(signatures = VisitSignatures("M1 1", null, null, "M2 2", "Sofia Silva"))
 
@@ -54,6 +64,8 @@ class VisitReviewSignaturesTest {
         assertEquals(
             listOf(
                 ReviewSignature(ReviewSigner.TECHNICIAN, "Ana Mendes", "M1 1"),
+                // The Termo of these visits is blank: the validator sees it
+                ReviewSignature(ReviewSigner.TECHNICIAN_IN_CHARGE, null, null),
                 ReviewSignature(ReviewSigner.ON_SITE_COORDINATOR, "Rui Costa", "M3 3"),
                 ReviewSignature(ReviewSigner.CUSTOMER, "Sofia Silva", "M2 2"),
             ),

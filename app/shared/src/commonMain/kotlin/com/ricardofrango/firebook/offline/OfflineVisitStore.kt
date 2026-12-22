@@ -241,7 +241,8 @@ class OfflineVisitStore(
     /**
      * Takes back the submission of [visitId] that the server refused for its signatures (a signer who can no longer
      * sign): drops its queued submit and puts the local visit back in progress, without its signers, so the technician
-     * concludes it again. What was recorded stays, and so do the signatures: the customer signed on site and is gone.
+     * concludes it again. What was recorded stays, and so do the signatures: the customer signed on site and is gone;
+     * [VisitResponse.submittedBy] stays with them, to tell whose the technician's is.
      * One transaction. Returns whether a submit was dropped.
      */
     fun reopenSubmission(visitId: String): Boolean = database.transactionWithResult {

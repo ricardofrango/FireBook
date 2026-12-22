@@ -269,6 +269,7 @@ internal fun VisitResponse.toDomain() = Visit(
     openedAt = Instant.parse(openedAt),
     visitDate = visitDate.toDate() ?: CalendarDate.inPortugal(Instant.parse(openedAt)),
     submittedAt = submittedAt?.let(Instant::parse),
+    submittedBy = submittedBy?.let { UserRef(it.id, it.name) },
     extinguishers = extinguishers.map { e ->
         VisitExtinguisher(
             id = e.id, number = e.number, serialNumber = e.serialNumber, brand = e.brand, agent = e.agent, agentDescription = e.agentDescription,

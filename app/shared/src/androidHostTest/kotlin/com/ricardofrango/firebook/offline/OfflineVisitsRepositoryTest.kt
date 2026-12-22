@@ -229,6 +229,7 @@ class OfflineVisitsRepositoryTest {
 
         assertEquals(VisitStatus.SUBMITTED, submitted.status)
         assertEquals(now, submitted.submittedAt)
+        assertEquals(technician, submitted.submittedBy)
         assertEquals(VisitSignatures("M1 1", null, null, "M2 2", "Sr. Cliente"), submitted.signatures)
         assertEquals(
             listOf(ChangeKind.OPEN, ChangeKind.SAVE_RECORD, ChangeKind.SAVE_RECORD, ChangeKind.SUBMIT),
@@ -238,6 +239,24 @@ class OfflineVisitsRepositoryTest {
         assertEquals("POST", submit.method)
         assertEquals("visits/$visitId/submit", submit.path)
         assertEquals(VisitChangeResult.Failed(VisitError.NOT_IN_PROGRESS), repository.saveRecord(visitId, "e1", complete))
+    }
+
+    @Test
+    fun submit_byAnotherTechnician_recordsWhoSubmitted_notWhoOpened_evenOnceReopened() = runTest {
+        val visitId = openVisit()
+        repository.saveRecord(visitId, "e1", complete)
+        repository.saveRecord(visitId, "e2", complete)
+        // Ana's changes were sent; Bruno concludes on the same device
+        store.pending().forEach { store.remove(it.seq) }
+        technician = UserRef("u2", "Bruno Dias")
+
+        val submitted = assertIs<VisitChangeResult.Changed>(repository.submit(visitId, signatures)).visit
+
+        assertEquals(UserRef("u1", "Ana Mendes"), submitted.technician)
+        assertEquals(UserRef("u2", "Bruno Dias"), submitted.submittedBy)
+        // "Concluir de novo" still knows whose signature the visit holds
+        store.reopenSubmission(visitId)
+        assertEquals("u2", store.visit(visitId)?.submittedBy?.id)
     }
 
     @Test

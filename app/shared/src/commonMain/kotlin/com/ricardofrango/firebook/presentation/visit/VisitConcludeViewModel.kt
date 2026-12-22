@@ -43,40 +43,45 @@ class VisitConcludeViewModel(
     private val _uiState = MutableStateFlow<VisitConcludeUiState>(VisitConcludeUiState.Loading)
     val uiState: StateFlow<VisitConcludeUiState> = _uiState.asStateFlow()
 
+    /** The current [load], with the server's signers and saved signature applied as they arrive; a new one cancels it. */
+    private var loading: Job? = null
+
     init {
         load()
     }
 
-    /** The server's signers and saved signature, applied as they arrive; cancelled when the screen loads again. */
-    private var refresh: Job? = null
-
     /**
      * Shows the visit at once, with the signers kept on the device and the saved signature kept with the session, so
      * a weak signal never holds the screen; the server's answers replace them when they arrive.
+     *
+     * Called again with the visit on screen (back from an extinguisher, or the app resumed), it refreshes the visit and
+     * keeps what was signed, typed and chosen, also when the visit cannot be read.
      */
     fun load() {
-        refresh?.cancel()
-        _uiState.value = VisitConcludeUiState.Loading
-        viewModelScope.launch {
+        loading?.cancel()
+        if (_uiState.value !is VisitConcludeUiState.Content) _uiState.value = VisitConcludeUiState.Loading
+        loading = viewModelScope.launch {
             val result = getVisitUseCase(visitId)
-            if (result !is LoadResult.Loaded) {
+            val onDevice = getSignersUseCase.onDevice()
+            val user = observeSignedInUserUseCase().value
+            val shown = _uiState.value as? VisitConcludeUiState.Content
+            // A submission being sent, or already accepted, decides what is shown
+            if (shown != null && (shown.submitting || shown.step == ConcludeStep.SUBMITTED)) return@launch
+            if (result is LoadResult.Loaded) {
+                val visit = result.value
+                if (visit.status != VisitStatus.IN_PROGRESS) {
+                    _uiState.value = VisitConcludeUiState.Content(visit, ConcludeStep.SUBMITTED)
+                    return@launch
+                }
+                val content = shown?.refreshed(visit)
+                    ?: VisitConcludeUiState.Content(visit, signersLoading = true).signedInAs(user).signedBefore(visit, user)
+                _uiState.value = if (onDevice != null) content.withSigners(onDevice) else content
+            } else if (shown == null) {
                 _uiState.value = VisitConcludeUiState.Error(result.loadError())
                 return@launch
             }
-            val visit = result.value
-            if (visit.status != VisitStatus.IN_PROGRESS) {
-                _uiState.value = VisitConcludeUiState.Content(visit, ConcludeStep.SUBMITTED)
-                return@launch
-            }
-            val onDevice = getSignersUseCase.onDevice()
-            val content = VisitConcludeUiState.Content(
-                visit, ConcludeStep.SUMMARY, observeSignedInUserUseCase().value.savedSignature(), signersLoading = onDevice == null,
-            ).signedBefore(visit)
-            _uiState.value = if (onDevice != null) content.withSigners(onDevice) else content
-            refresh = viewModelScope.launch {
-                launch { refreshSavedSignature() }
-                launch { loadSigners() }
-            }
+            launch { refreshSignedInUser() }
+            launch { loadSigners() }
         }
     }
 
@@ -91,16 +96,16 @@ class VisitConcludeViewModel(
     /** The server's signers: a choice still offered stays, one no longer offered is cleared; nothing drawn changes. */
     private suspend fun loadSigners() {
         when (val result = getSignersUseCase()) {
-            is LoadResult.Loaded -> update { it.withSigners(result.value).copy(signersLoading = false, signersFailed = false) }
+            is LoadResult.Loaded -> update { it.withSigners(result.value) }
             // With signers already shown (kept on the device), they stay
             else -> update { if (it.signersLoading) it.copy(signersLoading = false, signersFailed = true) else it }
         }
     }
 
     /** The saved signature as the server holds it now (it may have been replaced on another device); kept on failure. */
-    private suspend fun refreshSavedSignature() {
+    private suspend fun refreshSignedInUser() {
         val user = (getCurrentUserUseCase() as? CurrentUserResult.Success)?.user ?: return
-        update { it.copy(savedTechnicianSignature = user.savedSignature()) }
+        update { it.signedInAs(user) }
     }
 
     /** The visit as saved by an extinguisher opened from here; only on the summary, so a signature in progress stays. */
@@ -116,6 +121,9 @@ class VisitConcludeViewModel(
         _uiState.value = state.copy(step = ConcludeStep.SUMMARY, error = null)
         return true
     }
+
+    /** The technician's pad opened or closed; while open, a saved signature that arrives does not take its place. */
+    fun setTechnicianSigning(open: Boolean) = update { it.copy(technicianSigning = open) }
 
     fun setTechnicianSignature(path: String) = update { it.copy(technicianSignature = path, error = null) }
 
@@ -138,36 +146,45 @@ class VisitConcludeViewModel(
         viewModelScope.launch {
             val submission = VisitSubmission(
                 technicianSignature = state.technicianSignatureUsed,
-                savedTechnicianSignature = state.savedTechnicianSignature != null,
+                savedTechnicianSignature = state.usesSavedSignature,
                 customerSignature = state.customerSignature,
                 customerName = state.customerName.trim(),
                 technicianInChargeId = state.technicianInChargeId,
                 coordinatorId = state.coordinatorId,
             )
-            _uiState.value = when (val result = submitVisitUseCase(visitId, submission)) {
-                is VisitChangeResult.Changed -> state.copy(visit = result.visit, step = ConcludeStep.SUBMITTED, submitting = false)
+            // Each change is made on the state as it is then: the server's answers may have arrived since the tap
+            when (val result = submitVisitUseCase(visitId, submission)) {
+                is VisitChangeResult.Changed -> update { it.copy(visit = result.visit, step = ConcludeStep.SUBMITTED, submitting = false) }
                 is VisitChangeResult.Failed -> {
-                    val failed = state.copy(submitting = false, error = result.error)
                     // Someone chosen can no longer sign: the signers as they are now, to choose again
-                    if (result.error == VisitError.INVALID_SIGNER) {
-                        (getSignersUseCase() as? LoadResult.Loaded)?.let { failed.withSigners(it.value) } ?: failed
-                    } else {
-                        failed
+                    val signers = if (result.error == VisitError.INVALID_SIGNER) (getSignersUseCase() as? LoadResult.Loaded)?.value else null
+                    update { current ->
+                        val failed = current.copy(submitting = false, error = result.error)
+                        if (signers != null) failed.withSigners(signers) else failed
                     }
                 }
             }
         }
     }
 
+    /** The visit read again: nothing signed, typed or chosen changes. The summary is shown if something blocks it now. */
+    private fun VisitConcludeUiState.Content.refreshed(visit: Visit) =
+        copy(visit = visit, step = if (visit.blockers.isNotEmpty()) ConcludeStep.SUMMARY else step)
+
+    private fun VisitConcludeUiState.Content.signedInAs(user: AuthUser?) =
+        copy(technicianName = user?.name.orEmpty(), savedTechnicianSignature = user.savedSignature())
+
     private fun AuthUser?.savedSignature(): String? = this?.takeIf { it.hasSignature }?.signature?.takeIf { it.isNotBlank() }
 
     /**
      * What a visit concluded again still holds (its submission was refused for its signers): the customer's signature
-     * and name, signed on site, and the technician's signature as sent.
+     * and name, signed on site, and, only for the technician who submitted it, their signature as sent. With a saved
+     * signature, that one is used.
      */
-    private fun VisitConcludeUiState.Content.signedBefore(visit: Visit): VisitConcludeUiState.Content {
+    private fun VisitConcludeUiState.Content.signedBefore(visit: Visit, user: AuthUser?): VisitConcludeUiState.Content {
         val signed = visit.signatures ?: return this
-        return copy(technicianSignature = signed.technician, customerSignature = signed.customer, customerName = signed.customerName)
+        val own = user != null && visit.submittedBy?.id == user.id && savedTechnicianSignature == null
+        return copy(technicianSignature = if (own) signed.technician else "", customerSignature = signed.customer, customerName = signed.customerName)
     }
 
     /** The signers offered; a choice still offered stays, and a line with only one person has that one chosen. */
@@ -179,6 +196,8 @@ class VisitConcludeViewModel(
             technicianInChargeId = choice(technicianInChargeId, signers.techniciansInCharge),
             coordinators = signers.coordinators,
             coordinatorId = choice(coordinatorId, signers.coordinators),
+            signersLoading = false,
+            signersFailed = false,
         )
     }
 

@@ -156,6 +156,11 @@ data class Visit(
     val rejectionReasons: List<RejectionReason>,
     val validatedAt: Instant? = null,
     val validatedBy: UserRef? = null,
+    /**
+     * Who submitted the visit, whose signature [VisitSignatures.technician] is; it can be someone other than
+     * [technician], who opened it. Null before then, or when not known.
+     */
+    val submittedBy: UserRef? = null,
     /** Set once the visit is submitted. */
     val signatures: VisitSignatures? = null,
     /** Chosen to sign as technician in charge when the visit was submitted; null when no one was (or before then). */

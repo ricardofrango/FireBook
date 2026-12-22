@@ -90,8 +90,9 @@ class CustomersRepositoryImpl(private val client: HttpClient) : CustomersReposit
         }
     }) { it.toDomain() }
 
+    // A server older than the several-profiles change sends only the single role
     override suspend fun technicians(): LoadResult<List<Technician>> =
-        load<List<TechnicianResponse>, List<Technician>>({ client.get("technicians") }) { list -> list.map { Technician(it.id, it.name, it.role) } }
+        load<List<TechnicianResponse>, List<Technician>>({ client.get("technicians") }) { list -> list.map { Technician(it.id, it.name, it.roles.ifEmpty { setOf(it.role) }) } }
 
     private suspend inline fun <reified B, T> load(noinline request: suspend () -> HttpResponse, map: (B) -> T): LoadResult<T> {
         val response = sendOrNull(request) ?: return LoadResult.NoConnection

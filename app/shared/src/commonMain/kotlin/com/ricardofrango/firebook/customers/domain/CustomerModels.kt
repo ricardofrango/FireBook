@@ -93,8 +93,8 @@ data class Installation(
     val nextMaintenance: NextMaintenance? = null,
 )
 
-/** Someone who can be an installation's usual technician. */
-data class Technician(val id: String, val name: String, val role: Role)
+/** Someone who can be an installation's usual technician, with every profile they hold. */
+data class Technician(val id: String, val name: String, val roles: Set<Role>)
 
 /** A customer as typed in the form, before checks. Empty text means "not filled in". */
 data class CustomerDraft(
