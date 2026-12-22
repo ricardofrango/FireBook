@@ -298,7 +298,7 @@ A technician carries out an installation's yearly maintenance (MVP-007, REQUIREM
 5. Or a quick outcome: "Não encontrado", "Inacessível", "Retirado para oficina", or "Substituir por outro", which links both extinguishers in the registry at once.
 6. "Adicionar extintor" registers one missing from the registry; if its serial number belongs to another installation, "Mover para aqui" transfers it.
 7. "Concluir manutenção" lists what still blocks it; then the summary, the signatures, and "Submeter para validação":
-   - the maintenance technician's saved signature is used; with none, they sign on the pad;
+   - the maintenance technician is whoever concludes the visit, even if someone else opened it: their saved signature is used; with none, they sign on the pad;
    - "Técnico responsável" and "Técnico coordenador" are chosen among the active users of that profile with a saved signature: one is chosen automatically, several are for the technician to choose, and with none that line stays blank and the screen says so;
    - the customer signs on site and their name is typed.
 8. A submitted visit waits for validation; nothing reaches the registry yet.
@@ -311,7 +311,7 @@ A technician carries out an installation's yearly maintenance (MVP-007, REQUIREM
 - One visit in progress per installation.
 - Concluding needs, for every extinguisher, a result or a quick outcome; with a result, all 13 verifications answered; REJ with a reason; a non-conforming installation condition with an observation.
 - APV is unavailable while a blocking rejection reason is set.
-- Signatures: the maintenance technician's and the customer's, with the customer's legible name, are required; the technician in charge and the coordinator are required when someone can be chosen.
+- Signatures: the maintenance technician's and the customer's, with the customer's legible name, are required; the app asks for a technician in charge and a coordinator when someone can be chosen (the server accepts a visit without them, and those lines of the report stay blank). When the app cannot obtain who can sign (no connection and none kept on the device), the visit can be concluded without them, and the screen says so.
 - The server accepts a chosen signer only if they are an active user of that profile with a saved signature (`invalid_signer`).
 - A visit concluded before the signers were chosen keeps its on-site coordinator signature and name, and its Termo has blank lines.
 - A submitted visit cannot change.
