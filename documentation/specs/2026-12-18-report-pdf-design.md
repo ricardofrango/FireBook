@@ -218,6 +218,6 @@ Approved by the user on 2026-12-21: a person can hold several profiles at once (
 - A user has a set of profiles (`roles`, at least one), chosen by an administrator in the user form (checkboxes). Existing users are migrated with their current single profile.
 - Permissions are the union of the user's profiles: a route or screen allowed to any of them is allowed.
 - The access token carries the list of profiles. A token issued before the change (single `role` claim) is still accepted until it expires.
-- The API returns `roles`, and keeps `role` (the first profile, in the order of the `Role` enum) so installed app versions keep working; requests that send only `role` are read as a one-profile set.
+- The API returns `roles`, and keeps `role` (the first profile, in the order of the `Role` enum; a technician in charge is sent as `coordinator_technician`, which older apps know) so installed app versions keep working; requests that send only `role` are read as a one-profile set.
 - Signers: the technicians in charge are the active users holding that profile with a saved signature; same for coordinators. A person holding both profiles can be chosen for both lines.
 - At least one active administrator must remain (the existing rule, now "holding the administrator profile").
